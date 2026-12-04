@@ -1,5 +1,5 @@
 import { Capacitor } from "@capacitor/core";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./lib/api";
 import { activeAssigned, isFieldUser, statusLabels } from "./lib/contracts";
 import type { Access, AssignmentRow, FieldUser, IncidentStatus, TenantSelection } from "./lib/contracts";
@@ -8,10 +8,10 @@ import type { AgentOfflineAssignment, AgentOfflineScope } from "./lib/agentOffli
 import { clearFieldSession } from "./lib/deviceStorage";
 import { useFieldLocation } from "./hooks/useFieldLocation";
 import { useForegroundLifecycle } from "./hooks/useForegroundLifecycle";
-import { AndroidGpsLab } from "./components/AndroidGpsLab";
-import { AndroidFieldDemo } from "./components/AndroidFieldDemo";
-import { AndroidAuthLab } from "./components/AndroidAuthLab";
-import { HelpCenter } from "./components/HelpCenter";
+const AndroidGpsLab = lazy(() => import("./components/AndroidGpsLab").then(m => ({default:m.AndroidGpsLab})));
+const AndroidFieldDemo = lazy(() => import("./components/AndroidFieldDemo").then(module => ({ default: module.AndroidFieldDemo })));
+const AndroidAuthLab = lazy(() => import("./components/AndroidAuthLab").then(m => ({default:m.AndroidAuthLab})));
+const HelpCenter = lazy(() => import("./components/HelpCenter").then(m => ({default:m.HelpCenter})));
 import { filterLoadedAssignments,MAX_ASSIGNMENT_QUERY_CHARS } from "./lib/assignmentSearch";
 import type { AssignmentViewFilter } from "./lib/assignmentSearch";
 import { markPendingLogout,hasPendingLogout,clearPendingLogout,assertSessionFenceWritable,shouldRevokeForLogoutFenceEvent } from "./lib/sessionFence";
@@ -22,7 +22,7 @@ import { SessionEpoch } from "./lib/sessionEpoch";
 import { FIELD_REFRESH_INTERVAL_MS,isFieldSnapshotFresh,shouldQueryLiveAssignments,timeSinceVerification } from "./lib/clientFreshness";
 import {fieldOperationalState} from "./lib/fieldOperationalState";
 import {GpsPrecisionMonitor} from "./components/GpsPrecisionMonitor";
-import {GpsQualityAssistant} from "./components/GpsQualityAssistant";
+const GpsQualityAssistant = lazy(() => import("./components/GpsQualityAssistant").then(m => ({default:m.GpsQualityAssistant})));
 
 function errorText(cause:unknown):string {
   return cause instanceof Error ? cause.message : "Operação indisponível. Verifique sua conexão.";
@@ -432,7 +432,7 @@ export default function App() {
         role="status" aria-live="polite" aria-atomic="true">
         <strong>Situação operacional</strong> <span>{operationState.message}</span>
       </p>}
-      <HelpCenter environment={native?"android":"web"} />
+      <Suspense fallback={<p role="status">Carregando…</p>}><HelpCenter environment={native?"android":"web"} /></Suspense>
       {!online&&<p className="notice warning" role="alert">Sem rede. Nenhuma alteração de status ou transmissão de GPS será iniciada. O resumo temporário só pode ser consultado após autenticação válida.</p>}
       {native&&<p className="notice warning" role="status">Prévia Android de homologação: a interface nativa está disponível, porém o login operacional e o GPS em segundo plano ainda exigem integração segura na central. Nenhuma senha será solicitada nesta versão nativa.</p>}
       {!foreground&&<p className="notice warning" role="status">O aplicativo foi colocado em segundo plano. O envio de GPS foi desligado e as ocorrências devem ser revalidadas ao retornar.</p>}
@@ -450,9 +450,9 @@ export default function App() {
         <button className="primary" type="submit" disabled={!online||working}>{working?"Conectando...":"Entrar"}</button>
       </form><p className="hint">Para acesso web, publique sob a mesma origem HTTPS da API. O acesso nativo exige integração adicional de autenticação.</p></section>}
       {native&&<section className="panel login-panel"><h2>Android · prévia técnica</h2><p>O APK de desenvolvimento permite validar instalação, layout e inicialização da WebView. Para operar ocorrências, utilize por enquanto a versão web da central em HTTPS.</p><p className="hint">Não use este APK para atendimento real. A próxima integração será a autenticação do dispositivo com credenciais protegidas e escopo de equipe.</p></section>}
-      {native&&<AndroidFieldDemo />}
-      {native&&<AndroidAuthLab />}
-      {native&&<AndroidGpsLab />}
+      {native&&<Suspense fallback={<p role="status">Carregando demonstração…</p>}><AndroidFieldDemo /></Suspense>}
+      {native&&<Suspense fallback={<p role="status">Carregando…</p>}><AndroidAuthLab /></Suspense>}
+      {native&&<Suspense fallback={<p role="status">Carregando…</p>}><AndroidGpsLab /></Suspense>}
       {user&&tenant&&tenant.organizations.length>0&&<section className="panel">
         <div className="section-head"><h2>Equipe e organização</h2><span className="pill">{user.name}</span></div>
         <div className="organization">
@@ -519,7 +519,7 @@ export default function App() {
             <label className="toggle"><input type="checkbox" checked={sharing&&controlsEnabled} disabled={!controlsEnabled||active.length!==1} onChange={e=>setSharing(e.target.checked)}/>Compartilhar localização enquanto o aplicativo estiver ativo</label>
             <GpsPrecisionMonitor active={canSendGPS} accuracyMeters={location.accuracyMeters}
               measuredAt={location.measuredAt} now={clock}/>
-            <GpsQualityAssistant active={canSendGPS} history={location.qualityHistory} now={clock}/>
+            <Suspense fallback={<p role="status">Carregando…</p>}><GpsQualityAssistant active={canSendGPS} history={location.qualityHistory} now={clock}/></Suspense>
             <p className={"location-message "+(location.status==="error"?"error":"")} role="status">{sharing?location.message||"Aguardando posição...":"Compartilhamento desativado."}</p>
             <p className="hint">Segundo plano com tela bloqueada requer serviço nativo homologado, permissões e notificação persistente. Não está ativo na versão atual.</p>
           </section>

@@ -1,4 +1,4 @@
-import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
+
 import type { DemoIncident } from "./fieldDemo";
 
 export type DemoSignatureInput = {
@@ -107,6 +107,7 @@ export async function createDemoDispatchPdf(input: DemoSignatureInput): Promise<
     })),
   );
 
+  const { PDFDocument, StandardFonts, rgb } = await import("pdf-lib");
   const pdf = await PDFDocument.create();
   pdf.setTitle(`AXE Despacho - demonstracao ${incident.code}`);
   pdf.setSubject("DEMONSTRACAO SEM VALIDADE JURIDICA - imagem manuscrita");
