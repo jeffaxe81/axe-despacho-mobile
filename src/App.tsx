@@ -21,7 +21,7 @@ import { isAccessRevoked } from "./lib/sessionAccess";
 import { SessionEpoch } from "./lib/sessionEpoch";
 import { FIELD_REFRESH_INTERVAL_MS,isFieldSnapshotFresh,shouldQueryLiveAssignments,timeSinceVerification } from "./lib/clientFreshness";
 import {fieldOperationalState} from "./lib/fieldOperationalState";
-import {GpsPrecisionMonitor} from "./components/GpsPrecisionMonitor";
+const GpsPrecisionMonitor = lazy(() => import("./components/GpsPrecisionMonitor").then(m => ({default:m.GpsPrecisionMonitor})));
 const GpsQualityAssistant = lazy(() => import("./components/GpsQualityAssistant").then(m => ({default:m.GpsQualityAssistant})));
 
 function errorText(cause:unknown):string {
@@ -517,8 +517,8 @@ export default function App() {
             <div className="section-head"><h2>Localização da equipe</h2><span className="pill">GPS</span></div>
             <p className="hint">O GPS é compartilhado somente quando houver exatamente uma ocorrência ativa, após seu comando. O mapa da central marca posições desatualizadas.</p>
             <label className="toggle"><input type="checkbox" checked={sharing&&controlsEnabled} disabled={!controlsEnabled||active.length!==1} onChange={e=>setSharing(e.target.checked)}/>Compartilhar localização enquanto o aplicativo estiver ativo</label>
-            <GpsPrecisionMonitor active={canSendGPS} accuracyMeters={location.accuracyMeters}
-              measuredAt={location.measuredAt} now={clock}/>
+            <Suspense fallback={<p role="status">Carregando…</p>}><GpsPrecisionMonitor active={canSendGPS} accuracyMeters={location.accuracyMeters}
+              measuredAt={location.measuredAt} now={clock}/></Suspense>
             <Suspense fallback={<p role="status">Carregando…</p>}><GpsQualityAssistant active={canSendGPS} history={location.qualityHistory} now={clock}/></Suspense>
             <p className={"location-message "+(location.status==="error"?"error":"")} role="status">{sharing?location.message||"Aguardando posição...":"Compartilhamento desativado."}</p>
             <p className="hint">Segundo plano com tela bloqueada requer serviço nativo homologado, permissões e notificação persistente. Não está ativo na versão atual.</p>
