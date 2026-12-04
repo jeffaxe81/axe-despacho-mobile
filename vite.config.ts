@@ -13,6 +13,9 @@ export default defineConfig(({ mode }) => {
     : undefined;
   return {
     plugins: [react()],
+    build: { rollupOptions: { output: { manualChunks(id) {
+      if (["react", "react-dom", "scheduler"].some(pkg => id.includes("/node_modules/" + pkg + "/"))) return "react-runtime";
+    } } } },
     // The dev server must not expose a cookie-auth proxy to phones/LAN devices.
     server: { host: "127.0.0.1", port: 5175, strictPort: true, proxy },
     test: { environment: "node" },
