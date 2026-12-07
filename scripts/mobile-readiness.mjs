@@ -54,7 +54,7 @@ export function evaluateMobileReadiness(manifest, now = new Date()) {
       if (row.status === 'FAILED_REAL_ENVIRONMENT') findings.push('FAILED_REAL_TEST');
       continue;
     }
-    if (typeof row.owner !== 'string' || !row.owner.trim() || row.owner === 'to_be_assigned' ||
+    if (typeof row.owner !== 'string' || !row.owner.trim() || row.owner.trim().toLowerCase() === 'to_be_assigned' ||
         !timestampOK(row.executed_at, now) || !evidenceUrlOK(row.evidence_url)) {
       pending.push(id);
       findings.push('INCOMPLETE_EVIDENCE');
@@ -86,7 +86,7 @@ export function formatMobileReadinessSummary(result) {
     '| Gate | Situação |',
     '| --- | --- |',
     ...MOBILE_REAL_GATES.map(id => '| ' + id + ' | ' +
-      (result.pending_gate_ids.includes(id) ? 'Pendente' : 'Evidência registrada para revisão') + ' |'),
+      (!result.manifest_valid || result.pending_gate_ids.includes(id) ? 'Pendente' : 'Evidência registrada para revisão') + ' |'),
     '',
     '- Decisão automática: ' + result.decision,
     '- Produção autorizada: **NÃO**',
