@@ -27,12 +27,19 @@ function cut(text: string, length: number): string {
 }
 
 function wrap(text: string, maxCharacters: number, maxLines: number): string[] {
+  if (!Number.isSafeInteger(maxCharacters) || maxCharacters < 1 ||
+      !Number.isSafeInteger(maxLines) || maxLines < 1) {
+    throw new RangeError("Invalid text wrapping limits");
+  }
   const words = ascii(text).split(" ");
   const lines: string[] = [];
   let line = "";
   for (const word of words) {
     if (!word) continue;
-    const parts = word.match(new RegExp(`.{1,${maxCharacters}}`, "g")) ?? [];
+    const parts: string[] = [];
+    for (let offset = 0; offset < word.length; offset += maxCharacters) {
+      parts.push(word.slice(offset, offset + maxCharacters));
+    }
     for (const part of parts) {
       const next = line ? line + " " + part : part;
       if (next.length > maxCharacters && line) {
