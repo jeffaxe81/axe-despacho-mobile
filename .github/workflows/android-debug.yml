@@ -28,8 +28,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '24'
       - uses: actions/setup-java@v4
@@ -107,7 +107,7 @@ jobs:
               gradle --no-daemon --stacktrace assembleDebug
           fi
       - name: Upload debug APK (not approved for operations)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: axe-despacho-android-debug
           path: android/app/build/outputs/apk/debug/app-debug.apk
@@ -125,9 +125,9 @@ jobs:
       matrix:
         api-level: [34, 35, 36]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
       - name: Download previously built lab APK
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: axe-despacho-android-debug
           path: artifacts/android-apk
@@ -148,7 +148,7 @@ jobs:
           script: bash scripts/android/emulator-smoke.sh
       - name: Save synthetic emulator evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: axe-despacho-emulator-api-${{ matrix.api-level }}
           path: artifacts/android-emulator-smoke/
