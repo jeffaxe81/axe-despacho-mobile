@@ -27,7 +27,13 @@ function endpoint(path:string):URL {
   const configured = import.meta.env.VITE_DISPATCH_API_BASE?.trim();
   // Existing server session cookies must remain same-origin. Cross-origin
   // native authentication requires a new audited contract, not a CORS bypass.
-  if (configured && new URL(configured).origin !== url.origin) {
+  let configuredUrl: URL | undefined;
+  if (configured) {
+    try { configuredUrl = new URL(configured); }
+    catch { throw new ApiError("Endereço da central inválido.", "INVALID_API_CONFIG"); }
+    if (configuredUrl.username || configuredUrl.password) throw new ApiError("Endereço da central inválido.", "INVALID_API_CONFIG");
+  }
+  if (configuredUrl && configuredUrl.origin !== url.origin) {
     throw new ApiError("Autenticação mobile nativa ainda não habilitada na central.", "NATIVE_AUTH_PENDING");
   }
   return url;
@@ -56,6 +62,7 @@ async function rpc<T>(method:"GET"|"POST",path:string,input?:unknown,organizatio
       method,headers,credentials:"include",redirect:"error",signal:controller.signal,
       ...(method==="POST"?{body:JSON.stringify(serialized)}:{})
     });
+    if (response.status >= 500) throw new ApiError("A central apresentou uma falha temporária. Tente novamente.", "SERVER_ERROR");
     let payload:RpcEnvelope;
     try {payload=await response.json() as RpcEnvelope;}
     catch {
@@ -86,7 +93,8 @@ async function rpc<T>(method:"GET"|"POST",path:string,input?:unknown,organizatio
       throw new ApiError("Resposta inválida da central.",
         response.status === 401 || response.status === 403 ? String(response.status) : "INVALID_RESPONSE");
     }
-    return superjson.deserialize<T>(payload.result.data as ReturnType<typeof superjson.serialize>);
+    try { return superjson.deserialize<T>(payload.result.data as ReturnType<typeof superjson.serialize>); }
+    catch { throw new ApiError("Resposta inválida da central.", "INVALID_RESPONSE"); }
   } catch(cause) {
     if(controller.signal.aborted) {
       throw new ApiError(signal?.aborted?"Consulta cancelada.":"Tempo limite para comunicação com a central.",
