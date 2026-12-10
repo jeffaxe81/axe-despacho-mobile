@@ -2,7 +2,7 @@ name: Mobile quality
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, "integration/master-30-frentes"]
 permissions:
   contents: read
 jobs:
