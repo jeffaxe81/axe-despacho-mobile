@@ -14,7 +14,7 @@ on:
       - 'tsconfig.json'
       - '.github/workflows/android-debug.yml'
   push:
-    branches: [main]
+    branches: [main, "integration/master-30-frentes"]
   workflow_dispatch:
 permissions:
   contents: read
