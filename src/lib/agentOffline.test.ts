@@ -125,3 +125,18 @@ describe("offline cache retention and tamper-proof envelope",()=>{
     expect(loadLastAuthorizedAssignments(s,scope,2000+AGENT_OFFLINE_TTL_MS)).toHaveLength(0);
   });
 });
+
+describe("F09/F10 — paridade de gravação offline", () => {
+  it.each([-1, NaN, Infinity, 1000.5, Number.MAX_SAFE_INTEGER])("rejeita relógio inválido %s antes de persistir", now => {
+    const s = memory();
+    expect(() => saveLastAuthorizedAssignments(s, scope, rows, now)).toThrow(/Relógio/);
+    expect(s.raw.size).toBe(0);
+  });
+  it("não persiste campos adicionais do escopo recebido", () => {
+    const s = memory();
+    const extendedScope = { ...scope, token: "NUNCA_PERSISTIR" };
+    saveLastAuthorizedAssignments(s, extendedScope, rows, 1000);
+    expect(s.getItem(agentOfflineKey(scope, "list"))).not.toContain("NUNCA_PERSISTIR");
+    expect(loadLastAuthorizedAssignments(s, scope, 1001)).toHaveLength(1);
+  });
+});
