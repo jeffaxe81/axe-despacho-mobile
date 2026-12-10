@@ -37,8 +37,8 @@ export function agentOfflineKey(scope: AgentOfflineScope, type: "list" | "note",
     "." + type + (type === "note" ? "." + incidentId : "");
 }
 function write<T>(storage: StoragePort, key: string, scope: AgentOfflineScope, payload: T, now: number) {
-  if (!Number.isFinite(now) || now < 0) throw new Error("Relógio inválido.");
-  const value: Envelope<T> = { version: 1, scope, createdAt: now, expiresAt: now + AGENT_OFFLINE_TTL_MS, payload };
+  if (!Number.isSafeInteger(now) || now < 0 || now > Number.MAX_SAFE_INTEGER - AGENT_OFFLINE_TTL_MS) throw new Error("Relógio inválido.");
+  const value: Envelope<T> = { version: 1, scope: { userId: scope.userId, organizationId: scope.organizationId, teamId: scope.teamId }, createdAt: now, expiresAt: now + AGENT_OFFLINE_TTL_MS, payload };
   storage.setItem(key, JSON.stringify(value));
 }
 function read<T>(storage: StoragePort, key: string, scope: AgentOfflineScope, validator: (value: unknown) => value is T, now: number): Envelope<T> | null {
