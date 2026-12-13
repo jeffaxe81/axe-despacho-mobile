@@ -343,13 +343,14 @@ export default function App() {
       setLogoutPending(true);
       setMessage("Saída remota não confirmada. A sessão foi bloqueada neste dispositivo. Reconecte e confirme o logout.");
     } finally {
-      if (!sessionEpoch.isCurrent(ticket)) return;
+      if (sessionEpoch.isCurrent(ticket)) {
       clearFieldSession();
       setUser(null);setAccess(null);setOrgId(null);setTenant(null);setRows([]);setTotalOccurrences(0);setActiveCount(0);setLastVerifiedAt(null);
       setPassword("");setSelectedId(null);setSavedRows(null);setSavedUntil(null);
       setIncidentQuery("");setIncidentView("all");
       setPersistOnDevice(false);
-      if(sessionEpoch.isCurrent(ticket))setWorking(false);
+      setWorking(false);
+      }
     }
   }
   async function command(fn:()=>Promise<unknown>) {
