@@ -8,6 +8,7 @@ on:
       - 'native/android/**'
       - 'scripts/public-repo-guard.mjs'
       - 'package.json'
+      - 'package-lock.json'
       - 'capacitor.config.ts'
       - 'index.html'
       - 'vite.config.ts'
@@ -61,8 +62,8 @@ jobs:
         run: node scripts/android/test-native-callback.mjs
       - name: Generate Capacitor Android project
         run: |
-          npx cap add android
-          npx cap sync android
+          npx --no-install cap add android
+          npx --no-install cap sync android
       - name: Install Android GPS laboratory service
         run: node scripts/android/install-location-lab.mjs
       - name: Verify native safety gates
