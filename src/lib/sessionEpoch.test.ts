@@ -157,3 +157,14 @@ describe("session epoch concurrent authentication regression",()=>{
     expect(epoch.isOperational(second)).toBe(false);
   });
 });
+
+ it("rejects grants without a pending authentication, including after revocation",()=>{
+ const fence=new SessionEpoch();
+ expect(fence.grant(fence.snapshot())).toBe(false);
+ const ticket=fence.beginAuthentication();
+ expect(fence.grant(ticket)).toBe(true);
+ expect(fence.grant(ticket)).toBe(false);
+ fence.revoke();
+ expect(fence.grant(fence.snapshot())).toBe(false);
+ expect(fence.isOperational(fence.snapshot())).toBe(false);
+ });
