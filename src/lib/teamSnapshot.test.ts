@@ -169,3 +169,24 @@ describe("team snapshot: field safety across the first-page boundary",()=>{
       .rejects.toMatchObject({code:"INVALID_ASSIGNMENTS"});
   });
 });
+
+describe("per-status pagination regression",()=>{
+  it("rejects a missing accepted incident even when combined active count exceeds 50",async()=>{
+    const missing=incident(1,"aceita");
+    const history=Array.from({length:49},(_,i)=>incident(i+2,"concluida"));
+    const paused=Array.from({length:50},(_,i)=>incident(i+100,"pausada"));
+    await expect(loadVerifiedTeamSnapshot(teamId,reader(page([missing,...history],102),{
+      aceita:page([incident(99,"aceita")]),pausada:page(paused,51)
+    }))).rejects.toMatchObject({code:"INCONSISTENT_TEAM_SNAPSHOT"});
+  });
+  it("allows an active incident outside its own incomplete filtered page",async()=>{
+    const missing=incident(1,"aceita");
+    const history=Array.from({length:49},(_,i)=>incident(i+2,"concluida"));
+    const accepted=Array.from({length:50},(_,i)=>incident(i+100,"aceita"));
+    const result=await loadVerifiedTeamSnapshot(teamId,reader(page([missing,...history],100),{
+      aceita:page(accepted,51)
+    }));
+    expect(result.activeCount).toBe(51);
+    expect(result.rows).toHaveLength(100);
+  });
+});
