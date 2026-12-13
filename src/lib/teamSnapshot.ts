@@ -83,7 +83,7 @@ export async function loadVerifiedTeamSnapshot(
       invalid("A ocorrência mudou durante a validação de equipe.");
     }
     if(FIELD_ACTIVE_STATUSES.some(status=>status===row.incident.status) &&
-       !filtered && activeCount<=50){
+       !filtered && statuses[FIELD_ACTIVE_STATUSES.findIndex(status=>status===row.incident.status)].total<=50){
       invalid("Ocorrência ativa não encontrada nos filtros de validação.");
     }
   }
