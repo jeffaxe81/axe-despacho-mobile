@@ -168,3 +168,27 @@ describe("session epoch concurrent authentication regression",()=>{
  expect(fence.grant(fence.snapshot())).toBe(false);
  expect(fence.isOperational(fence.snapshot())).toBe(false);
  });
+
+describe("logout cleanup race",()=>{
+  it.each([true,false])("ignores stale logout completion (success=%s)",async success=>{
+    const epoch=new SessionEpoch();
+    epoch.revoke();
+    const logout=epoch.snapshot();
+    const remote=deferred<void>();
+    let cleaned=false;
+    const pending=remote.promise.catch(()=>{}).finally(()=>{
+      if(epoch.isCurrent(logout)) cleaned=true;
+    });
+    const login=epoch.beginAuthentication();
+    expect(epoch.grant(login)).toBe(true);
+    if(success) remote.resolve(); else remote.reject(new Error("logout failed"));
+    await pending;
+    expect(cleaned).toBe(false);
+    expect(epoch.isOperational(login)).toBe(true);
+  });
+  it("permits cleanup for a current logout",()=>{
+    const epoch=new SessionEpoch();
+    epoch.revoke();
+    expect(epoch.isCurrent(epoch.snapshot())).toBe(true);
+  });
+});
