@@ -11,6 +11,7 @@
 export class SessionEpoch {
   private epoch: symbol = Symbol("field-session");
   private authorized = false;
+  private authenticationPending = false;
 
   snapshot(): symbol {
     return this.epoch;
@@ -26,12 +27,14 @@ export class SessionEpoch {
 
   beginAuthentication(): symbol {
     this.authorized = false;
+    this.authenticationPending = true;
     this.epoch = Symbol("field-authentication");
     return this.epoch;
   }
 
   grant(ticket: symbol): boolean {
-    if (!this.isCurrent(ticket)) return false;
+    if (!this.authenticationPending || !this.isCurrent(ticket)) return false;
+    this.authenticationPending = false;
     this.authorized = true;
     return true;
   }
@@ -46,6 +49,7 @@ export class SessionEpoch {
 
   revoke(): void {
     this.authorized = false;
+    this.authenticationPending = false;
     this.epoch = Symbol("field-revoked");
   }
 }
