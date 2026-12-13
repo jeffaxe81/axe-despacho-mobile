@@ -46,7 +46,9 @@ jobs:
         with:
           node-version: '24'
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
+      - name: Verify dependency files remain unchanged
+        run: git diff --exit-code -- package.json package-lock.json
       - name: Smoke real production policy functions
         run: npm run test:10b:shard
   full:
@@ -82,7 +84,9 @@ jobs:
       - name: Public source secret guard
         run: node scripts/public-repo-guard.mjs
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
+      - name: Verify dependency files remain unchanged
+        run: git diff --exit-code -- package.json package-lock.json
       - name: Execute counted production policy checks
         run: npm run test:10b:shard
       - name: Retain reproducible evidence
