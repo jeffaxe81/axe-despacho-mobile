@@ -133,3 +133,27 @@ describe("session epoch: reject async data after identity or team changes",()=>{
     }
   );
 });
+
+describe("session epoch concurrent authentication regression",()=>{
+  it("rejects a delayed grant from a superseded authentication",()=>{
+    const epoch=new SessionEpoch();
+    const old=epoch.beginAuthentication();
+    const current=epoch.beginAuthentication();
+    expect(epoch.grant(old)).toBe(false);
+    expect(epoch.isOperational(current)).toBe(false);
+    expect(epoch.grant(current)).toBe(true);
+    expect(epoch.isOperational(old)).toBe(false);
+  });
+  it("invalidates pending work on consecutive scope changes and logout",()=>{
+    const epoch=new SessionEpoch();
+    const auth=epoch.beginAuthentication();
+    expect(epoch.grant(auth)).toBe(true);
+    const first=epoch.changeScope();
+    const second=epoch.changeScope();
+    expect(epoch.isOperational(first)).toBe(false);
+    expect(epoch.isOperational(second)).toBe(true);
+    epoch.revoke();
+    expect(epoch.grant(second)).toBe(false);
+    expect(epoch.isOperational(second)).toBe(false);
+  });
+});
