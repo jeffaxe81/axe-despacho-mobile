@@ -25,7 +25,9 @@ jobs:
       - name: Public repository safety
         run: node scripts/public-repo-guard.mjs
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
+      - name: Verify dependency files remain unchanged
+        run: git diff --exit-code -- package.json package-lock.json
       - name: TypeScript
         run: npm run check
       - name: Execute 2000 test cases
