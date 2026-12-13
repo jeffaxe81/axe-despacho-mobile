@@ -79,7 +79,7 @@ export default function App() {
   const conflict=activeCount>1;
   // Filters only affect visibility; server-derived activeCount and GPS/action
   // authorization continue to use the complete verified snapshot.
-  const visibleRows=filterLoadedAssignments(rows,incidentQuery,incidentView);
+  const visibleRows=useMemo(()=>filterLoadedAssignments(rows,incidentQuery,incidentView),[rows,incidentQuery,incidentView]);
   const selected=visibleRows.find(r=>r.incident.id===selectedId) ??
     visibleRows.find(r=>r.incident.status==="aceita"||r.incident.status==="em_atendimento"||r.incident.status==="pausada") ??
     visibleRows.find(r=>r.incident.status==="despachada") ?? visibleRows[0];
