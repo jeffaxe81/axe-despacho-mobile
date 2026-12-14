@@ -318,11 +318,13 @@ export default function App() {
       await api.login(username.trim(),password);
       if(!sessionEpoch.isCurrent(ticket))return;
       setPassword("");
+      // Bootstrap owns a new epoch and its own loading state.
+      setWorking(false);
       await bootstrap();
     } catch(cause){
       if(sessionEpoch.isCurrent(ticket))setMessage(errorText(cause));
     }
-    finally{setWorking(false);}
+    finally{if(sessionEpoch.isCurrent(ticket))setWorking(false);}
   }
   async function signOut() {
     // Erase data immediately; remote logout may take seconds or time out.
