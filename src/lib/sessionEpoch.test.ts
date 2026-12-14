@@ -192,3 +192,30 @@ describe("logout cleanup race",()=>{
     expect(epoch.isCurrent(epoch.snapshot())).toBe(true);
   });
 });
+
+describe("sign-in completion ownership",()=>{
+  it.each([true,false])("does not clear newer work after stale login (success=%s)",async success=>{
+    const epoch=new SessionEpoch();
+    const ticket=epoch.snapshot();
+    const remote=deferred<void>();
+    let working=true;
+    const pending=remote.promise.catch(()=>{}).finally(()=>{
+      if(epoch.isCurrent(ticket)) working=false;
+    });
+    epoch.revoke();
+    const newer=epoch.beginAuthentication();
+    expect(epoch.grant(newer)).toBe(true);
+    if(success) remote.resolve(); else remote.reject(new Error("login failed"));
+    await pending;
+    expect(working).toBe(true);
+  });
+  it("allows current failed login to release its own working state",async()=>{
+    const epoch=new SessionEpoch();
+    const ticket=epoch.snapshot();
+    let working=true;
+    await Promise.reject(new Error("login failed")).catch(()=>{}).finally(()=>{
+      if(epoch.isCurrent(ticket)) working=false;
+    });
+    expect(working).toBe(false);
+  });
+});
