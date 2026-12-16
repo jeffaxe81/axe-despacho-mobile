@@ -146,8 +146,8 @@ export default function App() {
       let pending=true;
       try{ pending=hasPendingLogout(window.localStorage); }
       catch{ pending=true; }
+      setLogoutPending(pending);
       if(pending){
-        setLogoutPending(true);
         if(!networkAvailable()) {
           setUser(null);setAccess(null);setTenant(null);setOrgId(null);
           setMessage("Saída remota pendente: conecte à central e tente confirmar o encerramento.");
