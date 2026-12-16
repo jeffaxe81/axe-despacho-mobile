@@ -90,7 +90,15 @@ async function rpc<T>(method:"GET"|"POST",path:string,input?:unknown,organizatio
       throw new ApiError("Resposta inválida da central.",
         response.status === 401 || response.status === 403 ? String(response.status) : "INVALID_RESPONSE");
     }
-    return superjson.deserialize<T>(payload.result.data as ReturnType<typeof superjson.serialize>);
+    const data = payload.result.data;
+    if (!data || typeof data !== "object" || Array.isArray(data) || !Object.prototype.hasOwnProperty.call(data, "json")) {
+      throw new ApiError("Dados RPC incompatíveis com o contrato da central.", "INVALID_RESPONSE");
+    }
+    try {
+      return superjson.deserialize<T>(data as ReturnType<typeof superjson.serialize>);
+    } catch {
+      throw new ApiError("Dados RPC inválidos.", "INVALID_RESPONSE");
+    }
   } catch(cause) {
     if(controller.signal.aborted) {
       throw new ApiError(signal?.aborted?"Consulta cancelada.":"Tempo limite para comunicação com a central.",
