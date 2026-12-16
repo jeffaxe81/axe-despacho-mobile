@@ -122,9 +122,14 @@ export const api = {
   respond:(orgId:number,incidentId:number,accepted:boolean)=>
     rpc<unknown>("POST","incidents.respondToAssignment",{incidentId,accepted},orgId),
   transition:(orgId:number,incidentId:number,expectedStatus:IncidentStatus,nextStatus:IncidentStatus,note:string,revision?:number)=>
-    rpc<unknown>("POST","incidents.transition",{
-      incidentId,expectedStatus,nextStatus,note,...(revision && revision>0?{expectedStatusRevision:revision}:{})
-    },orgId),
+    {
+      if (revision !== undefined && (!Number.isSafeInteger(revision) || revision <= 0)) {
+        throw new ApiError("Revisão da ocorrência inválida.", "INVALID_ASSIGNMENTS");
+      }
+      return rpc<unknown>("POST","incidents.transition",{
+        incidentId,expectedStatus,nextStatus,note,...(revision !== undefined?{expectedStatusRevision:revision}:{})
+      },orgId);
+    },
   recordPosition:(orgId:number,teamId:number,position:{latitude:number;longitude:number;accuracyMeters?:number;capturedAt:Date})=>
     rpc<unknown>("POST","teams.recordLocation",{teamId,...position},orgId)
 };
