@@ -46,7 +46,7 @@ export function validateAssignmentResult(payload: unknown, teamId: number | null
         typeof incident.description !== "string" ||
         (incident.statusRevision !== undefined &&
           (typeof incident.statusRevision !== "number" ||
-           !Number.isSafeInteger(incident.statusRevision) || incident.statusRevision < 0))) {
+           !Number.isSafeInteger(incident.statusRevision) || incident.statusRevision <= 0))) {
       invalid("Campos da ocorrência incompatíveis com o contrato mobile.");
     }
   }
