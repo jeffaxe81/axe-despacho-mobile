@@ -43,6 +43,7 @@ export default function App() {
   const [loaded,setLoaded]=useState(false);
   const [loading,setLoading]=useState(true);
   const [working,setWorking]=useState(false);
+  const commandOwner=useRef<symbol|null>(null);
   const [online,setOnline]=useState(networkAvailable);
   const [mustValidate,setMustValidate]=useState(true);
   const [logoutPending,setLogoutPending]=useState(()=>{
@@ -102,6 +103,7 @@ export default function App() {
   const revokeLocalAccess=useCallback((reason:string)=>{
     // Fence in-flight auth, incident reads and mutations before React renders.
     sessionEpoch.revoke();
+    commandOwner.current=null;
     setLoading(false);setLoaded(true);
     setWorking(false);
     setSharing(false);setMustValidate(true);setLastVerifiedAt(null);
@@ -124,6 +126,8 @@ export default function App() {
 
   const bootstrap=useCallback(async()=>{
     const ticket=sessionEpoch.beginAuthentication();
+    commandOwner.current=null;
+    setWorking(false);
     // Do not attempt API auth from a different-origin Android/iOS WebView.
     if(Capacitor.isNativePlatform()){
       setUser(null);setTenant(null);setOrgId(null);setAccess(null);
@@ -359,7 +363,9 @@ export default function App() {
   }
   async function command(fn:()=>Promise<unknown>) {
     const ticket=sessionEpoch.snapshot();
-    if(!controlsEnabled || !sessionEpoch.isOperational(ticket))return;
+    if(!controlsEnabled || commandOwner.current!==null || !sessionEpoch.isOperational(ticket))return;
+    const owner=Symbol("field-command");
+    commandOwner.current=owner;
     setWorking(true);setMustValidate(true);setLastVerifiedAt(null);setMessage("");
     try {
       await fn();
@@ -384,7 +390,11 @@ export default function App() {
         setMessage("Resultado da ação não confirmado. Consulte a central antes de tentar novamente.");
       }
     } finally {
-      if(sessionEpoch.isCurrent(ticket))setWorking(false);
+      // Scope changes invalidate results, but do not transfer command ownership.
+      if(commandOwner.current===owner){
+        commandOwner.current=null;
+        setWorking(false);
+      }
     }
   }
   function saveSummary() {
