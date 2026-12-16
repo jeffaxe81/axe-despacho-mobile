@@ -57,8 +57,10 @@ export default function App() {
   const [sharing,setSharing]=useState(false);
   const sessionEpoch=useRef(new SessionEpoch()).current;
   const foreground=useForegroundLifecycle(()=>{
+    sessionEpoch.changeScope();
     setSharing(false);
     setMustValidate(true);
+    setLastVerifiedAt(null);
   });
   const [persistOnDevice,setPersistOnDevice]=useState(false);
   const [savedRows,setSavedRows]=useState<AgentOfflineAssignment[]|null>(null);
