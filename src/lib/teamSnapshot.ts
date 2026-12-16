@@ -91,5 +91,8 @@ export async function loadVerifiedTeamSnapshot(
   // visible to the agent, without fabricating/duplicating any assignment.
   const extra=activeRows.filter(row=>!seen.has(row.incident.id));
   const rows=[...extra,...main.rows];
+  if(rows.length>main.total){
+    invalid("A união das ocorrências excede o total informado pela central.");
+  }
   return {rows,total:main.total,activeCount};
 }
