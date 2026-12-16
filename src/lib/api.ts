@@ -70,6 +70,9 @@ async function rpc<T>(method:"GET"|"POST",path:string,input?:unknown,organizatio
       throw new ApiError("Resposta ambígua da central.",
         response.status === 401 || response.status === 403 ? String(response.status) : "INVALID_RESPONSE");
     }
+    if (payload.error !== undefined && (!payload.error || typeof payload.error !== "object" || Array.isArray(payload.error))) {
+      throw new ApiError("Erro RPC incompatível com o contrato da central.", response.status === 401 || response.status === 403 ? String(response.status) : "INVALID_RESPONSE");
+    }
     if(payload.error){
       // Do not display server-supplied sensitive diagnostics, identity or
       // tenant details for authentication/authorization/5xx failures.
