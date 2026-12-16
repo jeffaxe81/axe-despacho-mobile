@@ -136,7 +136,7 @@ export default function App() {
     setUser(null);setTenant(null);setOrgId(null);setAccess(null);
     setRows([]);setSelectedId(null);setTotalOccurrences(0);setActiveCount(0);
     setSavedRows(null);setSavedUntil(null);setPersistOnDevice(false);
-    setCopyMessage("");
+    setCopyMessage("");setNote("");setIncidentQuery("");setIncidentView("all");
     setLoading(true);setMessage("");
     try {
       // Refuse all cookie-based authentication when the persistent logout fence
