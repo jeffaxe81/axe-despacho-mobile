@@ -84,6 +84,17 @@ export function installLocationLab(root = process.cwd()) {
     if (!existsSync(from)) throw new Error("Arquivo Java do laboratório ausente: "+source);
     copyFileSync(from,resolve(javaDir,source));
   }
+  // The destructive synthetic test is compiled only into the debug variant.
+  const debugRoot=resolve(root,"android/app/src/debug");
+  const debugJava=resolve(debugRoot,"java/com/axesistemas/axedespacho");
+  const debugManifest=resolve(debugRoot,"AndroidManifest.xml");
+  const instrumentationManifest='<manifest xmlns:android="http://schemas.android.com/apk/res/android">\n    <instrumentation android:name=".AxeKeystoreLabInstrumentation" android:targetPackage="com.axesistemas.axedespacho" android:functionalTest="true" />\n</manifest>\n';
+  if(existsSync(debugManifest)&&readFileSync(debugManifest,"utf8")!==instrumentationManifest)
+    throw new Error("Manifest debug existente divergente; revisar antes de instalar instrumentação.");
+  mkdirSync(debugJava,{recursive:true});
+  copyFileSync(resolve(root,"native/android/testing/AxeKeystoreLabInstrumentation.java"),
+    resolve(debugJava,"AxeKeystoreLabInstrumentation.java"));
+  writeFileSync(debugManifest,instrumentationManifest);
   writeFileSync(mainPath,updatedMain);
   mkdirSync(dirname(manifestPath),{recursive:true});
   writeFileSync(manifestPath,updatedManifest);
