@@ -198,6 +198,13 @@ export const api = {
     const captureId=position.captureId??globalThis.crypto?.randomUUID?.();
     if(typeof captureId!=="string"||captureId.length!==36||!(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/).test(captureId))
       throw new ApiError("Identificador seguro da captura indisponível.","INVALID_GPS_CAPTURE");
-    return rpc<unknown>("POST","teams.recordLocation",{teamId,...position,captureId},orgId);
+    const result=await rpc<unknown>("POST","teams.recordLocation",{teamId,...position,captureId},orgId);
+    // HTTP 200 alone cannot confirm a durable GPS write. The Central's
+    // operational router must explicitly acknowledge the mutation.
+    if(!result||typeof result!=="object"||Array.isArray(result)||
+       !Object.prototype.hasOwnProperty.call(result,"success")||
+       (result as {success?:unknown}).success!==true)
+      throw new ApiError("Envio GPS não confirmado pela central. Valide a conexão antes de reativar.","GPS_UNCONFIRMED");
+    return result;
   }
 };

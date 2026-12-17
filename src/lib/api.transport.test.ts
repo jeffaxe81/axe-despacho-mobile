@@ -155,7 +155,7 @@ describe("authenticated field queries",()=>{
     const success=(data:unknown)=>({ok:true,status:200,json:async()=>({result:{data:superjson.serialize(data)}})});
     const fetchMock=vi.fn().mockResolvedValueOnce({ok:false,status:503,json:async()=>({})})
       .mockResolvedValueOnce(success({rows:[],total:0}))
-      .mockResolvedValueOnce(success({}));
+      .mockResolvedValueOnce(success({success:true}));
     vi.stubGlobal("fetch",fetchMock);
     const point={latitude:-27.1,longitude:-48.6,accuracyMeters:10,capturedAt:new Date()};
     await expect(api.recordPosition(8,9,point)).rejects.toMatchObject({code:"SERVER_ERROR"});
@@ -168,6 +168,31 @@ describe("authenticated field queries",()=>{
     const second=superjson.deserialize<{captureId:string}>(JSON.parse(fetchMock.mock.calls[2][1].body));
     expect(first.captureId).toMatch(/^[0-9a-f-]{36}$/);
     expect(second.captureId).not.toBe(first.captureId);
+  });
+  it.each([null,{},false,[],{success:false},{success:"true"},{success:1}])(
+    "rejects GPS HTTP 200 without an explicit affirmative Central acknowledgement: %j",async(data)=>{
+      prepare();
+      const fetchMock=vi.fn().mockResolvedValue({
+        ok:true,status:200,json:async()=>({result:{data:superjson.serialize(data)}})
+      });
+      vi.stubGlobal("fetch",fetchMock);
+      await expect(api.recordPosition(8,9,{
+        latitude:-27.1,longitude:-48.6,capturedAt:new Date(),
+        captureId:"b52453cb-98ca-44ca-8e7e-a6de1aa7c041"
+      })).rejects.toMatchObject({code:"GPS_UNCONFIRMED"});
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+  it("accepts only an affirmative GPS acknowledgement with the original capture ID and no retry",async()=>{
+    prepare();
+    const captureId="b52453cb-98ca-44ca-8e7e-a6de1aa7c041";
+    const fetchMock=vi.fn().mockResolvedValue({
+      ok:true,status:200,json:async()=>({result:{data:superjson.serialize({success:true})}})
+    });
+    vi.stubGlobal("fetch",fetchMock);
+    await expect(api.recordPosition(8,9,{latitude:-27.1,longitude:-48.6,capturedAt:new Date(),captureId}))
+      .resolves.toEqual({success:true});
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(superjson.deserialize(JSON.parse(fetchMock.mock.calls[0][1].body))).toMatchObject({captureId});
   });
   it("rejects malformed GPS capture IDs without an authenticated write",async()=>{
     prepare();
