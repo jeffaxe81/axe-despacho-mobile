@@ -53,7 +53,9 @@ async function rpc<T>(method:"GET"|"POST",path:string,input?:unknown,organizatio
     const response=await fetch(url.toString(),{
       // A 307/308 redirect can replay a POST body (including credentials) to
       // another origin; any redirect is therefore rejected instead of followed.
-      method,headers,credentials:"include",redirect:"error",signal:controller.signal,
+      // Authenticated reads must never reuse a browser HTTP-cache response
+      // after a network reconnection, permission change or command conflict.
+      method,headers,credentials:"include",redirect:"error",signal:controller.signal,cache:"no-store",
       ...(method==="POST"?{body:JSON.stringify(serialized)}:{})
     });
     // Authentication denial is authoritative in the HTTP status. Do not wait

@@ -220,3 +220,45 @@ describe("per-status visible union consistency",()=>{
     expect(result.rows).toHaveLength(100);
   });
 });
+
+describe("reconnect: all-or-nothing grouped reads",()=>{
+  it("aborts the other three GETs on the first page failure and a later read uses a clean signal",async()=>{
+    const seen:AbortSignal[]=[];
+    const read=vi.fn((status?:FieldActiveStatus,signal?:AbortSignal)=>{
+      if(!signal)throw new Error("Missing grouped cancellation signal");
+      seen.push(signal);
+      if(status==="pausada")return Promise.reject(new Error("Network unavailable"));
+      return new Promise<unknown>((_resolve,reject)=>{
+        signal.addEventListener("abort",()=>reject(new Error("Sibling cancelled")),{once:true});
+      });
+    });
+    await expect(loadVerifiedTeamSnapshot(teamId,read)).rejects.toThrow("Network unavailable");
+    expect(read).toHaveBeenCalledTimes(4);
+    expect(seen.every(signal=>signal.aborted)).toBe(true);
+
+    const fresh=incident(101,"aceita",8);
+    const reconnect=vi.fn(async(status?:FieldActiveStatus,signal?:AbortSignal)=>{
+      expect(signal?.aborted).toBe(false);
+      return status===undefined||status==="aceita"?page([fresh]):empty();
+    });
+    const result=await loadVerifiedTeamSnapshot(teamId,reconnect);
+    expect(result).toMatchObject({activeCount:1,rows:[fresh],total:1});
+    expect(reconnect).toHaveBeenCalledTimes(4);
+  });
+  it("propagates cancellation from the connection epoch to all outstanding GETs",async()=>{
+    const parent=new AbortController();
+    const allocated:AbortSignal[]=[];
+    const read=vi.fn((_status?:FieldActiveStatus,signal?:AbortSignal)=>{
+      if(!signal)throw new Error("Missing grouped cancellation signal");
+      allocated.push(signal);
+      return new Promise<unknown>((_resolve,reject)=>{
+        signal.addEventListener("abort",()=>reject(new Error("Cancelled")), {once:true});
+      });
+    });
+    const pending=loadVerifiedTeamSnapshot(teamId,read,parent.signal);
+    parent.abort();
+    await expect(pending).rejects.toMatchObject({code:"ABORTED"});
+    expect(allocated).toHaveLength(4);
+    expect(allocated.every(signal=>signal.aborted)).toBe(true);
+  });
+});

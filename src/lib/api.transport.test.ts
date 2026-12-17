@@ -42,6 +42,7 @@ describe("authenticated field queries",()=>{
     expect(new URL(url).pathname).toBe("/api/trpc/incidents.list");
     expect((options.headers as Record<string,string>)["x-organization-id"]).toBe("8");
     expect(options.credentials).toBe("include");
+    expect(options.cache).toBe("no-store");
   });
   it.each(["http://central.example","http://192.168.1.50:5173","file://"])(
     "refuses cookie-backed API over insecure origin %s before network access",async(origin)=>{
@@ -186,6 +187,22 @@ describe("authenticated field queries",()=>{
     expect(writes).toBe(2);
     expect(revision).toBe(8);
     expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+  it("reconnect reads request fresh Central data rather than an HTTP cache entry",async()=>{
+    prepare();
+    let revision=7;
+    const fetchMock=vi.fn(async (_url:string,options:RequestInit)=>{
+      expect(options.cache).toBe("no-store");
+      expect(options.method).toBe("GET");
+      return {ok:true,status:200,json:async()=>({result:{data:superjson.serialize({
+        rows:[{incident:{id:100,status:"despachada",statusRevision:revision}}],total:1,
+      })}})};
+    });
+    vi.stubGlobal("fetch",fetchMock);
+    expect((await api.assignments(8)).rows[0].incident.statusRevision).toBe(7);
+    revision=8;
+    expect((await api.assignments(8)).rows[0].incident.statusRevision).toBe(8);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
   it("cancels queries before sending anything if switching tenant",async()=>{
     prepare();

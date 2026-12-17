@@ -39,11 +39,28 @@ export async function loadVerifiedTeamSnapshot(
   if(typeof teamId!=="number" || !Number.isSafeInteger(teamId) || teamId<=0){
     throw new ApiError("Equipe do agente não validada.","INVALID_ASSIGNMENTS");
   }
-  const [rawMain,...rawActive]=await Promise.all([
-    fetchAssignments(undefined,signal),
-    ...FIELD_ACTIVE_STATUSES.map(status=>fetchAssignments(status,signal))
-  ]);
-  if(signal?.aborted)throw new ApiError("Consulta cancelada.","ABORTED");
+  // A verified snapshot is an all-or-nothing read. Abort outstanding
+  // sibling GETs if any page fails, instead of leaving old requests running
+  // alongside the next reconnect/poll. Never pass this signal to mutations.
+  const group = new AbortController();
+  const cancel = () => group.abort();
+  signal?.addEventListener("abort",cancel,{once:true});
+  let pages:unknown[];
+  try {
+    if(signal?.aborted)throw new ApiError("Consulta cancelada.","ABORTED");
+    pages=await Promise.all([
+      fetchAssignments(undefined,group.signal),
+      ...FIELD_ACTIVE_STATUSES.map(status=>fetchAssignments(status,group.signal))
+    ]);
+    if(signal?.aborted)throw new ApiError("Consulta cancelada.","ABORTED");
+  } catch(cause) {
+    group.abort();
+    if(signal?.aborted)throw new ApiError("Consulta cancelada.","ABORTED");
+    throw cause;
+  } finally {
+    signal?.removeEventListener("abort",cancel);
+  }
+  const [rawMain,...rawActive]=pages;
 
   const main=validateAssignmentResult(rawMain,teamId);
   if(main.rows.length !== Math.min(50,main.total)){
