@@ -55,6 +55,7 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(AxeLocationLabPlugin.class);
         registerPlugin(AxeNativeAuthLabPlugin.class);
+        registerPlugin(AxeNativeFieldPlugin.class);
         super.onCreate(savedInstanceState);
     }
 }
@@ -79,7 +80,7 @@ export function installLocationLab(root = process.cwd()) {
   mkdirSync(javaDir, {recursive:true});
   for (const source of ["AxeLocationLabPlugin.java","AxeLocationLabService.java",
     "AxeNativeAuthPolicy.java", "AxeNativeSessionVault.java", "AxeNativeAuthLabPlugin.java",
-    "AxeNativeCallbackGuard.java", "AxeDeviceProofMessage.java", "AxeDeviceProofSigner.java","AxeNativeHttpsExchange.java","AxeNativeFieldTransport.java","AxeNativeFieldOperations.java","AxeNativeGpsFix.java"]) {
+    "AxeNativeCallbackGuard.java", "AxeDeviceProofMessage.java", "AxeDeviceProofSigner.java","AxeNativeHttpsExchange.java","AxeNativeFieldTransport.java","AxeNativeFieldOperations.java","AxeNativeGpsFix.java","AxeNativeFieldPlugin.java"]) {
     const from = resolve(root,"native/android",source);
     if (!existsSync(from)) throw new Error("Arquivo Java do laboratório ausente: "+source);
     copyFileSync(from,resolve(javaDir,source));
