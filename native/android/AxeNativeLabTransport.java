@@ -18,6 +18,8 @@ final class AxeNativeLabTransport implements AxeNativeBoundSession.Transport,Axe
     interface Wire { byte[] post(String exactPath,byte[] json) throws Exception; }
     private static final String PREFIX="/api/mobile-homologation";
     private static final int LIMIT=16*1024;
+    private static final long SESSION_TTL_MS=15*60*1000L;
+    private static final long NONCE_TTL_MS=60*1000L;
     private final Wire wire;
     AxeNativeLabTransport(Context context,Wire wire) {
         if((context.getApplicationInfo().flags&ApplicationInfo.FLAG_DEBUGGABLE)==0||wire==null)
@@ -65,14 +67,18 @@ final class AxeNativeLabTransport implements AxeNativeBoundSession.Transport,Axe
     private static String string(JSONObject data,String key) throws Exception {
         Object value=data.get(key);if(!(value instanceof String))throw invalid();return (String)value;
     }
-    private static void expiration(JSONObject data) throws Exception {
+    private static void expiration(JSONObject data,long maxTtlMs) throws Exception {
         Object value=data.get("expiresAtMs");
         if(!(value instanceof Integer||value instanceof Long))throw invalid();
         long expires=((Number)value).longValue();
-        if(expires<=0||expires>9007199254740991L)throw invalid();
+        long now=System.currentTimeMillis();
+        // Reject expired or implausibly long server responses before any
+        // credential/nonce enters the native session adapter. Fail closed on
+        // an inaccurate device clock; this does not enable operational login.
+        if(now<=0||expires<=now||expires>9007199254740991L||expires-now>maxTtlMs)throw invalid();
     }
     private static byte[] handle(JSONObject out) throws Exception {
-        expiration(out);return canonicalToken(string(out,"handle")).getBytes(StandardCharsets.US_ASCII);
+        expiration(out,SESSION_TTL_MS);return canonicalToken(string(out,"handle")).getBytes(StandardCharsets.US_ASCII);
     }
     @Override public byte[] exchange(String code,byte[] verifier,AxeNativeDeviceKey.Proof keyProof) throws Exception {
         AxeNativeDeviceProof.challenge(verifier);
@@ -86,7 +92,7 @@ final class AxeNativeLabTransport implements AxeNativeBoundSession.Transport,Axe
         if(publicKeySpki==null||!publicKeySpki.matches("[A-Za-z0-9_-]{1,160}"))throw invalid();
         JSONObject out=post("/session/challenge",new JSONObject().put("handle",token(handle))
             .put("publicKeySpki",publicKeySpki),"nonce","expiresAtMs");
-        expiration(out);return canonicalToken(string(out,"nonce"));
+        expiration(out,NONCE_TTL_MS);return canonicalToken(string(out,"nonce"));
     }
     @Override public boolean probe(byte[] handle,String nonce,AxeNativeDeviceKey.Proof keyProof) throws Exception {
         JSONObject out=post("/session/probe",new JSONObject().put("handle",token(handle))
@@ -115,16 +121,16 @@ final class AxeNativeLabTransport implements AxeNativeBoundSession.Transport,Axe
                 if(path.equals(PREFIX+"/exchange")){
                     if(input.length()!=5||!a.equals(input.getString("code"))||
                       !input.getJSONObject("proof").getString("signature").equals("EFGH"))throw invalid();
-                    output.put("handle",a).put("expiresAtMs",1800000000000L);
+                    output.put("handle",a).put("expiresAtMs",System.currentTimeMillis()+30_000L);
                 }else if(path.equals(PREFIX+"/session/challenge")){
                     if(input.length()!=2||!a.equals(input.getString("handle")))throw invalid();
-                    output.put("nonce",q).put("expiresAtMs",1800000000000L);
+                    output.put("nonce",q).put("expiresAtMs",System.currentTimeMillis()+30_000L);
                 }else if(path.equals(PREFIX+"/session/probe")){
                     if(input.length()!=3||!q.equals(input.getString("nonce")))throw invalid();
                     output.put("authorized",true).put("labOnly",true);
                 }else if(path.equals(PREFIX+"/session/rotate")){
                     if(input.length()!=2||!a.equals(input.getString("handle")))throw invalid();
-                    output.put("handle",q).put("expiresAtMs",1800000000000L);
+                    output.put("handle",q).put("expiresAtMs",System.currentTimeMillis()+30_000L);
                 }else throw invalid();
                 return output.toString().getBytes(StandardCharsets.UTF_8);
             });
@@ -153,6 +159,25 @@ final class AxeNativeLabTransport implements AxeNativeBoundSession.Transport,Axe
                 try{malformed.probe(handle,q,p);}catch(IllegalStateException expected){rejected=true;}
                 for(byte b:raw)if(b!=0)rejected=false;
                 denied &= rejected;
+            }
+            // Reject an expired or oversized validity window on each native
+            // credential operation, not merely malformed JSON.
+            for(long delta:new long[]{-1_000L,16*60*1000L}){
+                AxeNativeLabTransport invalidExpiry=new AxeNativeLabTransport(context,(path,body)->
+                    new JSONObject().put("handle",a).put("expiresAtMs",System.currentTimeMillis()+delta)
+                        .toString().getBytes(StandardCharsets.UTF_8));
+                boolean exchangeDenied=false,rotateDenied=false;
+                try{invalidExpiry.exchange(a,handle,p);}catch(IllegalStateException expected){exchangeDenied=true;}
+                try{invalidExpiry.rotate(handle,p);}catch(IllegalStateException expected){rotateDenied=true;}
+                denied &= exchangeDenied && rotateDenied;
+            }
+            for(long delta:new long[]{-1_000L,120_000L}){
+                AxeNativeLabTransport invalidExpiry=new AxeNativeLabTransport(context,(path,body)->
+                    new JSONObject().put("nonce",q).put("expiresAtMs",System.currentTimeMillis()+delta)
+                        .toString().getBytes(StandardCharsets.UTF_8));
+                boolean nonceDenied=false;
+                try{invalidExpiry.challenge(handle,"ABCD");}catch(IllegalStateException expected){nonceDenied=true;}
+                denied &= nonceDenied;
             }
             Arrays.fill(handle,(byte)0);
             return success&&denied;

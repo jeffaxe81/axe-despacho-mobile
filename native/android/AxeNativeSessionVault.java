@@ -112,12 +112,20 @@ final class AxeNativeSessionVault {
     static synchronized byte[] readTrustedNativeOnly(Context context) throws Exception {
         return readMaterial(preferences(context),KEY_ALIAS);
     }
+    static synchronized byte[] readIfGeneration(Context context,Object expected) throws Exception {
+        if(expected!=writeGeneration)throw new IllegalStateException("Sessão nativa alterada.");
+        return readTrustedNativeOnly(context);
+    }
 
     /** Compare under the vault lock: a delayed response cannot restore a
      * session cleared or replaced while the request was in flight.
      * A null replacement discards only the matching old material. */
-    static synchronized boolean replaceIfCurrent(Context context,byte[] expected,byte[] replacement) throws Exception {
-        boolean changed=replaceMaterialIfCurrent(preferences(context),KEY_ALIAS,expected,replacement);
+    static synchronized boolean replaceIfCurrent(Context context,Object generation,byte[] expected,byte[] replacement) throws Exception {
+        return replaceMaterialIfGeneration(preferences(context),KEY_ALIAS,generation,expected,replacement);
+    }
+    private static synchronized boolean replaceMaterialIfGeneration(SharedPreferences prefs,String alias,Object generation,byte[] expected,byte[] replacement) throws Exception {
+        if(generation!=writeGeneration)return false;
+        boolean changed=replaceMaterialIfCurrent(prefs,alias,expected,replacement);
         if(changed)writeGeneration=new Object();
         return changed;
     }
@@ -230,6 +238,10 @@ final class AxeNativeSessionVault {
             boolean oversizedWiped=oversizedRejected&&!prefs.contains(CIPHER_KEY);
             byte[] successor="QQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQ".getBytes(StandardCharsets.US_ASCII);
             storeMaterial(prefs,alias,synthetic);
+            boolean staleGenerationRejected=!replaceMaterialIfGeneration(prefs,alias,new Object(),synthetic,null);
+            byte[] stillCurrent=readMaterial(prefs,alias);
+            boolean staleGenerationPreserved=Arrays.equals(synthetic,stillCurrent);
+            Arrays.fill(stillCurrent,(byte)0);
             boolean replaced=replaceMaterialIfCurrent(prefs,alias,synthetic,successor);
             boolean staleRejected=!replaceMaterialIfCurrent(prefs,alias,synthetic,null);
             byte[] latest=readMaterial(prefs,alias);
@@ -239,7 +251,7 @@ final class AxeNativeSessionVault {
             boolean noRestore=!replaceMaterialIfCurrent(prefs,alias,successor,synthetic);
             Arrays.fill(successor,(byte)0);
             passed=matches&&fresh&&tamperWiped&&partialWiped&&oversizedWiped&&
-                replaced&&staleRejected&&successorPreserved&&loggedOut&&noRestore&&!prefs.contains(CIPHER_KEY);
+                staleGenerationRejected&&staleGenerationPreserved&&replaced&&staleRejected&&successorPreserved&&loggedOut&&noRestore&&!prefs.contains(CIPHER_KEY);
         }catch(Exception ignored){passed=false;}
         finally{
             Arrays.fill(synthetic,(byte)0);

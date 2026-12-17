@@ -51,7 +51,8 @@ final class AxeNativeBoundSession {
     static synchronized void rotate(Context context,String approvedDevice,long userId,long orgId,long teamId,
         RotationTransport transport) throws Exception {
         debugOnly(context);
-        byte[] current=AxeNativeSessionVault.readTrustedNativeOnly(context);
+        Object generation=AxeNativeSessionVault.currentWriteGeneration();
+        byte[] current=AxeNativeSessionVault.readIfGeneration(context,generation);
         byte[] outbound=null,replacement=null;
         boolean dispatched=false;
         try {
@@ -59,15 +60,17 @@ final class AxeNativeBoundSession {
             AxeNativeDeviceKey.Proof proof=AxeNativeDeviceKey.signRotation(credential,userId,orgId,teamId);
             if(!proof.deviceId.equals(approvedDevice))throw new IllegalStateException("Dispositivo divergente.");
             outbound=Arrays.copyOf(current,current.length);
+            if(generation!=AxeNativeSessionVault.currentWriteGeneration())
+                throw new IllegalStateException("Sessão local alterada antes da rotação.");
             dispatched=true;
             replacement=transport.rotate(outbound,proof);
             handle(replacement);
             if(java.security.MessageDigest.isEqual(current,replacement))
                 throw new IllegalStateException("Rotação sem substituição.");
-            if(!AxeNativeSessionVault.replaceIfCurrent(context,current,replacement))
+            if(!AxeNativeSessionVault.replaceIfCurrent(context,generation,current,replacement))
                 throw new IllegalStateException("Sessão local alterada durante a rotação.");
         } catch(Exception failed) {
-            if(dispatched)AxeNativeSessionVault.replaceIfCurrent(context,current,null);
+            if(dispatched)AxeNativeSessionVault.replaceIfCurrent(context,generation,current,null);
             throw new IllegalStateException("Rotação não confirmada. Nova autorização necessária.");
         } finally {
             Arrays.fill(current,(byte)0);
@@ -81,7 +84,7 @@ final class AxeNativeBoundSession {
         Transport transport) throws Exception {
         debugOnly(context);
         Object generation=AxeNativeSessionVault.currentWriteGeneration();
-        byte[] material=AxeNativeSessionVault.readTrustedNativeOnly(context);
+        byte[] material=AxeNativeSessionVault.readIfGeneration(context,generation);
         try{
             String credential=handle(material);
             String spki=AxeNativeDeviceKey.readEnrollmentPublicKey();

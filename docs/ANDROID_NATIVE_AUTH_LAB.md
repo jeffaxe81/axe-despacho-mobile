@@ -96,3 +96,15 @@ Activity or WebView method. Do not enable operational native login.
 The emulator debug proof now also checks nonce substitution and the actual
 AES-GCM vault round trip, provider-generated IV, tamper rejection and cleanup
 using a disposable key and preferences; it never touches a real session.
+
+### Validade e isolamento de rotação
+
+O adaptador de laboratório rejeita respostas com validade expirada ou superior
+a 15 minutos (sessão) e 60 segundos (nonce), usando o relógio local. Um relógio
+incompatível falha fechado. A rotação confirma simultaneamente o handle e a
+geração volátil do cofre, inclusive ao apagar um resultado incerto; uma resposta
+atrasada não pode restaurar ou apagar outra geração. Os testes de emulador
+cobrem a rejeição de validade e a preservação do cofre sintético.
+
+Essas validações são executadas no adaptador nativo com wire injetado de teste;
+não há transporte real registrado, endpoint de produção nem GPS nativo operacional.

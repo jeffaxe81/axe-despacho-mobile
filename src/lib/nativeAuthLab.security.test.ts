@@ -107,6 +107,20 @@ describe("Android native auth offline lab safety contract",()=>{
     expect(androidInstaller).toContain("AxeNativeLabTransport.java");
     expect(generatedChecks).toContain("AxeNativeLabTransport.java");
   });
+  it("fences native rotation by both handle and vault generation and bounds server expiry",()=>{
+    const bound=native("AxeNativeBoundSession.java");
+    const transport=native("AxeNativeLabTransport.java");
+    expect(bound).toContain("readIfGeneration(context,generation)");
+    expect(bound).toContain("replaceIfCurrent(context,generation,current,replacement)");
+    expect(bound).toContain("replaceIfCurrent(context,generation,current,null)");
+    expect(vault).toContain("if(generation!=writeGeneration)return false");
+    expect(vault).toContain("staleGenerationPreserved");
+    expect(transport).toContain("expiration(out,SESSION_TTL_MS)");
+    expect(transport).toContain("expiration(out,NONCE_TTL_MS)");
+    expect(transport).toContain("expires<=now");
+    expect(transport).toContain("expires-now>maxTtlMs");
+    expect(transport).toContain("exchangeDenied && rotateDenied");
+  });
   it("has no native operational permissions or background GPS upload changes",()=>{
     const manifestInstaller=androidInstaller;
     expect(manifestInstaller).toContain("Não adicionar permissão GPS background");
