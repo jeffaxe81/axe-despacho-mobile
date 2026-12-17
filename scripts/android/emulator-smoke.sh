@@ -61,6 +61,15 @@ start_and_verify() {
   echo "SMOKE_PASS: $label: pid=$seen"
 }
 
+# Actual Android Keystore provider test, on the clean synthetic emulator.
+# The instrumentation writes only test strings and clears all lab keys.
+adb shell am instrument -w "$PKG/.AxeKeystoreLabInstrumentation" > "$OUT/keystore-lab.txt" ||
+  fail "Keystore instrumentation command failed"
+grep -Fq "INSTRUMENTATION_RESULT: axe_keystore_lab=PASS" "$OUT/keystore-lab.txt" ||
+  fail "Keystore AES-GCM / ECDSA instrumentation failed"
+grep -Fq "INSTRUMENTATION_CODE: -1" "$OUT/keystore-lab.txt" ||
+  fail "Keystore instrumentation did not report success"
+adb shell am force-stop "$PKG"
 start_and_verify "cold-start"
 sleep 4
 adb shell input keyevent KEYCODE_HOME
@@ -90,6 +99,6 @@ adb exec-out screencap -p > "$OUT/emulator-api-$API.png" ||
   fail "Could not capture synthetic emulator screen"
 test -s "$OUT/emulator-api-$API.png" || fail "Empty screenshot"
 
-printf '{"result":"PASS","device":"android_emulator","api_level":%s,"checks":["install","debuggable","location_permission_denied","cold_start","home_return","screen_lock_return","force_stop_restart","no_automatic_gps_lab_service"],"real_environment_homologation":false,"production_approved":false}\n' "$API" \
+printf '{"result":"PASS","device":"android_emulator","api_level":%s,"checks":["install","android_keystore_aes_gcm_ecdsa","debuggable","location_permission_denied","cold_start","home_return","screen_lock_return","force_stop_restart","no_automatic_gps_lab_service"],"real_environment_homologation":false,"production_approved":false}\n' "$API" \
   > "$OUT/evidence.json"
 echo "ANDROID_EMULATOR_SMOKE_PASS: API $API; lab-only APK; no production authorization"
