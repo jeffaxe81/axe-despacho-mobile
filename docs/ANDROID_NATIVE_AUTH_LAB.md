@@ -108,3 +108,25 @@ cobrem a rejeição de validade e a preservação do cofre sintético.
 
 Essas validações são executadas no adaptador nativo com wire injetado de teste;
 não há transporte real registrado, endpoint de produção nem GPS nativo operacional.
+
+## Android-to-Central laboratory instrumented integration
+
+Only integration/master-30-frentes generates the additional **test APK** from
+`native/android/testing/AxeCentralLoopbackTest.java`. It is not installed into
+the application source set or distributed as the debug app. The emulator matrix
+checks out Central commit `41a983912bd974b95e728572f3792a8aa7196880` and migrates a disposable MySQL 8.4 service
+per job. ADB reverse exposes only the host loopback port; an ephemeral capability
+is masked, and the test HTTP wire uses only literal loopback, a fixed allowlist
+of paths, bounded responses, no redirects and no WebView bridge. The Central
+fixture holds signed browser cookies in the runner, not Android.
+
+The test invokes the real native PKCE callback guard, Android Keystore P-256
+enrollment proof, native exchange and AES-GCM vault, nonce replay rejection,
+rotation, team withdrawal, concurrent device revocation and DB evidence.
+The synthetic GPS fixture deliberately loses the committed response and retries
+the exact UUID and timestamp from a test-only cached capture. It exercises the
+actual existing cookie-authenticated tRPC path, not a new native bearer GPS
+API or the product's GPS capture queue. No public App Link or production native
+login is enabled. The separate browser fixture simulates authorization rather
+than launching a production identity provider. No operational readiness is
+implied. Evidence is emitted only after the instrumented test passes.

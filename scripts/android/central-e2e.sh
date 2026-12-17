@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# Only GitHub-hosted ephemeral integration runners. No external endpoint.
+set -Eeuo pipefail
+[[ "${GITHUB_REF:-}" == refs/heads/integration/master-30-frentes && "${CI:-}" == true ]]
+[[ "${DATABASE_URL:-}" == mysql://mobile_auth_ci:ci-only-mobile-auth@127.0.0.1:3306/dispatch_mobile_auth_ci ]]
+[[ "$(git -C .ci-central rev-parse HEAD)" == "41a983912bd974b95e728572f3792a8aa7196880" ]]
+API="$(adb shell getprop ro.build.version.sdk | tr -d '\r[:space:]')"
+case "$API" in 34|35|36) ;; *) exit 1 ;; esac
+export AXE_ANDROID_E2E=1
+export AXE_ANDROID_E2E_CAPABILITY="$(openssl rand -hex 32)"
+echo "::add-mask::$AXE_ANDROID_E2E_CAPABILITY"
+fixture_log="$(mktemp)"
+instrument_log="$(mktemp)"
+fixture_pid=""
+cleanup() {
+  adb reverse --remove tcp:18765 >/dev/null 2>&1 || true
+  if [[ -n "$fixture_pid" ]]; then kill -- "-$fixture_pid" >/dev/null 2>&1 || true; fi
+  rm -f "$fixture_log" "$instrument_log"
+}
+trap cleanup EXIT
+setsid bash -c 'cd .ci-central && exec corepack pnpm exec tsx scripts/security/android-central-loopback-fixture.ts' >"$fixture_log" 2>&1 &
+fixture_pid=$!
+ready=false
+for _ in $(seq 1 60); do
+  if curl --silent --fail --max-time 2 -H "X-Axe-Android-Lab: $AXE_ANDROID_E2E_CAPABILITY" http://127.0.0.1:18765/fixture/health >/dev/null; then ready=true; break; fi
+  kill -0 "$fixture_pid" 2>/dev/null || break
+  sleep 1
+done
+[[ "$ready" == true ]] || { echo "ANDROID_CENTRAL_FIXTURE_NOT_READY"; grep -E '^ANDROID_CENTRAL_FIXTURE_(START_FAIL|LISTEN_FAIL)$' "$fixture_log" || true; exit 1; }
+# The same server must refuse callers without the ephemeral capability.
+[[ "$(curl --silent -o /dev/null -w '%{http_code}' http://127.0.0.1:18765/fixture/health)" == 404 ]]
+adb reverse tcp:18765 tcp:18765 >/dev/null
+adb install -r -t artifacts/android-test/app-debug-androidTest.apk >/dev/null
+adb shell am force-stop com.axesistemas.axedespacho
+# Do not emit raw instrumentation output (which may contain sensitive
+# request details on a regression); extract only fixed status markers.
+if ! adb shell am instrument -w -r -e class com.axesistemas.axedespacho.AxeCentralLoopbackTest \
+  -e labCapability "$AXE_ANDROID_E2E_CAPABILITY" \
+  com.axesistemas.axedespacho.test/androidx.test.runner.AndroidJUnitRunner >"$instrument_log" 2>&1; then
+  echo "ANDROID_CENTRAL_INSTRUMENTATION_FAILED"; exit 1
+fi
+if ! grep -Eq 'OK \(1 test\)' "$instrument_log" || ! grep -Eq 'INSTRUMENTATION_CODE: -1' "$instrument_log" ||
+  grep -Eq 'FAILURES!!!|INSTRUMENTATION_FAILED|INSTRUMENTATION_STATUS_CODE: -2' "$instrument_log"; then
+  echo "ANDROID_CENTRAL_ASSERTION_FAILED"
+  # Only class/line, no exception messages, request bodies, handles or cookies.
+  grep -E '^[[:space:]]*at com\.axesistemas\.axedespacho\.AxeCentralLoopbackTest\.' "$instrument_log" | head -n 6 || true
+  exit 1
+fi
+mkdir -p artifacts/android-emulator-smoke
+printf '{"result":"PASS","api_level":%s,"central_sha":"%s","mobile_sha":"%s","mysql":"8.4","checks":["native_pkce","keystore_enrollment","nonce_replay","rotation","rbac_withdrawal","concurrent_device_revocation","gps_lost_ack_cookie_trpc","gps_idempotency","tenant_denial","logout"],"production_approved":false}\n' \
+  "$API" "$(git -C .ci-central rev-parse HEAD)" "$GITHUB_SHA" > artifacts/android-emulator-smoke/central-e2e.json
+echo "ANDROID_CENTRAL_E2E_PASS: API $API; Central $(git -C .ci-central rev-parse HEAD); MySQL 8.4; native auth + cookie GPS lab"
