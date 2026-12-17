@@ -36,6 +36,14 @@ final class AxeNativeFieldOperations {
             success=true;return reply;
         }finally{if(!success&&reply!=null)Arrays.fill(reply,(byte)0);}
     }
+    private static AxeNativeFieldTransport.Identity identity(Context context,AxeNativeHttpsExchange.Session session)throws Exception{
+        byte[] reply=request(context,AxeNativeFieldTransport.IDENTITY,null,session);
+        try{return AxeNativeFieldTransport.identity(reply,session.expiresAtMs,System.currentTimeMillis());}
+        finally{Arrays.fill(reply,(byte)0);}
+    }
+    static AxeNativeFieldTransport.Identity identity(Context context)throws Exception{
+        return identity(context,authorizedSession(context));
+    }
     static void command(Context context,long id,String action,long revision,String note)throws Exception{
         byte[] body=AxeNativeFieldTransport.commandBody(id,action,revision,note),reply=null;
         try{
@@ -47,6 +55,8 @@ final class AxeNativeFieldOperations {
      * same session, including when logout happens between the two requests. */
     static byte[] commandAndSnapshot(Context context,long id,String action,long revision,String note)throws Exception{
         AxeNativeHttpsExchange.Session session=authorizedSession(context);
+        AxeNativeFieldTransport.Identity scope=identity(context,session);
+        if("close".equals(action)&&!scope.canClose)throw denied();
         byte[] body=AxeNativeFieldTransport.commandBody(id,action,revision,note),reply=null;
         try{
             reply=request(context,AxeNativeFieldTransport.COMMAND,body,session);
