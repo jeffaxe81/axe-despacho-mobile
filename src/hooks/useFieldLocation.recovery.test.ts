@@ -9,7 +9,10 @@ vi.mock("react",()=>({
   useEffect:(run:()=>undefined|(()=>void))=>{mock.cleanup=run()||undefined;},
 }));
 vi.mock("@capacitor/geolocation",()=>({Geolocation:{watchPosition:mock.watch,clearWatch:mock.clear}}));
-vi.mock("../lib/api",()=>({api:{recordPosition:mock.record}}));
+vi.mock("../lib/api",async(importOriginal)=>({
+  ...await importOriginal<typeof import("../lib/api")>(),api:{recordPosition:mock.record},
+}));
+import {ApiError} from "../lib/api";
 import {useFieldLocation} from "./useFieldLocation";
 describe("GPS watcher stops following an unconfirmed Central write",()=>{
   beforeEach(()=>{
@@ -31,5 +34,16 @@ describe("GPS watcher stops following an unconfirmed Central write",()=>{
     callback(fix(-27.2));
     await Promise.resolve();
     expect(mock.record).toHaveBeenCalledTimes(1);
+  });
+  it("revokes access on HTTP 403 without treating it as a reconnectable error",async()=>{
+    const unconfirmed=vi.fn(),revoked=vi.fn();
+    mock.record.mockRejectedValueOnce(new ApiError("Forbidden","FORBIDDEN"));
+    useFieldLocation({enabled:true,teamId:9,organizationId:8,onUnconfirmedTransmission:unconfirmed,onAccessRevoked:revoked});
+    await Promise.resolve();
+    const callback=mock.watch.mock.calls[0][1];
+    callback({timestamp:Date.now(),coords:{latitude:-27.1,longitude:-48.6,accuracy:10}});
+    await vi.waitFor(()=>expect(revoked).toHaveBeenCalledTimes(1));
+    expect(unconfirmed).not.toHaveBeenCalled();
+    expect(mock.clear).toHaveBeenCalledWith({id:"watch-1"});
   });
 });
