@@ -28,9 +28,29 @@ public final class AxeNativeFieldPlugin extends Plugin {
         return !destroyed&&activity!=null&&!activity.isFinishing()&&activity.hasWindowFocus();
     }
     @PluginMethod public void status(PluginCall call){
-        JSObject result=new JSObject();
-        result.put("ready",ready());
-        call.resolve(result);
+        if(!ready()||!visible()){
+            JSObject result=new JSObject();result.put("ready",false);call.resolve(result);return;
+        }
+        if(!busy.compareAndSet(false,true)){call.reject("Operação Android ocupada.");return;}
+        try{
+            executor.execute(()->{
+                try{
+                    if(!ready()||destroyed)throw new IllegalStateException();
+                    AxeNativeFieldTransport.Identity scope=AxeNativeFieldOperations.identity(getContext());
+                    JSObject result=new JSObject();
+                    result.put("ready",true);result.put("userId",scope.userId);
+                    result.put("organizationId",scope.organizationId);result.put("teamId",scope.teamId);
+                    result.put("canClose",scope.canClose);result.put("expiresAtMs",scope.expiresAtMs);
+                    Activity activity=getActivity();
+                    if(activity==null)throw new IllegalStateException();
+                    activity.runOnUiThread(()->{
+                        busy.set(false);
+                        if(ready()&&visible())call.resolve(result);
+                        else call.reject("Sessão não confirmada.");
+                    });
+                }catch(Exception ignored){busy.set(false);call.reject("Sessão não confirmada.");}
+            });
+        }catch(Exception ignored){busy.set(false);call.reject("Sessão não confirmada.");}
     }
     private interface Read { byte[] run() throws Exception; }
     private void run(PluginCall call,Read read){
