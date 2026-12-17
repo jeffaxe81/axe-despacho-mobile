@@ -64,21 +64,29 @@ export function shouldAttemptFreshLocation(
  */
 export class GpsAttemptLedger {
   private readonly attempts = new Map<string, Attempt>();
+  // Reject clock rollback and retain active scopes rather than evict a fresh
+  // timestamp that could otherwise be replayed after rapid scope switching.
+  private lastClock: number | null = null;
 
   beginAttempt(organizationId:number, teamId:number, fix:LocationFix, now:number):boolean {
     if (!Number.isSafeInteger(organizationId) || organizationId<=0 ||
         !Number.isSafeInteger(teamId) || teamId<=0) return false;
+    if (!validLocation(fix,now) || (this.lastClock!==null && now<this.lastClock)) return false;
+    this.lastClock=now;
     const key=`${organizationId}:${teamId}`;
     const previous=this.attempts.get(key);
     if (!shouldAttemptFreshLocation(previous?.sentAt??null, previous?.fixAt??null, fix, now)) return false;
     // Book the attempt before any asynchronous API call; never retry a
     // possibly successful write, even when the response is lost.
-    this.attempts.delete(key);
-    this.attempts.set(key,{sentAt:now,fixAt:fix.timestamp});
-    if(this.attempts.size>MAX_SCOPES){
-      const oldest=this.attempts.keys().next().value;
-      if(oldest!==undefined)this.attempts.delete(oldest);
+    if (!previous && this.attempts.size>=MAX_SCOPES) {
+      // Old attempts can be removed only after their fix is no longer valid.
+      for (const [scope,attempt] of this.attempts) {
+        if (now-attempt.fixAt>MAX_AGE_MS && now-attempt.sentAt>=INTERVAL_MS)
+          this.attempts.delete(scope);
+      }
+      if (this.attempts.size>=MAX_SCOPES) return false;
     }
+    this.attempts.set(key,{sentAt:now,fixAt:fix.timestamp});
     return true;
   }
 }
