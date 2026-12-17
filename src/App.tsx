@@ -241,6 +241,7 @@ export default function App() {
       const nextController=new AbortController();
       controller=nextController;
       inFlight=true;
+      const startedAt=Date.now();
       try {
         const result=await loadVerifiedTeamSnapshot(
           user?.teamId,
@@ -248,11 +249,13 @@ export default function App() {
           nextController.signal
         );
         if(cancelled || nextController.signal.aborted || !sessionEpoch.isOperational(ticket))return;
+        const receivedAt=Date.now();
+        if(!isFieldSnapshotFresh(startedAt,receivedAt))throw new ApiError("Resposta de consulta fora do prazo de validade.","INCONSISTENT_TEAM_SNAPSHOT");
         setRows(result.rows);
         setTotalOccurrences(result.total);
         setActiveCount(result.activeCount);
-        setClock(Date.now());
-        setLastVerifiedAt(Date.now());
+        setClock(receivedAt);
+        setLastVerifiedAt(startedAt);
         setMustValidate(false);
         setMessage(current=>current.startsWith("Atualizando as ocorrências") ||
           current.startsWith("Não foi possível validar as atribuições") ? "" : current);
