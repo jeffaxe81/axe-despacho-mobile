@@ -36,6 +36,9 @@ export async function loadVerifiedTeamSnapshot(
   signal?:AbortSignal
 ):Promise<TeamSnapshot> {
   if(signal?.aborted)throw new ApiError("Consulta cancelada.","ABORTED");
+  if(typeof teamId!=="number" || !Number.isSafeInteger(teamId) || teamId<=0){
+    throw new ApiError("Equipe do agente não validada.","INVALID_ASSIGNMENTS");
+  }
   const [rawMain,...rawActive]=await Promise.all([
     fetchAssignments(undefined,signal),
     ...FIELD_ACTIVE_STATUSES.map(status=>fetchAssignments(status,signal))

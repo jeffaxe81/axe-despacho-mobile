@@ -99,7 +99,7 @@ describe("authenticated field queries",()=>{
     expect(input).toEqual({page:1,pageSize:50,status:"pausada"});
     expect((options.headers as Record<string,string>)["x-organization-id"]).toBe("8");
   });
-  it.each([0,1,2])("follows the central's positive-only status revision input: %s",async(revision)=>{
+  it.each([undefined,1,2])("follows the central's positive-only status revision input: %s",async(revision)=>{
     prepare();
     const fetchMock=vi.fn().mockResolvedValue({
       ok:true,status:200,json:async()=>({result:{data:superjson.serialize({})}})
@@ -109,8 +109,16 @@ describe("authenticated field queries",()=>{
     const [url,options]=fetchMock.mock.calls[0] as [string,RequestInit];
     expect(new URL(url).pathname).toBe("/api/trpc/incidents.transition");
     const input=superjson.deserialize<Record<string,unknown>>(JSON.parse(options.body as string));
-    if(revision===0)expect(input).not.toHaveProperty("expectedStatusRevision");
+    if(revision===undefined)expect(input).not.toHaveProperty("expectedStatusRevision");
     else expect(input.expectedStatusRevision).toBe(revision);
+  });
+  it.each([0,-1,1.5,Number.NaN,Number.MAX_SAFE_INTEGER+1])("rejects invalid status revision %s before network mutation",async(revision)=>{
+    prepare();
+    const fetchMock=vi.fn();
+    vi.stubGlobal("fetch",fetchMock);
+    await expect(Promise.resolve().then(()=>api.transition(8,100,"aceita","em_atendimento","Equipe assumiu",revision)))
+      .rejects.toMatchObject({code:"INVALID_ASSIGNMENTS"});
+    expect(fetchMock).not.toHaveBeenCalled();
   });
   it("cancels queries before sending anything if switching tenant",async()=>{
     prepare();

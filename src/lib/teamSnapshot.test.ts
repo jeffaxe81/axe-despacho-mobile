@@ -4,7 +4,7 @@ import type { FieldActiveStatus } from "./teamSnapshot";
 
 const teamId=9;
 type State="despachada"|"aceita"|"em_atendimento"|"pausada"|"concluida";
-const incident=(id:number,status:State,revision=0)=>({
+const incident=(id:number,status:State,revision=1)=>({
   incident:{id,code:"OCO-"+id,status,priority:"alta",category:"Teste",
     address:"Rua Exemplo",description:"Ocorrência sintética",
     assignedTeamId:teamId,statusRevision:revision}
@@ -164,8 +164,15 @@ describe("team snapshot: field safety across the first-page boundary",()=>{
       aceita:page(live,52)
     }))).rejects.toMatchObject({code:"INCONSISTENT_TEAM_SNAPSHOT"});
   });
-  it("requires the agent's valid team id",async()=>{
-    await expect(loadVerifiedTeamSnapshot(null,reader(empty())))
+  it.each([null,undefined,0,-1,1.5,Number.NaN,Number.MAX_SAFE_INTEGER+1])("rejects invalid team id %s before any request",async(invalidTeamId)=>{
+    const fetchPage=reader(empty());
+    await expect(loadVerifiedTeamSnapshot(invalidTeamId,fetchPage))
+      .rejects.toMatchObject({code:"INVALID_ASSIGNMENTS"});
+    expect(fetchPage).not.toHaveBeenCalled();
+  });
+  it.each([0,-1,1.5,Number.NaN,Number.MAX_SAFE_INTEGER+1])("rejects invalid assignment revision %s",async(revision)=>{
+    const row=incident(3,"aceita",revision);
+    await expect(loadVerifiedTeamSnapshot(teamId,reader(page([row]),{aceita:page([row])})))
       .rejects.toMatchObject({code:"INVALID_ASSIGNMENTS"});
   });
 });
