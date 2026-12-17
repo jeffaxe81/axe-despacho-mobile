@@ -21,7 +21,7 @@ describe("authenticated field queries",()=>{
       ()=>api.tenant(),
       ()=>api.access(),
       ()=>api.assignments(8),
-      ()=>api.respond(8,100,true),
+      ()=>api.respond(8,100,true,1),
       ()=>api.transition(8,100,"aceita","em_atendimento","Equipe assumiu"),
       ()=>api.recordPosition(8,9,{latitude:-27.1,longitude:-48.6,capturedAt:new Date()})
     ];
