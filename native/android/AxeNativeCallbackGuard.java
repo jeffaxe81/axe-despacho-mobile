@@ -125,6 +125,15 @@ final class AxeNativeCallbackGuard {
         }
     }
 
+    /** Shared canonical HTTPS configuration check; no login or network side effects. */
+    static boolean isCanonicalConfiguration(String issuer, String redirect) {
+        try {
+            strictEndpoint(issuer, true);
+            strictEndpoint(redirect, false);
+            return true;
+        } catch (Exception ignored) { return false; }
+    }
+
     private static URI strictEndpoint(String source, boolean issuer) throws Exception {
         if (source == null || source.length() > 512) throw invalid();
         URI uri = new URI(source);
@@ -136,8 +145,7 @@ final class AxeNativeCallbackGuard {
             uri.getRawQuery() != null || uri.getRawFragment() != null ||
             !hostname.equals(uri.getRawAuthority())) throw invalid();
         if (issuer) {
-            if (uri.getRawPath() != null && !uri.getRawPath().isEmpty() &&
-                !"/".equals(uri.getRawPath())) throw invalid();
+            if (uri.getRawPath() != null && !uri.getRawPath().isEmpty()) throw invalid();
         } else {
             String path = uri.getRawPath();
             if (path == null || !PATH.matcher(path).matches() ||
