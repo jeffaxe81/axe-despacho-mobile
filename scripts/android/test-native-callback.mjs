@@ -14,9 +14,12 @@ const proof=resolve(root,"native/android/AxeDeviceProofMessage.java");
 const proofHarness=resolve(root,"native/android/testing/AxeDeviceProofMessageHarness.java");
 if(!existsSync(code)||!existsSync(harness)||!existsSync(proof)||!existsSync(proofHarness))throw Error("Java callback validator or harness missing.");
 
+const https=resolve(root,"native/android/AxeNativeHttpsExchange.java");
+const policy=resolve(root,"native/android/AxeNativeAuthPolicy.java");
+const httpsHarness=resolve(root,"native/android/testing/AxeNativeHttpsExchangeHarness.java");
 const tmp=mkdtempSync(join(tmpdir(),"axe-callback-security-"));
 try {
-  const javac=spawnSync("javac",["-encoding","UTF-8","-d",tmp,code,harness,proof,proofHarness],{
+  const javac=spawnSync("javac",["-encoding","UTF-8","-d",tmp,code,harness,proof,proofHarness,https,policy,httpsHarness],{
     stdio:"inherit",shell:false,timeout:30_000,
   });
   if(javac.error || javac.status!==0)throw Error("Compilação Java do contrato callback falhou.");
@@ -28,6 +31,8 @@ try {
     stdio:"inherit",shell:false,timeout:30_000,
   });
   if(proofRun.error || proofRun.status!==0)throw Error("Validação Java da prova de posse falhou.");
+  const httpsRun=spawnSync("java",["-cp",tmp,"com.axesistemas.axedespacho.AxeNativeHttpsExchangeHarness"],{stdio:"inherit",shell:false,timeout:30_000});
+  if(httpsRun.error || httpsRun.status!==0)throw Error("Validação Java HTTPS falhou.");
 } finally {
   rmSync(tmp,{recursive:true,force:true});
 }
