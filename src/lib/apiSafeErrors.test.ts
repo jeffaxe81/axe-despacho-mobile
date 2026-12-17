@@ -1,6 +1,7 @@
 import {afterEach,describe,expect,it,vi} from "vitest";
 import {Capacitor} from "@capacitor/core";
-import {api} from "./api";
+import {api,ApiError} from "./api";
+import {isAccessRevoked} from "./sessionAccess";
 afterEach(()=>{vi.unstubAllGlobals();vi.restoreAllMocks();});
 describe("Frente 09 — mensagens de API sem segredos nem dados de outro tenant",()=>{
   it.each([
@@ -22,5 +23,29 @@ describe("Frente 09 — mensagens de API sem segredos nem dados de outro tenant"
     expect((captured as Error).message).toContain(message);
     expect((captured as Error).message).not.toMatch(/SECRET|token|org=99|user=42/);
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("contrato RPC Central/Mobile para revogação e erros malformados",()=>{
+  it.each(["UNAUTHORIZED","UNAUTHENTICATED","SESSION_EXPIRED","FORBIDDEN","PERMISSION_DENIED"])("reconhece revogação RPC %s mesmo com HTTP 200",async(code)=>{
+    vi.stubGlobal("window",{location:{origin:"https://central.example"}});
+    vi.spyOn(Capacitor,"isNativePlatform").mockReturnValue(false);
+    const fetchMock=vi.fn().mockResolvedValue({ok:true,status:200,json:async()=>({error:{json:{message:"SECRET tenant=99",data:{code}},data:{code:"RPC_ERROR"}}})});
+    vi.stubGlobal("fetch",fetchMock);
+    const failure=await api.respond(10,123,true).catch(error=>error);
+    expect(failure).toBeInstanceOf(ApiError);
+    expect(failure).toMatchObject({code});
+    expect(failure.message).not.toMatch(/SECRET|tenant=99/);
+    expect(isAccessRevoked(failure)).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+  it.each([{},[],null,7,"\nBAD","x".repeat(65)])("rejeita código não contratual %j sem romper a revogação local",async(code)=>{
+    vi.stubGlobal("window",{location:{origin:"https://central.example"}});
+    vi.spyOn(Capacitor,"isNativePlatform").mockReturnValue(false);
+    vi.stubGlobal("fetch",vi.fn().mockResolvedValue({ok:true,status:200,json:async()=>({error:{json:{message:"SECRET",data:{code}}}})}));
+    const failure=await api.assignments(10).catch(error=>error);
+    expect(failure).toMatchObject({code:"INVALID_RESPONSE"});
+    expect(failure.message).not.toContain("SECRET");
+    expect(isAccessRevoked(failure)).toBe(false);
   });
 });

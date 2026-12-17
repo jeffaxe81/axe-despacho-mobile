@@ -74,20 +74,29 @@ async function rpc<T>(method:"GET"|"POST",path:string,input?:unknown,organizatio
       throw new ApiError("Erro RPC incompatível com o contrato da central.", response.status === 401 || response.status === 403 ? String(response.status) : "INVALID_RESPONSE");
     }
     if(payload.error){
-      // Do not display server-supplied sensitive diagnostics, identity or
-      // tenant details for authentication/authorization/5xx failures.
-      const safeMessage = response.status === 401
+      // A malformed remote code must never reach sessionAccess as an object.
+      const nested:unknown=payload.error.json?.data?.code;
+      const flat:unknown=payload.error.data?.code;
+      const validCode=(value:unknown):value is string=>typeof value==="string" && /^[A-Za-z0-9_]{1,64}$/.test(value);
+      const deniedCodes=new Set(["UNAUTHORIZED","UNAUTHENTICATED","SESSION_EXPIRED","FORBIDDEN","PERMISSION_DENIED","401","403"]);
+      const denial=[nested,flat].find(value=>validCode(value)&&deniedCodes.has(value.toUpperCase()));
+      const code=response.status===401||response.status===403 ? String(response.status)
+        : response.status>=500 ? "SERVER_ERROR"
+        : typeof denial==="string" ? denial.toUpperCase()
+        : (nested!==undefined&&!validCode(nested))||(flat!==undefined&&!validCode(flat)) ? "INVALID_RESPONSE"
+        : nested!==undefined&&flat!==undefined&&nested!==flat ? "INVALID_RESPONSE"
+        : validCode(nested) ? nested : validCode(flat) ? flat : "RPC_ERROR";
+      const message:unknown=payload.error.json?.message ?? payload.error.message;
+      const safeMessage = ["401","UNAUTHORIZED","UNAUTHENTICATED","SESSION_EXPIRED"].includes(code)
         ? "Sessão expirada ou não autenticada. Faça login novamente."
-        : response.status === 403
+        : ["403","FORBIDDEN","PERMISSION_DENIED"].includes(code)
           ? "Acesso não autorizado. Verifique seu perfil e organização ativa."
-          : response.status >= 500
+          : code==="SERVER_ERROR"
             ? "A central apresentou uma falha temporária. Tente novamente."
-            : payload.error.json?.message ?? payload.error.message ?? "Falha na API.";
-      throw new ApiError(safeMessage,
-        response.status === 401 || response.status === 403
-          ? String(response.status)
-          : response.status >= 500 ? "SERVER_ERROR"
-          : payload.error.json?.data?.code ?? payload.error.data?.code ?? "RPC_ERROR");
+            : code==="INVALID_RESPONSE"
+              ? "Erro RPC incompatível com o contrato da central."
+              : typeof message==="string" ? message : "Falha na API.";
+      throw new ApiError(safeMessage,code);
     }
     if(!response.ok||!payload.result||payload.result.data===undefined){
       throw new ApiError("Resposta inválida da central.",

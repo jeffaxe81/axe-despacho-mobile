@@ -13,5 +13,5 @@ const REVOKED_CODES = new Set([
 ]);
 
 export function isAccessRevoked(error: unknown): boolean {
-  return error instanceof ApiError && REVOKED_CODES.has(error.code.toUpperCase());
+  return error instanceof ApiError && typeof error.code === "string" && REVOKED_CODES.has(error.code.toUpperCase());
 }
