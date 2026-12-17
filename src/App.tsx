@@ -116,7 +116,7 @@ export default function App() {
     revokeLocalAccess("A central revogou a sessão ou o acesso ao GPS. Faça login novamente.");
   },[revokeLocalAccess]);
   const location=useFieldLocation({
-    enabled:canSendGPS,teamId:user?.teamId,organizationId:orgId,
+    enabled:canSendGPS,teamId:user?.teamId,organizationId:orgId,verifiedAt:lastVerifiedAt,
     onAccessRevoked:onLocationAccessRevoked
   });
 
