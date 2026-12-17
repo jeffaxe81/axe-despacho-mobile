@@ -126,7 +126,16 @@ final class AxeNativeDeviceKey {
                 boolean requestValid=verifier.verify(requestSig);
                 verifier.initVerify(key.getCertificate().getPublicKey());
                 verifier.update(AxeNativeDeviceProof.challengeMessage("session-probe",code,request.deviceId,31,44,55,code));
-                passed=valid&&scopeRejected&&requestValid&&!verifier.verify(requestSig)&&AxeNativeSessionVault.runDebugSelfTest(context);
+                boolean nonceRejected=!verifier.verify(requestSig);
+                Proof rotation=sign(alias,"session-rotate",code,31,44,55,"-");
+                byte[] rotationSig=java.util.Base64.getUrlDecoder().decode(rotation.signature);
+                verifier.initVerify(key.getCertificate().getPublicKey());
+                verifier.update(AxeNativeDeviceProof.message("session-rotate",code,rotation.deviceId,31,44,55,"-"));
+                boolean rotationValid=verifier.verify(rotationSig);
+                verifier.initVerify(key.getCertificate().getPublicKey());
+                verifier.update(AxeNativeDeviceProof.message("session-rotate",nonce,rotation.deviceId,31,44,55,"-"));
+                boolean substitutedHandleRejected=!verifier.verify(rotationSig);
+                passed=valid&&scopeRejected&&requestValid&&nonceRejected&&rotationValid&&substitutedHandleRejected&&AxeNativeSessionVault.runDebugSelfTest(context);
             } catch(Exception ignored) {passed=false;}
             finally {
                 try {store().deleteEntry(alias);if(store().containsAlias(alias))passed=false;}
