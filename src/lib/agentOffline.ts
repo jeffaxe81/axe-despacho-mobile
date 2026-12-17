@@ -1,3 +1,5 @@
+import {isFieldSnapshotFresh} from "./clientFreshness";
+
 /** F041/F042/F045: bounded offline read-only data for an authenticated field agent.
  * Stores no address, description, phone, coordinates, attachment or token.
  * F046 is a separate, explicit restore action; NEVER replay network writes.
@@ -85,6 +87,13 @@ export function saveLastAuthorizedAssignments(storage: StoragePort, scope: Agent
   }));
   if (!validList(safe)) throw new Error("Lista offline inválida.");
   write(storage, agentOfflineKey(scope, "list"), scope, safe, now);
+}
+/** Anchor the copy to the verified server read, never to the save click. */
+export function saveVerifiedAssignmentSnapshot(storage: StoragePort, scope: AgentOfflineScope, rows: AgentOfflineAssignment[],
+  verifiedAt: number|null, now = Date.now()) {
+  if(verifiedAt===null || !Number.isSafeInteger(now) || !Number.isSafeInteger(verifiedAt) ||
+    !isFieldSnapshotFresh(verifiedAt,now))throw new Error("Resumo sem validação recente da central.");
+  saveLastAuthorizedAssignments(storage,scope,rows,verifiedAt);
 }
 export function loadLastAuthorizedAssignments(storage: StoragePort, scope: AgentOfflineScope, now = Date.now()): AgentOfflineAssignment[] {
   return loadAuthorizedAssignmentSnapshot(storage, scope, now)?.rows ?? [];
