@@ -34,6 +34,7 @@ describe("contrato RPC Central/Mobile para revogação e erros malformados",()=>
     vi.stubGlobal("fetch",fetchMock);
     const failure=await api.respond(10,123,true).catch(error=>error);
     expect(failure).toBeInstanceOf(ApiError);
+    if(!(failure instanceof ApiError))throw new Error("expected ApiError");
     expect(failure).toMatchObject({code});
     expect(failure.message).not.toMatch(/SECRET|tenant=99/);
     expect(isAccessRevoked(failure)).toBe(true);
@@ -44,6 +45,7 @@ describe("contrato RPC Central/Mobile para revogação e erros malformados",()=>
     vi.spyOn(Capacitor,"isNativePlatform").mockReturnValue(false);
     vi.stubGlobal("fetch",vi.fn().mockResolvedValue({ok:true,status:200,json:async()=>({error:{json:{message:"SECRET",data:{code}}}})}));
     const failure=await api.assignments(10).catch(error=>error);
+    if(!(failure instanceof ApiError))throw new Error("expected ApiError");
     expect(failure).toMatchObject({code:"INVALID_RESPONSE"});
     expect(failure.message).not.toContain("SECRET");
     expect(isAccessRevoked(failure)).toBe(false);
