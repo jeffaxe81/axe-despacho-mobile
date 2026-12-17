@@ -23,7 +23,7 @@ describe("authenticated field queries",()=>{
       ()=>api.assignments(8),
       ()=>api.respond(8,100,true),
       ()=>api.transition(8,100,"aceita","em_atendimento","Equipe assumiu"),
-      ()=>api.recordPosition(8,9,{latitude:-27.1,longitude:-48.6,capturedAt:new Date()})
+      ()=>api.recordPosition(8,9,{latitude:-27.1,longitude:-48.6,accuracyMeters:10,capturedAt:new Date()})
     ];
     for(const execute of attempts) {
       await expect(execute()).rejects.toMatchObject({code:"NATIVE_AUTH_PENDING"});
@@ -195,12 +195,12 @@ describe("authenticated field queries",()=>{
       .mockResolvedValueOnce(success({rows:[],total:0}))
       .mockResolvedValueOnce(success({success:true}));
     vi.stubGlobal("fetch",fetchMock);
-    const point={latitude:-27.1,longitude:-48.6,accuracyMeters:10,capturedAt:new Date()};
+    const point={latitude:-27.1,longitude:-48.6,accuracyMeters:10,capturedAt:new Date(Date.now()-15000)};
     await expect(api.recordPosition(8,9,point)).rejects.toMatchObject({code:"SERVER_ERROR"});
     expect(fetchMock).toHaveBeenCalledTimes(1);
     await api.assignments(8);
     expect(fetchMock).toHaveBeenCalledTimes(2);
-    await api.recordPosition(8,9,{...point,capturedAt:new Date(point.capturedAt.getTime()+15000)});
+    await api.recordPosition(8,9,{...point,capturedAt:new Date()});
     expect(fetchMock.mock.calls.map(([,options])=>options.method)).toEqual(["POST","GET","POST"]);
     const first=superjson.deserialize<{captureId:string}>(JSON.parse(fetchMock.mock.calls[0][1].body));
     const second=superjson.deserialize<{captureId:string}>(JSON.parse(fetchMock.mock.calls[2][1].body));
@@ -215,7 +215,7 @@ describe("authenticated field queries",()=>{
       });
       vi.stubGlobal("fetch",fetchMock);
       await expect(api.recordPosition(8,9,{
-        latitude:-27.1,longitude:-48.6,capturedAt:new Date(),
+        latitude:-27.1,longitude:-48.6,accuracyMeters:10,capturedAt:new Date(),
         captureId:"b52453cb-98ca-44ca-8e7e-a6de1aa7c041"
       })).rejects.toMatchObject({code:"GPS_UNCONFIRMED"});
       expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -227,7 +227,7 @@ describe("authenticated field queries",()=>{
       ok:true,status:200,json:async()=>({result:{data:superjson.serialize({success:true})}})
     });
     vi.stubGlobal("fetch",fetchMock);
-    await expect(api.recordPosition(8,9,{latitude:-27.1,longitude:-48.6,capturedAt:new Date(),captureId}))
+    await expect(api.recordPosition(8,9,{latitude:-27.1,longitude:-48.6,accuracyMeters:10,capturedAt:new Date(),captureId}))
       .resolves.toEqual({success:true});
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(superjson.deserialize(JSON.parse(fetchMock.mock.calls[0][1].body))).toMatchObject({captureId});
@@ -235,7 +235,7 @@ describe("authenticated field queries",()=>{
   it("rejects malformed GPS capture IDs without an authenticated write",async()=>{
     prepare();
     const fetchMock=vi.fn();vi.stubGlobal("fetch",fetchMock);
-    await expect(api.recordPosition(8,9,{latitude:-27.1,longitude:-48.6,capturedAt:new Date(),captureId:"malformed"})).rejects.toMatchObject({code:"INVALID_GPS_CAPTURE"});
+    await expect(api.recordPosition(8,9,{latitude:-27.1,longitude:-48.6,accuracyMeters:10,capturedAt:new Date(),captureId:"malformed"})).rejects.toMatchObject({code:"INVALID_GPS_CAPTURE"});
     expect(fetchMock).not.toHaveBeenCalled();
   });
   it("passes an explicit capture ID unchanged, and never retries a lost response",async()=>{
@@ -243,9 +243,59 @@ describe("authenticated field queries",()=>{
     const captureId="b52453cb-98ca-44ca-8e7e-a6de1aa7c041";
     const fetchMock=vi.fn().mockRejectedValue(new TypeError("response lost"));
     vi.stubGlobal("fetch",fetchMock);
-    await expect(api.recordPosition(8,9,{latitude:-27.1,longitude:-48.6,capturedAt:new Date(),captureId})).rejects.toMatchObject({code:"NETWORK_ERROR"});
+    await expect(api.recordPosition(8,9,{latitude:-27.1,longitude:-48.6,accuracyMeters:10,capturedAt:new Date(),captureId})).rejects.toMatchObject({code:"NETWORK_ERROR"});
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(superjson.deserialize(JSON.parse(fetchMock.mock.calls[0][1].body))).toMatchObject({captureId});
+  });
+  it.each([
+    {latitude:91},{latitude:NaN},{longitude:-181},{longitude:Infinity},
+    {accuracyMeters:undefined},{accuracyMeters:-1},{accuracyMeters:251},
+    {capturedAt:new Date(NaN)},{capturedAt:new Date(0)},{capturedAt:new Date("2100-01-01")}
+  ])("rejects invalid GPS data before opening the authenticated network: %j",async(patch)=>{
+    prepare();
+    const fetchMock=vi.fn();vi.stubGlobal("fetch",fetchMock);
+    await expect(api.recordPosition(8,9,{
+      latitude:-27.1,longitude:-48.6,accuracyMeters:10,capturedAt:new Date(),...patch
+    })).rejects.toMatchObject({code:"INVALID_GPS_POSITION"});
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+  it.each([[0,9],[8,0],[8,-9],[1.5,9],[8,Number.MAX_SAFE_INTEGER+1]])(
+    "rejects invalid GPS scope %s/%s without a network request",async(org,team)=>{
+      prepare();
+      const fetchMock=vi.fn();vi.stubGlobal("fetch",fetchMock);
+      await expect(api.recordPosition(org,team,{
+        latitude:-27.1,longitude:-48.6,accuracyMeters:10,capturedAt:new Date()
+      })).rejects.toMatchObject({code:"INVALID_GPS_SCOPE"});
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+  it("does not allow extraneous runtime properties to override the GPS tenant or team",async()=>{
+    prepare();
+    const fetchMock=vi.fn().mockResolvedValue({
+      ok:true,status:200,json:async()=>({result:{data:superjson.serialize({success:true})}})
+    });
+    vi.stubGlobal("fetch",fetchMock);
+    const capturedAt=new Date(),captureId="b52453cb-98ca-44ca-8e7e-a6de1aa7c041";
+    const injected={latitude:-27.1,longitude:-48.6,accuracyMeters:10,capturedAt,captureId,
+      organizationId:999,teamId:999,foreignMetadata:"discard"};
+    await expect(api.recordPosition(8,9,injected)).resolves.toEqual({success:true});
+    const [,options]=fetchMock.mock.calls[0] as [string,RequestInit];
+    expect((options.headers as Record<string,string>)["x-organization-id"]).toBe("8");
+    expect(superjson.deserialize(JSON.parse(options.body as string))).toEqual({
+      teamId:9,latitude:-27.1,longitude:-48.6,accuracyMeters:10,capturedAt,captureId
+    });
+  });
+  it("does not parse or retry rate-limited GPS and incident mutations",async()=>{
+    prepare();
+    const json=vi.fn(()=>new Promise<never>(()=>{}));
+    const fetchMock=vi.fn().mockResolvedValue({ok:false,status:429,json});
+    vi.stubGlobal("fetch",fetchMock);
+    await expect(api.transition(8,100,"aceita","em_atendimento","Equipe assumiu",7))
+      .rejects.toMatchObject({code:"RATE_LIMITED"});
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await expect(api.recordPosition(8,9,{latitude:-27.1,longitude:-48.6,accuracyMeters:10,capturedAt:new Date()}))
+      .rejects.toMatchObject({code:"RATE_LIMITED"});
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(json).not.toHaveBeenCalled();
   });
   it("treats HTTP conflict as authoritative without parsing or retrying the response",async()=>{
     prepare();

@@ -2,6 +2,7 @@ import superjson from "superjson";
 import { Capacitor } from "@capacitor/core";
 import type { Access, AssignmentResult, FieldUser, IncidentStatus, TenantSelection } from "./contracts";
 import {isValidTenantSelection} from "./tenantSelectionValidation";
+import {validLocation} from "./gpsAttemptLedger";
 
 export class ApiError extends Error {
   constructor(message:string, public readonly code:string = "UNKNOWN") { super(message); this.name = "ApiError"; }
@@ -69,6 +70,11 @@ async function rpc<T>(method:"GET"|"POST",path:string,input?:unknown,organizatio
     // the response body. Discard the stale revision without retrying the POST.
     if (response.status === 409) {
       throw new ApiError("A ocorrência foi alterada. Atualize os dados antes de tentar novamente.", "CONFLICT");
+    }
+    // Admission control is authoritative too. Do not parse a stalled body,
+    // trust Retry-After as a command, or automatically resend a mutation.
+    if (response.status === 429) {
+      throw new ApiError("A central está limitando solicitações. Aguarde e atualize os dados antes de tentar novamente.","RATE_LIMITED");
     }
     // A 5xx may come from an unavailable database or gateway with an HTML,
     // malformed or stalled body. Treat it as an uncertain outcome, never
@@ -210,10 +216,25 @@ export const api = {
   recordPosition:async(orgId:number,teamId:number,position:{latitude:number;longitude:number;accuracyMeters?:number;capturedAt:Date;captureId?:string})=>{
     // Native operational API is still disabled. Never generate or ship a weak ID.
     assertNativeApiAuthenticationReady(Capacitor.isNativePlatform());
+    if(!Number.isSafeInteger(orgId)||orgId<=0||!Number.isSafeInteger(teamId)||teamId<=0)
+      throw new ApiError("Organização ou equipe inválida para envio GPS.","INVALID_GPS_SCOPE");
+    // The API is a second boundary, even when a caller bypasses the watcher.
+    // No future/stale fix, unmeasured precision or out-of-bounds coordinate
+    // may leave the authenticated client.
+    if(!position||!(position.capturedAt instanceof Date)||!validLocation({
+      latitude:position.latitude,longitude:position.longitude,
+      accuracy:position.accuracyMeters??NaN,timestamp:position.capturedAt.getTime()
+    },Date.now()))
+      throw new ApiError("A localização não atende à janela de precisão e validade. Capture uma nova posição.","INVALID_GPS_POSITION");
     const captureId=position.captureId??globalThis.crypto?.randomUUID?.();
     if(typeof captureId!=="string"||captureId.length!==36||!(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/).test(captureId))
       throw new ApiError("Identificador seguro da captura indisponível.","INVALID_GPS_CAPTURE");
-    const result=await rpc<unknown>("POST","teams.recordLocation",{teamId,...position,captureId},orgId);
+    // Serialize only the contract fields: a structural JS object must never
+    // override the authorized teamId or attach arbitrary extra data.
+    const result=await rpc<unknown>("POST","teams.recordLocation",{
+      teamId,latitude:position.latitude,longitude:position.longitude,
+      accuracyMeters:position.accuracyMeters,capturedAt:position.capturedAt,captureId
+    },orgId);
     // HTTP 200 alone cannot confirm a durable GPS write. The Central's
     // operational router must explicitly acknowledge the mutation.
     if(!result||typeof result!=="object"||Array.isArray(result)||
