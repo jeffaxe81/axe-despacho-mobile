@@ -133,3 +133,21 @@ describe("session epoch: reject async data after identity or team changes",()=>{
     }
   );
 });
+
+describe("field reconnection requires fresh authorization",()=>{
+  it("blocks old commands and late responses until a new bootstrap grants access",async()=>{
+    const fence=new SessionEpoch();
+    const before=fence.beginAuthentication();
+    expect(fence.grant(before)).toBe(true);
+    const pending=deferred<string>();
+    const result=pending.promise.then(value=>fence.isOperational(before)?value:null);
+    fence.changeScope();
+    fence.revoke();
+    const reconnect=fence.beginAuthentication();
+    expect(fence.isOperational(reconnect)).toBe(false);
+    pending.resolve("old incident");
+    expect(await result).toBeNull();
+    expect(fence.grant(before)).toBe(false);
+    expect(fence.grant(reconnect)).toBe(true);
+  });
+});
