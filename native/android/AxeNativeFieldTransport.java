@@ -1,0 +1,119 @@
+package com.axesistemas.axedespacho;
+
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.Base64;
+import javax.net.ssl.HttpsURLConnection;
+
+/** Native-only field wire implementation. No bridge, credentials or origin
+ * supplied by JavaScript. Production entry is gated separately in the vault facade. */
+final class AxeNativeFieldTransport {
+    static final String COMMAND="/api/mobile/v1/incident-command";
+    static final String GPS="/api/mobile/v1/gps";
+    static final String SNAPSHOT="/api/mobile/v1/field-snapshot";
+    static final int MAX_SNAPSHOT=262144;
+    private AxeNativeFieldTransport(){}
+    private static IllegalStateException denied(){return new IllegalStateException("Operação móvel não confirmada.");}
+    static String expectedStatus(String action){
+        if(action==null)throw denied();
+        switch(action){
+            case "accept":return "aceita";
+            case "decline":return "aguardando_despacho";
+            case "start":case "resume":return "em_atendimento";
+            case "pause":return "pausada";
+            case "close":return "concluida";
+            default:throw denied();
+        }
+    }
+    private static String quoted(String value){
+        StringBuilder out=new StringBuilder("\"");
+        for(int i=0;i<value.length();i++){
+            char c=value.charAt(i);
+            if(c=='"'||c=='\\')out.append('\\').append(c);
+            else if(c<32)out.append(String.format(java.util.Locale.ROOT,"\\u%04x",(int)c));
+            else if(Character.isHighSurrogate(c)){
+                if(i+1>=value.length()||!Character.isLowSurrogate(value.charAt(i+1)))throw denied();
+                out.append(c).append(value.charAt(++i));
+            }else if(Character.isLowSurrogate(c))throw denied();
+            else out.append(c);
+        }
+        return out.append('"').toString();
+    }
+    static byte[] commandBody(long id,String action,long revision,String note){
+        expectedStatus(action);
+        if(id<=0||id>Integer.MAX_VALUE||revision<=0||revision>=Integer.MAX_VALUE||
+            note==null||note.length()>1000||!note.equals(note.trim())||
+            (!"accept".equals(action)&&!"decline".equals(action)&&note.length()<3))throw denied();
+        byte[] bytes=("{\"incidentId\":"+id+",\"action\":"+quoted(action)+",\"revision\":"+revision+
+            ",\"note\":"+quoted(note)+"}").getBytes(StandardCharsets.UTF_8);
+        if(bytes.length>AxeNativeHttpsExchange.MAX_BYTES){Arrays.fill(bytes,(byte)0);throw denied();}
+        return bytes;
+    }
+    static byte[] gpsBody(double lat,double lon,double accuracy,long captured){
+        if(!Double.isFinite(lat)||Math.abs(lat)>90||!Double.isFinite(lon)||Math.abs(lon)>180||
+            !Double.isFinite(accuracy)||accuracy<0||accuracy>250||captured<=0||
+            captured>9007199254740991L)throw denied();
+        return ("{\"latitude\":"+lat+",\"longitude\":"+lon+",\"accuracyMeters\":"+accuracy+
+            ",\"capturedAtMs\":"+captured+"}").getBytes(StandardCharsets.US_ASCII);
+    }
+    static String commandAck(long id,String action,long revision){
+        return "{\"incidentId\":"+id+",\"status\":\""+expectedStatus(action)+
+            "\",\"statusRevision\":"+(revision+1)+"}";
+    }
+    private static boolean canonicalHandle(String handle){
+        if(handle==null||!handle.matches("[A-Za-z0-9_-]{43}"))return false;
+        byte[] decoded=Base64.getUrlDecoder().decode(handle);
+        try{return decoded.length==32&&Base64.getUrlEncoder().withoutPadding().encodeToString(decoded).equals(handle);}
+        finally{Arrays.fill(decoded,(byte)0);}
+    }
+    /** Caller owns TLS connection creation. No retry or redirect; bounded response. */
+    static byte[] request(HttpsURLConnection connection,String path,String handle,byte[] body)throws Exception{
+        byte[] reply=null;boolean success=false;
+        long start=System.nanoTime();
+        try{
+            if(!canonicalHandle(handle))throw denied();
+            URL url=connection.getURL();
+            boolean snapshot=SNAPSHOT.equals(path);
+            if(!"https".equals(url.getProtocol())||!path.equals(url.getFile())||url.getUserInfo()!=null||url.getRef()!=null||
+                (!snapshot&&!GPS.equals(path)&&!COMMAND.equals(path))||
+                (snapshot?body!=null:body==null||body.length==0||body.length>AxeNativeHttpsExchange.MAX_BYTES))throw denied();
+            connection.setInstanceFollowRedirects(false);
+            connection.setUseCaches(false);
+            connection.setConnectTimeout(10000);connection.setReadTimeout(10000);
+            connection.setRequestMethod(snapshot?"GET":"POST");
+            connection.setRequestProperty("Authorization","Bearer "+handle);
+            connection.setRequestProperty("Accept",AxeNativeHttpsExchange.MEDIA);
+            connection.setRequestProperty("Cache-Control","no-store");
+            if(!snapshot){
+                connection.setDoOutput(true);
+                connection.setRequestProperty("Content-Type",AxeNativeHttpsExchange.MEDIA);
+                connection.setFixedLengthStreamingMode(body.length);
+                try(OutputStream out=connection.getOutputStream()){out.write(body);}
+            }
+            int status=connection.getResponseCode();
+            if(status!=200||!AxeNativeHttpsExchange.MEDIA.equals(connection.getContentType())||
+                !"no-store".equals(connection.getHeaderField("Cache-Control"))||
+                connection.getHeaderField("Content-Encoding")!=null)throw denied();
+            long length=connection.getContentLengthLong();
+            if(length<=0||length>(snapshot?MAX_SNAPSHOT:256))throw denied();
+            reply=new byte[(int)length];
+            try(InputStream in=connection.getInputStream()){
+                int offset=0;
+                while(offset<reply.length){
+                    int n=in.read(reply,offset,reply.length-offset);
+                    if(n<=0||System.nanoTime()-start>30_000_000_000L)throw denied();
+                    offset+=n;
+                }
+                if(in.read()!=-1||System.nanoTime()-start>30_000_000_000L)throw denied();
+            }
+            success=true;return reply;
+        }catch(Exception failure){throw denied();}
+        finally{if(!success&&reply!=null)Arrays.fill(reply,(byte)0);connection.disconnect();}
+    }
+    static void requireAck(byte[] reply,String expected){
+        if(reply==null||!Arrays.equals(reply,expected.getBytes(StandardCharsets.US_ASCII)))throw denied();
+    }
+}
