@@ -3,6 +3,7 @@ package com.axesistemas.axedespacho;
 import android.app.Activity;
 import android.content.pm.ApplicationInfo;
 import android.util.Base64;
+import android.os.SystemClock;
 
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -29,6 +30,7 @@ public final class AxeNativeAuthLabPlugin extends Plugin {
     private static final int BASE64_FLAGS = Base64.NO_WRAP | Base64.NO_PADDING | Base64.URL_SAFE;
     private byte[] pendingVerifier;
     private long pendingUntil;
+    private long pendingElapsedDeadline;
 
     private boolean debugApp() {
         return (getContext().getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
@@ -38,6 +40,7 @@ public final class AxeNativeAuthLabPlugin extends Plugin {
         if (pendingVerifier != null) Arrays.fill(pendingVerifier, (byte) 0);
         pendingVerifier = null;
         pendingUntil = 0L;
+        pendingElapsedDeadline = 0L;
     }
 
     private static String randomBase64Url() {
@@ -72,6 +75,7 @@ public final class AxeNativeAuthLabPlugin extends Plugin {
                 BASE64_FLAGS);
             String state = randomBase64Url();
             pendingUntil = System.currentTimeMillis() + LAB_TTL_MS;
+            pendingElapsedDeadline = SystemClock.elapsedRealtime() + LAB_TTL_MS;
             JSObject response = new JSObject();
             response.put("mode", "offline-lab");
             response.put("codeChallengeMethod", "S256");
@@ -90,7 +94,8 @@ public final class AxeNativeAuthLabPlugin extends Plugin {
 
     @PluginMethod
     public synchronized void status(PluginCall call) {
-        if (pendingVerifier != null && System.currentTimeMillis() >= pendingUntil)
+        if (pendingVerifier != null && (System.currentTimeMillis() >= pendingUntil ||
+                SystemClock.elapsedRealtime() >= pendingElapsedDeadline))
             erasePending();
         JSObject result=new JSObject();
         result.put("nativeLoginEnabled", AxeNativeAuthPolicy.isOperationalLoginReady());
@@ -105,7 +110,11 @@ public final class AxeNativeAuthLabPlugin extends Plugin {
     @PluginMethod
     public synchronized void clearLab(PluginCall call) {
         erasePending();
-        AxeNativeSessionVault.clear(getContext());
+        try { AxeNativeSessionVault.clear(getContext()); }
+        catch (Exception ignored) {
+            call.reject("Não foi possível confirmar a limpeza da sessão nativa.");
+            return;
+        }
         JSObject result=new JSObject();
         result.put("cleared", true);
         result.put("nativeLoginEnabled", false);
