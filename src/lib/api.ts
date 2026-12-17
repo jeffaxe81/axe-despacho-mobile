@@ -56,6 +56,13 @@ async function rpc<T>(method:"GET"|"POST",path:string,input?:unknown,organizatio
       method,headers,credentials:"include",redirect:"error",signal:controller.signal,
       ...(method==="POST"?{body:JSON.stringify(serialized)}:{})
     });
+    // Authentication denial is authoritative in the HTTP status. Do not wait
+    // for a potentially stalled, malformed or sensitive response body.
+    if (response.status === 401 || response.status === 403) {
+      throw new ApiError(response.status === 401
+        ? "Sessão expirada ou não autenticada. Faça login novamente."
+        : "Acesso não autorizado. Verifique seu perfil e organização ativa.", String(response.status));
+    }
     let payload:RpcEnvelope;
     try {payload=await response.json() as RpcEnvelope;}
     catch {

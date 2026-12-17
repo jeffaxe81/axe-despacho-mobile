@@ -16,8 +16,7 @@ import { filterLoadedAssignments,MAX_ASSIGNMENT_QUERY_CHARS } from "./lib/assign
 import type { AssignmentViewFilter } from "./lib/assignmentSearch";
 import { markPendingLogout,hasPendingLogout,clearPendingLogout,assertSessionFenceWritable,shouldRevokeForLogoutFenceEvent } from "./lib/sessionFence";
 import { loadVerifiedTeamSnapshot } from "./lib/teamSnapshot";
-import { ApiError } from "./lib/api";
-import { isAccessRevoked } from "./lib/sessionAccess";
+import { isAccessRevoked, shouldDiscardAssignmentSnapshot } from "./lib/sessionAccess";
 import { SessionEpoch } from "./lib/sessionEpoch";
 import { FIELD_REFRESH_INTERVAL_MS,isFieldSnapshotFresh,offlineSummaryVerificationTime,shouldQueryLiveAssignments,timeSinceVerification } from "./lib/clientFreshness";
 import {fieldOperationalState} from "./lib/fieldOperationalState";
@@ -269,8 +268,9 @@ export default function App() {
           return;
         }
         setMustValidate(true);setLastVerifiedAt(null);setSharing(false);
-        if(cause instanceof ApiError && ["UNAUTHORIZED","FORBIDDEN","TEAM_SCOPE_MISMATCH","INVALID_ASSIGNMENTS","INCONSISTENT_TEAM_SNAPSHOT"].includes(cause.code)) {
-          setRows([]);setTotalOccurrences(0);setActiveCount(0);
+        if(shouldDiscardAssignmentSnapshot(cause)) {
+          setRows([]);setTotalOccurrences(0);setActiveCount(0);setSelectedId(null);
+          setSavedRows(null);setSavedUntil(null);setNote("");
         }
         setMessage("Não foi possível validar as atribuições na central: "+errorText(cause));
       } finally {
@@ -387,6 +387,10 @@ export default function App() {
       if(isAccessRevoked(cause)){
         revokeLocalAccess("A central rejeitou a sessão ou as permissões durante a ação. Faça login novamente.");
       } else {
+        if(shouldDiscardAssignmentSnapshot(cause)){
+          setRows([]);setTotalOccurrences(0);setActiveCount(0);setSelectedId(null);
+          setSavedRows(null);setSavedUntil(null);setNote("");setSharing(false);
+        }
         setMessage("Resultado da ação não confirmado. Consulte a central antes de tentar novamente.");
       }
     } finally {

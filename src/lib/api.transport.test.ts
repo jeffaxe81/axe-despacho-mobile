@@ -141,6 +141,13 @@ describe("authenticated field queries",()=>{
     }));
     await expect(api.assignments(8)).rejects.toMatchObject({code:String(status)});
   });
+  it.each([401,403])("rejects HTTP %s before attempting to parse the body",async(status)=>{
+    prepare();
+    const json=vi.fn(()=>new Promise<never>(()=>{}));
+    vi.stubGlobal("fetch",vi.fn().mockResolvedValue({ok:false,status,json}));
+    await expect(api.assignments(8)).rejects.toMatchObject({code:String(status)});
+    expect(json).not.toHaveBeenCalled();
+  });
   it("prefers HTTP authentication denial over an inconsistent RPC body",async()=>{
     prepare();
     vi.stubGlobal("fetch",vi.fn().mockResolvedValue({
