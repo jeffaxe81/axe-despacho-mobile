@@ -76,6 +76,20 @@ describe("Android native auth offline lab safety contract",()=>{
     expect(vault).toContain("store.deleteEntry(KEY_ALIAS)");
     expect(java).toContain("AxeNativeSessionVault.clear(getContext())");
   });
+  it("keeps candidate device proof signing native-only and debug-only",()=>{
+    const signer=native("AxeDeviceProofSigner.java");
+    const message=native("AxeDeviceProofMessage.java");
+    expect(signer).toContain("ApplicationInfo.FLAG_DEBUGGABLE");
+    expect(signer).toContain("AndroidKeyStore");
+    expect(signer).toContain("KeyProperties.PURPOSE_SIGN");
+    expect(signer).toContain("SHA256withECDSA");
+    expect(signer).toContain("AxeDeviceProofMessage.encode(");
+    expect(signer).not.toMatch(/@PluginMethod|@CapacitorPlugin|public class/);
+    expect(java).not.toContain("AxeDeviceProofSigner");
+    expect(message).toContain("AXE-DISPATCH-DEVICE-PROOF-V1");
+    expect(androidInstaller).toContain("AxeDeviceProofSigner.java");
+    expect(generatedChecks).toContain("AxeDeviceProofSigner.java");
+  });
   it("installs and registers both GPS and PKCE plugins",()=>{
     const activity=androidInstaller;
     expect(activity).toContain("registerPlugin(AxeLocationLabPlugin.class)");
