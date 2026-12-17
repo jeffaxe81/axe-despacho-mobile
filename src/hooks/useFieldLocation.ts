@@ -26,6 +26,8 @@ export function useFieldLocation({enabled,teamId,organizationId,sessionEpoch,onA
     const generation=++requestRef.current;
     // React effect cleanup is asynchronous; the session fence is not.
     const epochTicket=sessionEpoch?.snapshot();
+    const authorizationTicket=sessionEpoch?.authorizationSnapshot();
+    const sameAuthorizedScope=()=>sessionEpoch&&authorizationTicket!==undefined&&sessionEpoch.isAuthorizedScope(authorizationTicket);
     const authCurrent=()=>!sessionEpoch || (epochTicket!==undefined&&sessionEpoch.isOperational(epochTicket));
     if (!enabled || !teamId || !organizationId || !authCurrent()) {
       setStatus("idle"); setMessage("");
@@ -38,7 +40,10 @@ export function useFieldLocation({enabled,teamId,organizationId,sessionEpoch,onA
     setMessage("Solicitando permissão de localização...");
     setAccuracyMeters(null);setMeasuredAt(null);setQualityHistory([]);
     const stop=()=>stopped || requestRef.current!==generation || !authCurrent();
-    void Geolocation.watchPosition({ enableHighAccuracy:true, timeout:20_000, maximumAge:10_000 },(position,error)=>{
+    // An offline/previous watcher fix is not eligible for the new consent.
+    // Start fresh after the authorization and connectivity fence.
+    const watcherStartedAt=Date.now();
+    void Geolocation.watchPosition({ enableHighAccuracy:true, timeout:20_000, maximumAge:0 },(position,error)=>{
       if(stop()) return;
       if(error){
         setAccuracyMeters(null);setMeasuredAt(null);
@@ -52,7 +57,7 @@ export function useFieldLocation({enabled,teamId,organizationId,sessionEpoch,onA
         accuracy:position.coords.accuracy,
         timestamp:position.timestamp,
       };
-      if(!isRecentLocationSample(point,now)){
+      if(point.timestamp<watcherStartedAt || !isRecentLocationSample(point,now)){
         setAccuracyMeters(null);setMeasuredAt(null);
         setStatus("error");
         setMessage("Localização inválida ou antiga; posição não enviada.");
@@ -93,9 +98,9 @@ export function useFieldLocation({enabled,teamId,organizationId,sessionEpoch,onA
       }).catch((cause:unknown)=>{
         if(stop()){
           // A stopped watcher may return a late denial while the same
-          // authenticated scope is still current (e.g. GPS toggled off).
+          // authenticated scope is still current (GPS toggled off or reconnect).
           // Never let an old epoch revoke a newly authenticated session.
-          if(sessionEpoch&&authCurrent()&&isAccessRevoked(cause))onAccessRevoked?.();
+          if(sameAuthorizedScope()&&isAccessRevoked(cause))onAccessRevoked?.();
           return;
         }
         // Stop synchronously, before React rerenders or another GNSS fix arrives.

@@ -57,7 +57,7 @@ export default function App() {
   const [sharing,setSharing]=useState(false);
   const sessionEpoch=useRef(new SessionEpoch()).current;
   const foreground=useForegroundLifecycle(()=>{
-    sessionEpoch.changeScope();
+    sessionEpoch.invalidateSnapshot();
     setSharing(false);
     setMustValidate(true);
     setLastVerifiedAt(null);
@@ -128,7 +128,7 @@ export default function App() {
     revokeLocalAccess("A central revogou a sessão ou o acesso ao GPS. Faça login novamente.");
   },[revokeLocalAccess]);
   const onLocationUnconfirmed=useCallback((cause:unknown)=>{
-    sessionEpoch.changeScope();
+    sessionEpoch.invalidateSnapshot();
     setSharing(false);setMustValidate(true);setLastVerifiedAt(null);
     // A suspicious acknowledgement cannot leave a potentially mismatched
     // incident snapshot or its offline summary visible.
@@ -235,11 +235,11 @@ export default function App() {
   },[revokeLocalAccess]);
   useEffect(()=>{
     const offline=()=>{
-      sessionEpoch.changeScope();
+      sessionEpoch.invalidateSnapshot();
       setOnline(false);setMustValidate(true);setLastVerifiedAt(null);setSharing(false);
     };
     const onlineAgain=()=>{
-      sessionEpoch.changeScope();
+      sessionEpoch.invalidateSnapshot();
       setOnline(true);setMustValidate(true);setLastVerifiedAt(null);setSharing(false);
     };
     window.addEventListener("offline",offline);
@@ -264,6 +264,7 @@ export default function App() {
     const poll=async()=>{
       const ticket=sessionEpoch.snapshot();
       if(cancelled || inFlight || !sessionEpoch.isOperational(ticket))return;
+      const authorizationTicket=sessionEpoch.authorizationSnapshot();
       const nextController=new AbortController();
       controller=nextController;
       inFlight=true;
@@ -283,11 +284,13 @@ export default function App() {
         setMessage(current=>current.startsWith("Atualizando as ocorrências") ||
           current.startsWith("Não foi possível validar as atribuições") ? "" : current);
       } catch(cause) {
-        if(cancelled || nextController.signal.aborted || !sessionEpoch.isOperational(ticket))return;
-        if(isAccessRevoked(cause)){
+        // Ignore obsolete data, not a definite denial of the still-active
+        // authorization scope that arrived during a connectivity transition.
+        if(isAccessRevoked(cause)&&sessionEpoch.isAuthorizedScope(authorizationTicket)){
           revokeLocalAccess("A central revogou a sessão ou as permissões da equipe. Faça login novamente.");
           return;
         }
+        if(cancelled || nextController.signal.aborted || !sessionEpoch.isOperational(ticket))return;
         setMustValidate(true);setLastVerifiedAt(null);setSharing(false);
         if(shouldDiscardAssignmentSnapshot(cause)) {
           setRows([]);setTotalOccurrences(0);setActiveCount(0);setSelectedId(null);
@@ -318,7 +321,7 @@ export default function App() {
 
   function refresh() {
     if(!shouldQueryLiveAssignments(canField,online,foreground,native) || !orgId || working)return;
-    sessionEpoch.changeScope();
+    sessionEpoch.invalidateSnapshot();
     setSharing(false);setMustValidate(true);setLastVerifiedAt(null);
     setRefreshSequence(current=>current+1);
     setMessage("Atualizando as ocorrências com a central...");
@@ -389,7 +392,8 @@ export default function App() {
     commandOwner.current=owner;
     // Fence an already in-flight poll synchronously, before React effect cleanup.
     // The command must own a new epoch; a late pre-write read cannot restore controls.
-    const ticket=sessionEpoch.changeScope();
+    const ticket=sessionEpoch.invalidateSnapshot();
+    const authorizationTicket=sessionEpoch.authorizationSnapshot();
     setWorking(true);setSharing(false);setMustValidate(true);setLastVerifiedAt(null);setMessage("");
     // Even a lost response could have committed: the pre-write offline summary
     // is no longer reliable. Never replay automatically on reconnect.
@@ -410,10 +414,9 @@ export default function App() {
       setNote("");
       setMessage("Ação registrada. Situação atualizada com dados do servidor.");
     } catch(cause) {
-      if(!sessionEpoch.isOperational(ticket))return;
-      if(isAccessRevoked(cause)){
+      if(isAccessRevoked(cause)&&sessionEpoch.isAuthorizedScope(authorizationTicket)){
         revokeLocalAccess("A central rejeitou a sessão ou as permissões durante a ação. Faça login novamente.");
-      } else {
+      } else if(sessionEpoch.isOperational(ticket)) {
         // Unknown outcomes require an explicit fresh read and fresh GPS consent.
         setSharing(false);
         if(shouldDiscardAssignmentSnapshot(cause)){

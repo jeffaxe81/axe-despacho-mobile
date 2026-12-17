@@ -254,3 +254,35 @@ describe("field command and reconnect fencing",()=>{
     expect(fence.isOperational(reconnect)).toBe(false);
   });
 });
+
+
+describe("definitive denial fence during connectivity revalidation",()=>{
+  it("invalidates old successes while preserving a definite denial of the same authorized scope",()=>{
+    const fence=new SessionEpoch();expect(fence.grant(fence.beginAuthentication())).toBe(true);
+    const oldWork=fence.snapshot(),denial=fence.authorizationSnapshot();
+    fence.invalidateSnapshot();fence.invalidateSnapshot();
+    expect(fence.isOperational(oldWork)).toBe(false);
+    expect(fence.isOperational(fence.snapshot())).toBe(true);
+    expect(fence.isAuthorizedScope(denial)).toBe(true);
+    fence.changeScope();
+    expect(fence.isAuthorizedScope(denial)).toBe(false);
+  });
+  it.each(["revoke","new-login","tenant-switch"] as const)("ignores an old denial after %s",async action=>{
+    const fence=new SessionEpoch();expect(fence.grant(fence.beginAuthentication())).toBe(true);
+    const denial=fence.authorizationSnapshot(),late=deferred<void>();
+    const outcome=late.promise.catch(()=>fence.isAuthorizedScope(denial));
+    fence.invalidateSnapshot();
+    if(action==="revoke")fence.revoke();
+    else if(action==="new-login")expect(fence.grant(fence.beginAuthentication())).toBe(true);
+    else fence.changeScope();
+    late.reject(new Error("403"));
+    expect(await outcome).toBe(false);
+  });
+  it("does not authorize an old scope or interrupt an in-progress authentication",()=>{
+    const fence=new SessionEpoch(),ticket=fence.beginAuthentication(),scope=fence.authorizationSnapshot();
+    expect(fence.isAuthorizedScope(scope)).toBe(false);
+    expect(fence.invalidateSnapshot()).toBe(ticket);
+    expect(fence.grant(ticket)).toBe(true);
+    expect(fence.isAuthorizedScope(scope)).toBe(true);
+  });
+});

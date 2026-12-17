@@ -10,6 +10,10 @@
  */
 export class SessionEpoch {
   private epoch: symbol = Symbol("field-session");
+  // A scope ticket survives connectivity/foreground invalidation, but not
+  // changes to the authorized identity or tenant. Only definitive denials
+  // may use it; successful results must still match the work epoch.
+  private authorizationScope: symbol = Symbol("field-authorization-scope");
   private authorized = false;
   private authenticationPending = false;
 
@@ -25,7 +29,16 @@ export class SessionEpoch {
     return this.isCurrent(ticket) && this.authorized;
   }
 
+  authorizationSnapshot(): symbol {
+    return this.authorizationScope;
+  }
+
+  isAuthorizedScope(ticket: symbol): boolean {
+    return this.authorized && ticket === this.authorizationScope;
+  }
+
   beginAuthentication(): symbol {
+    this.authorizationScope = Symbol("field-authorization-scope");
     this.authorized = false;
     this.authenticationPending = true;
     this.epoch = Symbol("field-authentication");
@@ -40,6 +53,11 @@ export class SessionEpoch {
   }
 
   changeScope(): symbol {
+    if (this.authorized) this.authorizationScope = Symbol("field-authorization-scope");
+    return this.invalidateSnapshot();
+  }
+
+  invalidateSnapshot(): symbol {
     // A network/visibility notification during initial login must not cancel
     // authentication and leave the initial loading view stranded. Until the
     // server grants the identity, no operational snapshot exists to invalidate.
@@ -48,6 +66,7 @@ export class SessionEpoch {
   }
 
   revoke(): void {
+    this.authorizationScope = Symbol("field-authorization-scope");
     this.authorized = false;
     this.authenticationPending = false;
     this.epoch = Symbol("field-revoked");

@@ -110,4 +110,37 @@ describe("GPS watcher stops following an unconfirmed Central write",()=>{
     expect(unconfirmed).not.toHaveBeenCalled();
     expect(mock.clear).toHaveBeenCalledWith({id:"watch-1"});
   });
+  it("honors late 403 after offline and reconnect invalidated the watcher work ticket",async()=>{
+    const epoch=new SessionEpoch();epoch.grant(epoch.beginAuthentication());
+    const revoked=vi.fn(),unconfirmed=vi.fn();
+    let reject!:(error:unknown)=>void;
+    mock.record.mockReturnValueOnce(new Promise((_resolve,r)=>{reject=r;}));
+    useFieldLocation({enabled:true,teamId:9,organizationId:8,sessionEpoch:epoch,
+      onAccessRevoked:revoked,onUnconfirmedTransmission:unconfirmed});
+    await Promise.resolve();
+    const callback=mock.watch.mock.calls[0][1];
+    const point=()=>({timestamp:Date.now(),coords:{latitude:-27.1,longitude:-48.6,accuracy:10}});
+    callback(point());
+    expect(mock.record).toHaveBeenCalledTimes(1);
+    epoch.invalidateSnapshot();epoch.invalidateSnapshot();
+    callback(point());
+    expect(mock.record).toHaveBeenCalledTimes(1);
+    reject(new ApiError("Forbidden","403"));
+    await vi.waitFor(()=>expect(revoked).toHaveBeenCalledTimes(1));
+    expect(unconfirmed).not.toHaveBeenCalled();
+  });
+  it("never transmits an offline cached fix at watcher restart; accepts a new fix",async()=>{
+    const epoch=new SessionEpoch();epoch.grant(epoch.beginAuthentication());
+    mock.record.mockResolvedValueOnce({success:true});
+    const before=Date.now()-1000;
+    useFieldLocation({enabled:true,teamId:9,organizationId:8,sessionEpoch:epoch});
+    await Promise.resolve();
+    const [options,callback]=mock.watch.mock.calls[0];
+    expect(options.maximumAge).toBe(0);
+    const coords={latitude:-27.1,longitude:-48.6,accuracy:10};
+    callback({timestamp:before,coords});
+    expect(mock.record).not.toHaveBeenCalled();
+    callback({timestamp:Date.now(),coords});
+    expect(mock.record).toHaveBeenCalledTimes(1);
+  });
 });
