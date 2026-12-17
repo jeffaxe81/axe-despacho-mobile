@@ -8,6 +8,7 @@ on:
       - 'native/android/**'
       - 'scripts/public-repo-guard.mjs'
       - 'package.json'
+      - 'package-lock.json'
       - 'capacitor.config.ts'
       - 'index.html'
       - 'vite.config.ts'
@@ -49,7 +50,7 @@ jobs:
       - name: Public repository safety
         run: node scripts/public-repo-guard.mjs
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
       - name: Web compile and unit tests
         run: |
           npm run check
