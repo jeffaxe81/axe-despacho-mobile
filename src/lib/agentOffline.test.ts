@@ -117,6 +117,20 @@ describe("offline cache retention and tamper-proof envelope",()=>{
     expect(loadLastAuthorizedAssignments(s,scope,1001)).toEqual([]);
     expect(s.getItem(key)).toBeNull();
   });
+  it("never persists unexpected properties on a caller scope",()=>{
+    const s=memory();
+    const extended={...scope,secret:"DO_NOT_STORE"};
+    saveLastAuthorizedAssignments(s,extended,rows,1000);
+    saveAgentNoteDraft(s,extended,15,"rascunho",1000);
+    expect(JSON.stringify([...s.raw.values()])).not.toContain("DO_NOT_STORE");
+    expect(loadLastAuthorizedAssignments(s,scope,1001)).toHaveLength(1);
+  });
+  it.each([NaN,Infinity,-1,1.5,Number.MAX_SAFE_INTEGER])("rejects invalid write timestamp %s",now=>{
+    const s=memory();
+    expect(()=>saveLastAuthorizedAssignments(s,scope,rows,now)).toThrow();
+    expect(()=>saveAgentNoteDraft(s,scope,15,"rascunho",now)).toThrow();
+    expect(s.raw.size).toBe(0);
+  });
   it("preserves valid redacted snapshot and exact expiry boundary",()=>{
     const s=memory();
     saveLastAuthorizedAssignments(s,scope,rows,2000);
