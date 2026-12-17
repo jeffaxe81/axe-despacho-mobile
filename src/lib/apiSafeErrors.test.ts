@@ -24,3 +24,19 @@ describe("Frente 09 — mensagens de API sem segredos nem dados de outro tenant"
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("logical RPC failures never disclose server diagnostics",()=>{
+  it.each([[200,"UNAUTHORIZED"],[200,"FORBIDDEN"],[400,"BAD_REQUEST"],[409,"CONFLICT"],[200,"SECRET_CODE"]] as const)(
+    "sanitizes HTTP %s / RPC %s",async(status,rpcCode)=>{
+      vi.stubGlobal("window",{location:{origin:"https://central.example"}});
+      vi.spyOn(Capacitor,"isNativePlatform").mockReturnValue(false);
+      const fetchMock=vi.fn().mockResolvedValue({ok:status===200,status,
+        json:async()=>({error:{json:{message:"SECRET org=99",data:{code:rpcCode}}}})});
+      vi.stubGlobal("fetch",fetchMock);
+      let captured:unknown;
+      try{await api.respond(10,123,true);}catch(error){captured=error;}
+      expect(captured).toMatchObject({code:rpcCode==="SECRET_CODE"?"RPC_ERROR":rpcCode});
+      expect((captured as Error).message).not.toMatch(/SECRET|org=99/);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+});
