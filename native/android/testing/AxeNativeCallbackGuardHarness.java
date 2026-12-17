@@ -119,6 +119,9 @@ public final class AxeNativeCallbackGuardHarness {
             callback(),REDIRECT,ISSUER,premature,NOW-5000),"clock rollback");
         ok(premature.isConsumed(),"clock rollback burns state");
 
+        ok(AxeNativeCallbackGuard.isCanonicalConfiguration(ISSUER, REDIRECT), "valid canonical configuration");
+        ok(!AxeNativeCallbackGuard.isCanonicalConfiguration(null, REDIRECT), "missing issuer");
+        ok(!AxeNativeCallbackGuard.isCanonicalConfiguration(ISSUER, null), "missing redirect");
         // An attacker-controlled issuer/redirect cannot take ownership of
         // the registered App Link or identity server.
         for (String badRedirect: new String[] {
@@ -130,7 +133,10 @@ public final class AxeNativeCallbackGuardHarness {
             "https://app.example.test/mobile/oauth/../callback",
             "https://x@app.example.test/mobile/oauth/callback",
             "https://app.example.test/mobile/oauth/callback?x=1",
+            "https://app.example.test/mobile/oauth/callback?",
+            "https://app.example.test/mobile/oauth/callback#",
         }) {
+            ok(!AxeNativeCallbackGuard.isCanonicalConfiguration(ISSUER,badRedirect), "reject configured redirect independently");
             AxeNativeCallbackGuard.PendingAttempt pending=pending();
             rejected(()->AxeNativeCallbackGuard.validateAndConsume(
                 callback(),badRedirect,ISSUER,pending,NOW),"bad registered redirect");
@@ -138,12 +144,16 @@ public final class AxeNativeCallbackGuardHarness {
         for (String badIssuer: new String[] {
             "http://identity.example.test",
             "https://identity.example.test/other",
+            "https://identity.example.test/",
+            "https://identity.example.test?",
+            "https://identity.example.test#",
             "https://identity.example.test?foo=1",
             "https://identity.example.test:443",
             "https://user@identity.example.test",
             "https://localhost",
             "https://identity.example.test#fragment",
         }) {
+            ok(!AxeNativeCallbackGuard.isCanonicalConfiguration(badIssuer,REDIRECT), "reject configured issuer independently");
             AxeNativeCallbackGuard.PendingAttempt pending=pending();
             rejected(()->AxeNativeCallbackGuard.validateAndConsume(
                 callback(),REDIRECT,badIssuer,pending,NOW),"bad registered issuer");
