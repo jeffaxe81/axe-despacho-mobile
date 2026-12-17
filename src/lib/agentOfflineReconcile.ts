@@ -41,7 +41,7 @@ export function compareAgentOfflineAssignments(
     if (!updated) {
       result.removed++;
       result.differences.push({id, code: old.code, kind: "removed", previousStatus: old.status});
-    } else if (updated.status !== old.status || updated.code !== old.code) {
+    } else if (updated.status !== old.status || updated.code !== old.code || updated.category !== old.category) {
       result.changed++;
       result.differences.push({id, code: updated.code, kind: "changed", previousStatus: old.status, currentStatus: updated.status});
     } else {
