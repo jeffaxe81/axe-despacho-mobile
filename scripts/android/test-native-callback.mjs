@@ -19,9 +19,10 @@ const policy=resolve(root,"native/android/AxeNativeAuthPolicy.java");
 const httpsHarness=resolve(root,"native/android/testing/AxeNativeHttpsExchangeHarness.java");
 const gpsClient=resolve(root,"native/android/testing/AxeNativeGpsLabClient.java");
 const centralClient=resolve(root,"native/android/testing/AxeNativeCentralLabClient.java");
+const snapshotClient=resolve(root,"native/android/testing/AxeNativeSnapshotLabClient.java");
 const tmp=mkdtempSync(join(tmpdir(),"axe-callback-security-"));
 try {
-  const javac=spawnSync("javac",["-encoding","UTF-8","-d",tmp,code,harness,proof,proofHarness,https,policy,httpsHarness,gpsClient,centralClient],{
+  const javac=spawnSync("javac",["-encoding","UTF-8","-d",tmp,code,harness,proof,proofHarness,https,policy,httpsHarness,gpsClient,centralClient,snapshotClient],{
     stdio:"inherit",shell:false,timeout:30_000,
   });
   if(javac.error || javac.status!==0)throw Error("Compilação Java do contrato callback falhou.");
