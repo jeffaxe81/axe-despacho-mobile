@@ -76,6 +76,21 @@ describe("Android native auth offline lab safety contract",()=>{
     expect(vault).toContain("store.deleteEntry(KEY_ALIAS)");
     expect(java).toContain("AxeNativeSessionVault.clear(getContext())");
   });
+  it("fails closed on incomplete, oversized and noncanonical encrypted data",()=>{
+    expect(vault).toContain("MAX_MATERIAL_BYTES = 8192");
+    expect(vault).toContain("ciphertext.length <= TAG_BYTES");
+    expect(vault).toContain(".equals(ivEncoded)");
+    expect(vault).toContain(".equals(encrypted)");
+    expect(vault).toContain("existing != null || !create");
+    expect(vault).toContain("Arrays.fill(ciphertext, (byte) 0)");
+    expect(vault).toContain("!preferencesCleared || !keyCleared");
+    expect(java).toContain('call.reject("Não foi possível confirmar a limpeza da sessão nativa.")');
+  });
+  it("expires the lab challenge even if the wall clock rolls back",()=>{
+    expect(java).toContain("SystemClock.elapsedRealtime() + LAB_TTL_MS");
+    expect(java).toContain("SystemClock.elapsedRealtime() >= pendingElapsedDeadline");
+    expect(java).toContain("pendingElapsedDeadline = 0L");
+  });
   it("keeps candidate device proof signing native-only and debug-only",()=>{
     const signer=native("AxeDeviceProofSigner.java");
     const message=native("AxeDeviceProofMessage.java");
