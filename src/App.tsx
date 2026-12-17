@@ -356,20 +356,23 @@ export default function App() {
   }
   async function command(fn:()=>Promise<unknown>) {
     const ticket=sessionEpoch.snapshot();
-    if(!controlsEnabled || !sessionEpoch.isOperational(ticket))return;
+    if(!controlsEnabled || !isFieldSnapshotFresh(lastVerifiedAt,Date.now()) || !sessionEpoch.isOperational(ticket))return;
     setWorking(true);setMustValidate(true);setLastVerifiedAt(null);setMessage("");
     try {
       await fn();
       if(!sessionEpoch.isOperational(ticket))return;
       if(!orgId)throw new Error("Organização não selecionada.");
+      const startedAt=Date.now();
       const updated=await loadVerifiedTeamSnapshot(
         user?.teamId,(status,signal)=>api.assignments(orgId,signal,status)
       );
       if(!sessionEpoch.isOperational(ticket))return;
+      const receivedAt=Date.now();
+      if(!isFieldSnapshotFresh(startedAt,receivedAt))throw new ApiError("Resposta de consulta fora do prazo de validade.","INCONSISTENT_TEAM_SNAPSHOT");
       setRows(updated.rows);
       setTotalOccurrences(updated.total);
       setActiveCount(updated.activeCount);
-      setLastVerifiedAt(Date.now());setClock(Date.now());
+      setLastVerifiedAt(startedAt);setClock(receivedAt);
       setMustValidate(false);
       setNote("");
       setMessage("Ação registrada. Situação atualizada com dados do servidor.");
@@ -385,11 +388,11 @@ export default function App() {
     }
   }
   function saveSummary() {
-    if(!scope || mustValidate || !online || !canField || conflict || logoutPending ||
+    if(!scope || lastVerifiedAt===null || !isFieldSnapshotFresh(lastVerifiedAt,Date.now()) || !controlsEnabled ||
       !sessionEpoch.isOperational(sessionEpoch.snapshot()))return;
     try {
-      saveLastAuthorizedAssignments(persistOnDevice?localStorage:sessionStorage,scope,redacted(rows));
-      setCopyMessage("Resumo mínimo salvo por até 15 minutos, sem endereços ou dados de GPS.");
+      saveLastAuthorizedAssignments(persistOnDevice?localStorage:sessionStorage,scope,redacted(rows),lastVerifiedAt);
+      setCopyMessage("Resumo mínimo salvo; expira 15 minutos após a consulta à central, sem endereços ou dados de GPS.");
     } catch {setCopyMessage("Não foi possível salvar a cópia temporária.");}
   }
   function openSummary() {
@@ -532,7 +535,7 @@ export default function App() {
             <label className="toggle"><input type="checkbox" checked={persistOnDevice} onChange={e=>togglePersistence(e.target.checked)}/>Manter resumo após fechar a aba</label>
             <div className="button-grid"><button className="secondary" disabled={!controlsEnabled} type="button" onClick={saveSummary}>Salvar resumo</button><button className="secondary" type="button" onClick={openSummary}>Ver resumo</button></div>
             {copyMessage&&<p className="hint" role="status">{copyMessage}</p>}
-            {savedRows&&<div className="snapshot">{savedRows.map(x=><p key={x.id}>{x.code} · {x.category} · {x.status}</p>)}{savedRows.length===0&&<p>Resumo vazio.</p>}</div>}
+            {savedRows&&savedUntil!==null&&clock<savedUntil&&Date.now()<savedUntil&&<div className="snapshot">{savedRows.map(x=><p key={x.id}>{x.code} · {x.category} · {x.status}</p>)}{savedRows.length===0&&<p>Resumo vazio.</p>}</div>}
           </section>
         </div>
       </div>}
