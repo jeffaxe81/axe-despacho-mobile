@@ -1,0 +1,90 @@
+package com.axesistemas.axedespacho;
+
+import android.app.Activity;
+import android.app.Instrumentation;
+import android.content.Context;
+import android.content.pm.ApplicationInfo;
+import android.os.Bundle;
+
+import java.nio.charset.StandardCharsets;
+import java.security.KeyFactory;
+import java.security.Signature;
+import java.security.spec.X509EncodedKeySpec;
+import java.util.Arrays;
+import java.util.Base64;
+
+/** Debug-source-set instrumentation. Synthetic data only; no network or WebView. */
+public final class AxeKeystoreLabInstrumentation extends Instrumentation {
+    @Override public void onCreate(Bundle arguments) {
+        super.onCreate(arguments);
+        start();
+    }
+    private static void check(boolean valid) {
+        if (!valid) throw new IllegalStateException("Synthetic Keystore assertion failed");
+    }
+    private interface Checked { void run() throws Exception; }
+    private static void rejects(Checked action) throws Exception {
+        boolean denied=false;
+        try { action.run(); } catch (Exception expected) { denied=true; }
+        check(denied);
+    }
+    @Override public void onStart() {
+        Bundle result=new Bundle();
+        Context context=getTargetContext();
+        String phase="debug-gate";
+        byte[] first="synthetic-session-only".getBytes(StandardCharsets.UTF_8);
+        byte[] second="synthetic-replacement".getBytes(StandardCharsets.UTF_8);
+        boolean success=false;
+        boolean debug=false;
+        try {
+            debug=(context.getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE)!=0;
+            check(debug);
+            phase="clean";
+            AxeNativeSessionVault.clear(context);
+            AxeDeviceProofSigner.clearLabKey(context);
+            phase="aes-gcm-roundtrip";
+            AxeNativeSessionVault.storeTrustedNativeOnly(context,first);
+            check(AxeNativeSessionVault.hasEncryptedData(context));
+            byte[] restored=AxeNativeSessionVault.readTrustedNativeOnly(context);
+            try { check(Arrays.equals(first,restored)); } finally { Arrays.fill(restored,(byte)0); }
+            String iv=context.getSharedPreferences("axe_despacho_native_session_cipher_v1",Context.MODE_PRIVATE).getString("iv","");
+            AxeNativeSessionVault.storeTrustedNativeOnly(context,second);
+            check(!iv.equals(context.getSharedPreferences("axe_despacho_native_session_cipher_v1",Context.MODE_PRIVATE).getString("iv","")));
+            restored=AxeNativeSessionVault.readTrustedNativeOnly(context);
+            try { check(Arrays.equals(second,restored)); } finally { Arrays.fill(restored,(byte)0); }
+            phase="tamper";
+            check(context.getSharedPreferences("axe_despacho_native_session_cipher_v1",Context.MODE_PRIVATE).edit().putString("cipher","AAAA").commit());
+            rejects(()->AxeNativeSessionVault.readTrustedNativeOnly(context));
+            check(!AxeNativeSessionVault.hasEncryptedData(context));
+            phase="ecdsa";
+            String publicKey=AxeDeviceProofSigner.provisionLabKey(context);
+            rejects(()->AxeDeviceProofSigner.provisionLabKey(context));
+            String nonce="AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+            String device="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+            String code="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+            long now=1_800_000_000_000L;
+            String signature=AxeDeviceProofSigner.signLabChallenge(context,nonce,device,31,44,55,code,now,now+60_000,now);
+            Signature verifier=Signature.getInstance("SHA256withECDSA");
+            verifier.initVerify(KeyFactory.getInstance("EC").generatePublic(new X509EncodedKeySpec(Base64.getUrlDecoder().decode(publicKey))));
+            verifier.update(AxeDeviceProofMessage.encode(nonce,device,31,44,55,code,now,now+60_000));
+            check(verifier.verify(Base64.getUrlDecoder().decode(signature)));
+            rejects(()->AxeDeviceProofSigner.signLabChallenge(context,nonce,device,31,44,55,code,now,now+60_000,now+60_000));
+            phase="delete";
+            AxeDeviceProofSigner.clearLabKey(context);
+            rejects(()->AxeDeviceProofSigner.signLabChallenge(context,nonce,device,31,44,55,code,now,now+60_000,now));
+            AxeNativeSessionVault.clear(context);
+            rejects(()->AxeNativeSessionVault.readTrustedNativeOnly(context));
+            success=true;
+        } catch(Exception failure) {
+            result.putString("failure_phase",phase);
+        } finally {
+            Arrays.fill(first,(byte)0);Arrays.fill(second,(byte)0);
+            if(debug) {
+                try { AxeNativeSessionVault.clear(context); } catch(Exception failure){success=false;}
+                try { AxeDeviceProofSigner.clearLabKey(context); } catch(Exception failure){success=false;}
+            }
+            result.putString("axe_keystore_lab",success?"PASS":"FAIL");
+            finish(success?Activity.RESULT_OK:Activity.RESULT_CANCELED,result);
+        }
+    }
+}
