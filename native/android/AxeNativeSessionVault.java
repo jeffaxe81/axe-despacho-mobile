@@ -91,6 +91,57 @@ final class AxeNativeSessionVault {
         }
     }
 
+    /** F132: native-only typed session envelope. No WebView exposure.
+     * The wall clock is an extra local rejection gate, never a replacement
+     * for server-side revocation/expiration checks on every request.
+     */
+    static synchronized void storeExchangeSession(Context context,AxeNativeHttpsExchange.Session session,long now) throws Exception {
+        if(session==null||now<=0)throw new IllegalStateException("Sessão nativa inválida.");
+        byte[] wire=("{\"handle\":\""+session.handle+"\",\"expiresAtMs\":"+session.expiresAtMs+"}")
+            .getBytes(StandardCharsets.US_ASCII);
+        byte[] envelope=null;
+        try {
+            AxeNativeHttpsExchange.response(wire,now,now);
+            envelope=java.nio.ByteBuffer.allocate(8+wire.length).putLong(now).put(wire).array();
+            storeTrustedNativeOnly(context,envelope);
+        } finally {
+            Arrays.fill(wire,(byte)0);
+            if(envelope!=null)Arrays.fill(envelope,(byte)0);
+        }
+    }
+
+    static synchronized AxeNativeHttpsExchange.Session readExchangeSession(Context context,long now) throws Exception {
+        byte[] envelope=null;
+        byte[] wire=null;
+        try {
+            envelope=readTrustedNativeOnly(context);
+            if(envelope.length<=8||envelope.length>8+AxeNativeHttpsExchange.MAX_BYTES)
+                throw new IllegalStateException("Sessão nativa inválida.");
+            java.nio.ByteBuffer buffer=java.nio.ByteBuffer.wrap(envelope);
+            long storedAt=buffer.getLong();
+            if(storedAt<=0||now<storedAt)throw new IllegalStateException("Sessão nativa inválida.");
+            wire=new byte[buffer.remaining()];
+            buffer.get(wire);
+            AxeNativeHttpsExchange.Session session=AxeNativeHttpsExchange.response(wire,storedAt,storedAt);
+            if(now>=session.expiresAtMs)throw new IllegalStateException("Sessão nativa expirada.");
+            return session;
+        } catch(Exception invalid) {
+            clear(context);
+            throw new IllegalStateException("Sessão nativa não pôde ser validada.");
+        } finally {
+            if(envelope!=null)Arrays.fill(envelope,(byte)0);
+            if(wire!=null)Arrays.fill(wire,(byte)0);
+        }
+    }
+
+    /** Future audited native caller only: exchange remains hard-disabled by
+     * AxeNativeAuthPolicy, and no PluginMethod invokes this method.
+     */
+    static synchronized void exchangeAndStore(Context context,String code,String verifier,String nonce,String signature) throws Exception {
+        AxeNativeHttpsExchange.Session session=AxeNativeHttpsExchange.exchange(code,verifier,nonce,signature);
+        storeExchangeSession(context,session,System.currentTimeMillis());
+    }
+
     /**
      * Returns plaintext bytes ONLY to trusted native code. Do not expose
      * this method or its return value from a Capacitor PluginMethod.
