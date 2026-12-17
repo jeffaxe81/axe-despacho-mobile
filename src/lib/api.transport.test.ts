@@ -188,6 +188,29 @@ describe("authenticated field queries",()=>{
     expect(revision).toBe(8);
     expect(fetchMock).toHaveBeenCalledTimes(3);
   });
+  it.each([500,502,503,504])("never replays a mutation after HTTP %s or trusts the error body",async(status)=>{
+    prepare();
+    const json=vi.fn(()=>new Promise<never>(()=>{}));
+    const get=vi.fn().mockResolvedValueOnce({ok:false,status,json})
+      .mockResolvedValueOnce({ok:true,status:200,json:async()=>({result:{data:superjson.serialize({
+        rows:[{incident:{id:100,status:"aceita",statusRevision:7}}],total:1
+      })}})});
+    vi.stubGlobal("fetch",get);
+    await expect(api.transition(8,100,"aceita","em_atendimento","Equipe assumiu",7))
+      .rejects.toMatchObject({code:"SERVER_ERROR"});
+    expect(json).not.toHaveBeenCalled();
+    expect(get).toHaveBeenCalledTimes(1);
+    const fresh=await api.assignments(8);
+    expect(fresh.rows[0].incident).toMatchObject({status:"aceita",statusRevision:7});
+    expect(get.mock.calls.map(([,options])=>options.method)).toEqual(["POST","GET"]);
+  });
+  it("rejects a successful-looking RPC payload from a failed gateway",async()=>{
+    prepare();
+    const json=vi.fn(async()=>({result:{data:superjson.serialize({rows:[],total:0})}}));
+    vi.stubGlobal("fetch",vi.fn().mockResolvedValue({ok:false,status:503,json}));
+    await expect(api.assignments(8)).rejects.toMatchObject({code:"SERVER_ERROR"});
+    expect(json).not.toHaveBeenCalled();
+  });
   it("reconnect reads request fresh Central data rather than an HTTP cache entry",async()=>{
     prepare();
     let revision=7;

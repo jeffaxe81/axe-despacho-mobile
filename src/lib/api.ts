@@ -70,6 +70,12 @@ async function rpc<T>(method:"GET"|"POST",path:string,input?:unknown,organizatio
     if (response.status === 409) {
       throw new ApiError("A ocorrência foi alterada. Atualize os dados antes de tentar novamente.", "CONFLICT");
     }
+    // A 5xx may come from an unavailable database or gateway with an HTML,
+    // malformed or stalled body. Treat it as an uncertain outcome, never
+    // parse it for a denial code or retry a mutation.
+    if (response.status >= 500 && response.status <= 599) {
+      throw new ApiError("A central apresentou uma falha temporária. Atualize os dados antes de tentar novamente.", "SERVER_ERROR");
+    }
     let payload:RpcEnvelope;
     try {payload=await response.json() as RpcEnvelope;}
     catch {
