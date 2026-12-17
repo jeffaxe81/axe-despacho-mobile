@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./lib/api";
 import { activeAssigned, isFieldUser, statusLabels } from "./lib/contracts";
 import type { Access, AssignmentRow, FieldUser, IncidentStatus, TenantSelection } from "./lib/contracts";
-import { agentOfflineKey, loadAuthorizedAssignmentSnapshot, saveLastAuthorizedAssignments } from "./lib/agentOffline";
+import { agentOfflineKey, loadAuthorizedAssignmentSnapshot, saveVerifiedAssignmentSnapshot } from "./lib/agentOffline";
 import type { AgentOfflineAssignment, AgentOfflineScope } from "./lib/agentOffline";
 import { clearFieldSession } from "./lib/deviceStorage";
 import { useFieldLocation } from "./hooks/useFieldLocation";
@@ -391,7 +391,7 @@ export default function App() {
     if(!scope || lastVerifiedAt===null || !isFieldSnapshotFresh(lastVerifiedAt,Date.now()) || !controlsEnabled ||
       !sessionEpoch.isOperational(sessionEpoch.snapshot()))return;
     try {
-      saveLastAuthorizedAssignments(persistOnDevice?localStorage:sessionStorage,scope,redacted(rows),lastVerifiedAt);
+      saveVerifiedAssignmentSnapshot(persistOnDevice?localStorage:sessionStorage,scope,redacted(rows),lastVerifiedAt);
       setCopyMessage("Resumo mínimo salvo; expira 15 minutos após a consulta à central, sem endereços ou dados de GPS.");
     } catch {setCopyMessage("Não foi possível salvar a cópia temporária.");}
   }
