@@ -17,7 +17,7 @@ describe("Frente 09 — mensagens de API sem segredos nem dados de outro tenant"
     });
     vi.stubGlobal("fetch",fetchMock);
     let captured:unknown;
-    try{await api.respond(10,123,true);}catch(error){captured=error;}
+    try{await api.respond(10,123,true,1);}catch(error){captured=error;}
     expect(captured).toMatchObject({code});
     expect((captured as Error).message).toContain(message);
     expect((captured as Error).message).not.toMatch(/SECRET|token|org=99|user=42/);
@@ -34,7 +34,7 @@ describe("logical RPC failures never disclose server diagnostics",()=>{
         json:async()=>({error:{json:{message:"SECRET org=99",data:{code:rpcCode}}}})});
       vi.stubGlobal("fetch",fetchMock);
       let captured:unknown;
-      try{await api.respond(10,123,true);}catch(error){captured=error;}
+      try{await api.respond(10,123,true,1);}catch(error){captured=error;}
       expect(captured).toMatchObject({code:rpcCode==="SECRET_CODE"?"RPC_ERROR":rpcCode});
       expect((captured as Error).message).not.toMatch(/SECRET|org=99/);
       expect(fetchMock).toHaveBeenCalledTimes(1);
