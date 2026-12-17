@@ -103,7 +103,9 @@ describe("authenticated field queries",()=>{
   it.each([1,2])("always sends the central's positive status revision: %s",async(revision)=>{
     prepare();
     const fetchMock=vi.fn().mockResolvedValue({
-      ok:true,status:200,json:async()=>({result:{data:superjson.serialize({})}})
+      ok:true,status:200,json:async()=>({result:{data:superjson.serialize({
+        id:100,status:"em_atendimento",statusRevision:revision+1
+      })}})
     });
     vi.stubGlobal("fetch",fetchMock);
     await api.transition(8,100,"aceita","em_atendimento","Equipe assumiu",revision);
@@ -123,7 +125,9 @@ describe("authenticated field queries",()=>{
   it.each([true,false])("includes observed revision in accept/decline (accepted=%s)",async(accepted)=>{
     prepare();
     const fetchMock=vi.fn().mockResolvedValue({
-      ok:true,status:200,json:async()=>({result:{data:superjson.serialize({})}})
+      ok:true,status:200,json:async()=>({result:{data:superjson.serialize({
+        id:100,status:accepted?"aceita":"aguardando_despacho",statusRevision:8
+      })}})
     });
     vi.stubGlobal("fetch",fetchMock);
     await api.respond(8,100,accepted,7);
@@ -140,6 +144,40 @@ describe("authenticated field queries",()=>{
     vi.stubGlobal("fetch",fetchMock);
     await expect(api.respond(8,100,true,revision)).rejects.toMatchObject({code:"INVALID_ASSIGNMENTS"});
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+  it.each([null,{},[],{success:true},{id:101,status:"em_atendimento",statusRevision:8},
+    {id:100,status:"aceita",statusRevision:8},{id:100,status:"em_atendimento",statusRevision:7},
+    {id:100,status:"em_atendimento",statusRevision:9},{id:100,status:"em_atendimento",statusRevision:"8"}])(
+      "rejects an unconfirmed transition without retry: %j",async(data)=>{
+        prepare();
+        const fetchMock=vi.fn().mockResolvedValue({
+          ok:true,status:200,json:async()=>({result:{data:superjson.serialize(data)}})
+        });
+        vi.stubGlobal("fetch",fetchMock);
+        await expect(api.transition(8,100,"aceita","em_atendimento","Equipe assumiu",7))
+          .rejects.toMatchObject({code:"INCIDENT_UNCONFIRMED"});
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+      });
+  it.each([true,false])("rejects a stale acknowledgement of accept/decline (accepted=%s)",async(accepted)=>{
+    prepare();
+    const fetchMock=vi.fn().mockResolvedValue({
+      ok:true,status:200,json:async()=>({result:{data:superjson.serialize({
+        id:100,status:accepted?"aceita":"aguardando_despacho",statusRevision:7
+      })}})
+    });
+    vi.stubGlobal("fetch",fetchMock);
+    await expect(api.respond(8,100,accepted,7)).rejects.toMatchObject({code:"INCIDENT_UNCONFIRMED"});
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+  it("accepts the exact incident acknowledgement with the new revision",async()=>{
+    prepare();
+    const data={id:100,status:"em_atendimento",statusRevision:8};
+    const fetchMock=vi.fn().mockResolvedValue({
+      ok:true,status:200,json:async()=>({result:{data:superjson.serialize(data)}})
+    });
+    vi.stubGlobal("fetch",fetchMock);
+    await expect(api.transition(8,100,"aceita","em_atendimento","Equipe assumiu",7)).resolves.toEqual(data);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
   it("never retries a stale accept after the central returns conflict",async()=>{
     prepare();

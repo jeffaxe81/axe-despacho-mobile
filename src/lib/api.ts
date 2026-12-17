@@ -150,6 +150,19 @@ async function rpc<T>(method:"GET"|"POST",path:string,input?:unknown,organizatio
     signal?.removeEventListener("abort",abort);
   }
 }
+/** Confirm the exact committed incident revision returned by Central.
+ * Do not treat an HTTP 200 or an unrelated/stale incident as a successful write.
+ */
+function requireIncidentMutationAck(result:unknown,incidentId:number,expectedStatus:IncidentStatus,previousRevision:number):unknown {
+  if(!result||typeof result!=="object"||Array.isArray(result))
+    throw new ApiError("A central não confirmou a alteração da ocorrência. Atualize os dados antes de tentar novamente.","INCIDENT_UNCONFIRMED");
+  const ack=result as {id?:unknown;status?:unknown;statusRevision?:unknown};
+  if(!["id","status","statusRevision"].every(key=>Object.prototype.hasOwnProperty.call(ack,key))||
+     ack.id!==incidentId||ack.status!==expectedStatus||
+     !Number.isSafeInteger(ack.statusRevision)||ack.statusRevision!==previousRevision+1)
+    throw new ApiError("A central não confirmou a alteração da ocorrência. Atualize os dados antes de tentar novamente.","INCIDENT_UNCONFIRMED");
+  return result;
+}
 export const api = {
   me:()=>rpc<FieldUser|null>("GET","auth.me"),
   login:(username:string,password:string)=>rpc<unknown>("POST","auth.login",{username,password}),
@@ -177,9 +190,10 @@ export const api = {
     if(revision===undefined || !Number.isSafeInteger(revision) || revision<=0){
       throw new ApiError("Revisão do despacho ausente ou inválida. Atualize os dados.", "INVALID_ASSIGNMENTS");
     }
-    return rpc<unknown>("POST","incidents.respondToAssignment",{
+    const result=await rpc<unknown>("POST","incidents.respondToAssignment",{
       incidentId,accepted,expectedStatusRevision:revision
     },orgId);
+    return requireIncidentMutationAck(result,incidentId,accepted?"aceita":"aguardando_despacho",revision);
   },
   transition:async(orgId:number,incidentId:number,expectedStatus:IncidentStatus,nextStatus:IncidentStatus,note:string,revision?:number)=>{
     // Central keeps a status-only fallback for legacy consumers. This field
@@ -188,9 +202,10 @@ export const api = {
     if (revision === undefined || !Number.isSafeInteger(revision) || revision <= 0) {
       throw new ApiError("Revisão da ocorrência ausente ou inválida. Atualize os dados.", "INVALID_ASSIGNMENTS");
     }
-    return rpc<unknown>("POST","incidents.transition",{
+    const result=await rpc<unknown>("POST","incidents.transition",{
       incidentId,expectedStatus,nextStatus,note,expectedStatusRevision:revision
     },orgId);
+    return requireIncidentMutationAck(result,incidentId,nextStatus,revision);
   },
   recordPosition:async(orgId:number,teamId:number,position:{latitude:number;longitude:number;accuracyMeters?:number;capturedAt:Date;captureId?:string})=>{
     // Native operational API is still disabled. Never generate or ship a weak ID.
