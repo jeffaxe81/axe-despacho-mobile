@@ -74,7 +74,23 @@ describe("GPS watcher stops following an unconfirmed Central write",()=>{
     reject(new ApiError("Forbidden","403"));
     await vi.waitFor(()=>expect(revoked).toHaveBeenCalledTimes(1));
   });
-  it("does not let a delayed denial from an old epoch revoke a new identity",async()=>{
+  it.each(["TIMEOUT","GPS_UNCONFIRMED"])("revalidates a late %s in the same work epoch after watcher cleanup",async(code)=>{
+    const epoch=new SessionEpoch();epoch.grant(epoch.beginAuthentication());
+    const revoked=vi.fn(),unconfirmed=vi.fn();
+    const cause=new ApiError("GPS result not confirmed",code);
+    let reject!:(error:unknown)=>void;
+    mock.record.mockReturnValueOnce(new Promise((_resolve,r)=>{reject=r;}));
+    useFieldLocation({enabled:true,teamId:9,organizationId:8,sessionEpoch:epoch,
+      onAccessRevoked:revoked,onUnconfirmedTransmission:unconfirmed});
+    await Promise.resolve();
+    mock.watch.mock.calls[0][1]({timestamp:Date.now(),coords:{latitude:-27.1,longitude:-48.6,accuracy:10}});
+    expect(mock.record).toHaveBeenCalledTimes(1);
+    mock.cleanup?.();
+    reject(cause);
+    await vi.waitFor(()=>expect(unconfirmed).toHaveBeenCalledWith(cause));
+    expect(revoked).not.toHaveBeenCalled();
+  });
+  it.each(["403","GPS_UNCONFIRMED","TIMEOUT"])("ignores a delayed %s from an old epoch after a new identity",async(code)=>{
     const epoch=new SessionEpoch();epoch.grant(epoch.beginAuthentication());
     const revoked=vi.fn(),unconfirmed=vi.fn();
     let reject!:(error:unknown)=>void;
@@ -85,7 +101,7 @@ describe("GPS watcher stops following an unconfirmed Central write",()=>{
     mock.watch.mock.calls[0][1]({timestamp:Date.now(),coords:{latitude:-27.1,longitude:-48.6,accuracy:10}});
     expect(mock.record).toHaveBeenCalledTimes(1);
     const next=epoch.beginAuthentication();epoch.grant(next);
-    reject(new ApiError("Forbidden","403"));
+    reject(new ApiError("Delayed result",code));
     await Promise.resolve();await Promise.resolve();await Promise.resolve();
     expect(revoked).not.toHaveBeenCalled();expect(unconfirmed).not.toHaveBeenCalled();
     expect(epoch.isOperational(next)).toBe(true);

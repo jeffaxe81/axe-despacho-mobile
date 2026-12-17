@@ -97,10 +97,14 @@ export function useFieldLocation({enabled,teamId,organizationId,sessionEpoch,onA
         setMessage("Posição transmitida às "+new Date().toLocaleTimeString("pt-BR")+".");
       }).catch((cause:unknown)=>{
         if(stop()){
-          // A stopped watcher may return a late denial while the same
-          // authenticated scope is still current (GPS toggled off or reconnect).
-          // Never let an old epoch revoke a newly authenticated session.
-          if(sameAuthorizedScope()&&isAccessRevoked(cause))onAccessRevoked?.();
+          // Definitive denials survive reconnect within the same authorization.
+          // Ambiguous write outcomes also require revalidation when the work
+          // epoch is still current (e.g. sharing was toggled off and on).
+          // Never invalidate a newer authenticated identity or work epoch.
+          if(sameAuthorizedScope()){
+            if(isAccessRevoked(cause))onAccessRevoked?.();
+            else if(authCurrent())onUnconfirmedTransmission?.(cause);
+          }
           return;
         }
         // Stop synchronously, before React rerenders or another GNSS fix arrives.
