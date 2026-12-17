@@ -32,7 +32,6 @@ export function useFieldLocation({enabled,teamId,organizationId,verifiedAt,onAcc
     }
     let stopped=false;
     let watchId:string|undefined;
-    let sending=false;
     setStatus("requesting");
     setMessage("Solicitando permissão de localização...");
     setAccuracyMeters(null);setMeasuredAt(null);setQualityHistory([]);
@@ -77,8 +76,8 @@ export function useFieldLocation({enabled,teamId,organizationId,verifiedAt,onAcc
       if(!isFieldSnapshotFresh(verification.current,Date.now())){
         setStatus("error");setMessage("Consulta de ocorrências expirada; GPS não enviado.");return;
       }
-      if(sending || !attemptLedger.beginAttempt(organizationId,teamId,point,now))return;
-      sending=true;
+      const release=attemptLedger.acquireTransmission(organizationId,teamId,point,now);
+      if(!release)return;
       void api.recordPosition(organizationId,teamId,{
         latitude:point.latitude,longitude:point.longitude,
         accuracyMeters:point.accuracy,capturedAt:new Date(point.timestamp),
@@ -97,7 +96,7 @@ export function useFieldLocation({enabled,teamId,organizationId,verifiedAt,onAcc
           return;
         }
         setMessage(cause instanceof Error ? cause.message : "Não foi possível enviar GPS à central.");
-      }).finally(()=>{sending=false;});
+      }).finally(release);
     }).then(id=>{
       if(stop())void Geolocation.clearWatch({id}).catch(()=>{});
       else watchId=id;
