@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   agentOfflineKey, AGENT_OFFLINE_TTL_MS, loadLastAuthorizedAssignments,
   saveLastAuthorizedAssignments, saveAgentNoteDraft, loadAgentNoteDraft,
-  deleteAgentNoteDraft,
+  deleteAgentNoteDraft, saveVerifiedAssignmentSnapshot, loadAuthorizedAssignmentSnapshot,
 } from "./agentOffline";
 const scope = { userId: 9, organizationId: 2, teamId: 3 };
 function memory() {
@@ -137,5 +137,22 @@ describe("offline cache retention and tamper-proof envelope",()=>{
     expect(loadLastAuthorizedAssignments(s,scope,2001)).toHaveLength(1);
     expect(loadLastAuthorizedAssignments(s,scope,2000+AGENT_OFFLINE_TTL_MS-1)).toHaveLength(1);
     expect(loadLastAuthorizedAssignments(s,scope,2000+AGENT_OFFLINE_TTL_MS)).toHaveLength(0);
+  });
+});
+
+describe("F56 verified offline retention",()=>{
+  it("never extends a snapshot lifetime when saved later",()=>{
+    const s=memory();
+    saveVerifiedAssignmentSnapshot(s,scope,rows,100_000,120_000);
+    const first=loadAuthorizedAssignmentSnapshot(s,scope,120_000);
+    expect(first?.expiresAt).toBe(100_000+AGENT_OFFLINE_TTL_MS);
+    saveVerifiedAssignmentSnapshot(s,scope,rows,100_000,130_000);
+    expect(loadAuthorizedAssignmentSnapshot(s,scope,130_000)?.expiresAt).toBe(first?.expiresAt);
+    expect(loadAuthorizedAssignmentSnapshot(s,scope,100_000+AGENT_OFFLINE_TTL_MS)).toBeNull();
+  });
+  it.each([null,0,120_001,NaN,Infinity,100_000.5])("rejects stale, future or invalid verification %s",verifiedAt=>{
+    const s=memory();
+    expect(()=>saveVerifiedAssignmentSnapshot(s,scope,rows,verifiedAt,120_000)).toThrow();
+    expect(s.raw.size).toBe(0);
   });
 });
