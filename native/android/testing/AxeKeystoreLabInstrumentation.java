@@ -72,6 +72,14 @@ public final class AxeKeystoreLabInstrumentation extends Instrumentation {
                 new AxeNativeHttpsExchange.Session("BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",stored+900_000L),stored));
             rejects(()->AxeNativeSessionVault.exchangeAndStore(context,handle,handle,handle,"AA"));
             check(!AxeNativeSessionVault.hasEncryptedData(context));
+            phase="field-policy";
+            long wall=System.currentTimeMillis();
+            AxeNativeSessionVault.storeExchangeSession(context,new AxeNativeHttpsExchange.Session(handle,wall+900_000L),wall);
+            rejects(()->AxeNativeFieldOperations.command(context,1,"accept",1,""));
+            rejects(()->AxeNativeFieldOperations.gps(context,-27.6,-48.6,12,wall));
+            rejects(()->AxeNativeFieldOperations.snapshot(context));
+            check(handle.equals(AxeNativeSessionVault.readExchangeSession(context,wall+1L).handle));
+            AxeNativeSessionVault.clear(context);
             phase="ecdsa";
             String publicKey=AxeDeviceProofSigner.provisionLabKey(context);
             rejects(()->AxeDeviceProofSigner.provisionLabKey(context));
