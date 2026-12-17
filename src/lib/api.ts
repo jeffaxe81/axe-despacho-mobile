@@ -107,7 +107,9 @@ async function rpc<T>(method:"GET"|"POST",path:string,input?:unknown,organizatio
       throw new ApiError("Dados RPC incompatíveis com o contrato da central.", "INVALID_RESPONSE");
     }
     try {
-      return superjson.deserialize<T>(data as ReturnType<typeof superjson.serialize>);
+      const decoded = superjson.deserialize<T>(data as ReturnType<typeof superjson.serialize>);
+      if (controller.signal.aborted) throw new ApiError("Consulta cancelada.", "ABORTED");
+      return decoded;
     } catch {
       throw new ApiError("Dados RPC inválidos.", "INVALID_RESPONSE");
     }
