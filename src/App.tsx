@@ -15,7 +15,7 @@ import { HelpCenter } from "./components/HelpCenter";
 import { filterLoadedAssignments,MAX_ASSIGNMENT_QUERY_CHARS } from "./lib/assignmentSearch";
 import type { AssignmentViewFilter } from "./lib/assignmentSearch";
 import { markPendingLogout,hasPendingLogout,clearPendingLogout,assertSessionFenceWritable,shouldRevokeForLogoutFenceEvent } from "./lib/sessionFence";
-import { loadVerifiedTeamSnapshot } from "./lib/teamSnapshot";
+import { loadFieldAssignments } from "./lib/fieldSnapshotLoader";
 import { ApiError } from "./lib/api";
 import { isAccessRevoked } from "./lib/sessionAccess";
 import { SessionEpoch } from "./lib/sessionEpoch";
@@ -243,11 +243,7 @@ export default function App() {
       inFlight=true;
       const startedAt=Date.now();
       try {
-        const result=await loadVerifiedTeamSnapshot(
-          user?.teamId,
-          (status,signal)=>api.assignments(orgId,signal,status),
-          nextController.signal
-        );
+        const result=await loadFieldAssignments(user?.teamId,orgId,nextController.signal);
         if(cancelled || nextController.signal.aborted || !sessionEpoch.isOperational(ticket))return;
         const receivedAt=Date.now();
         if(!isFieldSnapshotFresh(startedAt,receivedAt))throw new ApiError("Resposta de consulta fora do prazo de validade.","INCONSISTENT_TEAM_SNAPSHOT");
@@ -363,9 +359,7 @@ export default function App() {
       if(!sessionEpoch.isOperational(ticket))return;
       if(!orgId)throw new Error("Organização não selecionada.");
       const startedAt=Date.now();
-      const updated=await loadVerifiedTeamSnapshot(
-        user?.teamId,(status,signal)=>api.assignments(orgId,signal,status)
-      );
+      const updated=await loadFieldAssignments(user?.teamId,orgId);
       if(!sessionEpoch.isOperational(ticket))return;
       const receivedAt=Date.now();
       if(!isFieldSnapshotFresh(startedAt,receivedAt))throw new ApiError("Resposta de consulta fora do prazo de validade.","INCONSISTENT_TEAM_SNAPSHOT");
