@@ -18,7 +18,7 @@ describe("Frente 09 — mensagens de API sem segredos nem dados de outro tenant"
     });
     vi.stubGlobal("fetch",fetchMock);
     let captured:unknown;
-    try{await api.respond(10,123,true);}catch(error){captured=error;}
+    try{await api.respond(10,123,true,7);}catch(error){captured=error;}
     expect(captured).toMatchObject({code});
     expect((captured as Error).message).toContain(message);
     expect((captured as Error).message).not.toMatch(/SECRET|token|org=99|user=42/);
@@ -32,7 +32,7 @@ describe("contrato RPC Central/Mobile para revogação e erros malformados",()=>
     vi.spyOn(Capacitor,"isNativePlatform").mockReturnValue(false);
     const fetchMock=vi.fn().mockResolvedValue({ok:true,status:200,json:async()=>({error:{json:{message:"SECRET tenant=99",data:{code}},data:{code:"RPC_ERROR"}}})});
     vi.stubGlobal("fetch",fetchMock);
-    const failure=await api.respond(10,123,true).catch(error=>error);
+    const failure=await api.respond(10,123,true,7).catch(error=>error);
     expect(failure).toBeInstanceOf(ApiError);
     if(!(failure instanceof ApiError))throw new Error("expected ApiError");
     expect(failure).toMatchObject({code});
@@ -61,7 +61,7 @@ describe("redação de mensagens RPC não relacionadas à autenticação",()=>{
         error:{json:{message:"SECRET tenant=99 SQL password=example",data:{code}}}
       })});
       vi.stubGlobal("fetch",fetchMock);
-      const failure=await api.respond(10,123,true).catch(error=>error);
+      const failure=await api.respond(10,123,true,7).catch(error=>error);
       expect(failure).toBeInstanceOf(ApiError);
       expect(failure).toMatchObject({code});
       expect((failure as Error).message).not.toMatch(/SECRET|tenant=99|SQL|password/);
