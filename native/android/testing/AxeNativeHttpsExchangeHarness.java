@@ -5,6 +5,18 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.security.cert.Certificate;
 import javax.net.ssl.HttpsURLConnection;
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.KeyManagerFactory;
+import javax.net.ssl.TrustManagerFactory;
+import java.security.KeyStore;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.net.InetSocketAddress;
+import java.net.Proxy;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import com.sun.net.httpserver.HttpsServer;
+import com.sun.net.httpserver.HttpsConfigurator;
 
 final class AxeNativeHttpsExchangeHarness {
     static final String TOKEN="AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
@@ -40,6 +52,68 @@ final class AxeNativeHttpsExchangeHarness {
         @Override public String getHeaderField(String key){return "Cache-Control".equals(key)?cache:"Content-Encoding".equals(key)?encoding:null;}
     }
     static byte[] wire(String text){return text.getBytes(StandardCharsets.US_ASCII);}
+    /** Real JDK TLS on loopback only; certificate trust scoped to one test
+     * connection. No production trust manager or hostname verifier changes. */
+    static void realTls(byte[] body)throws Exception{
+        Path dir=Files.createTempDirectory("axe-https-lab-");
+        Path p12=dir.resolve("lab.p12");
+        HttpsServer server=null;
+        try{
+            String keytool=Path.of(System.getProperty("java.home"),"bin","keytool").toString();
+            Process process=new ProcessBuilder(keytool,"-genkeypair","-alias","lab","-keyalg","RSA",
+                "-keysize","2048","-validity","1","-dname","CN=localhost","-ext","SAN=ip:127.0.0.1",
+                "-storetype","PKCS12","-keystore",p12.toString(),"-storepass","lab-only-123",
+                "-keypass","lab-only-123","-noprompt").redirectErrorStream(true)
+                .redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+            if(!process.waitFor(20,TimeUnit.SECONDS)){process.destroyForcibly();throw new IOException("keytool timeout");}
+            check(process.exitValue()==0);
+            char[] password="lab-only-123".toCharArray();
+            KeyStore keys=KeyStore.getInstance("PKCS12");
+            try(InputStream in=Files.newInputStream(p12)){keys.load(in,password);}
+            KeyManagerFactory km=KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
+            km.init(keys,password);
+            java.util.Arrays.fill(password,'\0');
+            SSLContext serverTls=SSLContext.getInstance("TLS");
+            serverTls.init(km.getKeyManagers(),null,null);
+            KeyStore trusted=KeyStore.getInstance(KeyStore.getDefaultType());
+            trusted.load(null,null);
+            trusted.setCertificateEntry("lab",keys.getCertificate("lab"));
+            TrustManagerFactory tm=TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
+            tm.init(trusted);
+            SSLContext clientTls=SSLContext.getInstance("TLS");
+            clientTls.init(null,tm.getTrustManagers(),null);
+            AtomicInteger accepted=new AtomicInteger();
+            server=HttpsServer.create(new InetSocketAddress("127.0.0.1",0),0);
+            server.setHttpsConfigurator(new HttpsConfigurator(serverTls));
+            server.createContext(AxeNativeHttpsExchange.PATH,exchange->{
+                try{
+                    byte[] actual=exchange.getRequestBody().readNBytes(AxeNativeHttpsExchange.MAX_BYTES+1);
+                    if(!"POST".equals(exchange.getRequestMethod())||!java.util.Arrays.equals(body,actual)){
+                        exchange.sendResponseHeaders(400,-1);return;
+                    }
+                    accepted.incrementAndGet();
+                    byte[] reply=wire("{\"handle\":\""+TOKEN+"\",\"expiresAtMs\":"+(System.currentTimeMillis()+899_000L)+"}");
+                    exchange.getResponseHeaders().set("Content-Type",AxeNativeHttpsExchange.MEDIA);
+                    exchange.getResponseHeaders().set("Cache-Control","no-store");
+                    exchange.sendResponseHeaders(200,reply.length);
+                    exchange.getResponseBody().write(reply);
+                }finally{exchange.close();}
+            });
+            server.start();
+            URL endpoint=new URL("https://127.0.0.1:"+server.getAddress().getPort()+AxeNativeHttpsExchange.PATH);
+            HttpsURLConnection untrusted=(HttpsURLConnection)endpoint.openConnection(Proxy.NO_PROXY);
+            denies(()->AxeNativeHttpsExchange.exchangeConnection(untrusted,body,System.currentTimeMillis()));
+            check(accepted.get()==0);
+            HttpsURLConnection connection=(HttpsURLConnection)endpoint.openConnection(Proxy.NO_PROXY);
+            connection.setSSLSocketFactory(clientTls.getSocketFactory());
+            check(AxeNativeHttpsExchange.exchangeConnection(connection,body,System.currentTimeMillis()).handle.equals(TOKEN));
+            check(accepted.get()==1);
+        }finally{
+            if(server!=null)server.stop(0);
+            Files.deleteIfExists(p12);
+            Files.deleteIfExists(dir);
+        }
+    }
     public static void main(String[] args)throws Exception{
         byte[] body=AxeNativeHttpsExchange.request(TOKEN,VERIFIER,"dispatch-lab",REDIRECT,TOKEN,"AA",ISSUER);
         String expected="{\"code\":\""+TOKEN+"\",\"codeVerifier\":\""+VERIFIER+"\",\"clientId\":\"dispatch-lab\",\"redirectUri\":\""+REDIRECT+"\",\"nonce\":\""+TOKEN+"\",\"signature\":\"AA\"}";
@@ -85,6 +159,7 @@ final class AxeNativeHttpsExchangeHarness {
         denies(()->AxeNativeHttpsExchange.response(good,now,now+31_000));
         denies(()->AxeNativeHttpsExchange.response(wire("{\"handle\":\""+TOKEN+"\",\"expiresAtMs\":"+now+"}"),now,now));
         denies(()->AxeNativeHttpsExchange.response(wire("{\"handle\":\""+TOKEN+"\",\"expiresAtMs\":"+(now+1)+",\"role\":\"admin\"}"),now,now));
-        System.out.println("PASS: native HTTPS wire, redirect denial, bounded response and disabled operational policy (simulated connection; no TLS handshake).");
+        realTls(body);
+        System.out.println("PASS: native HTTPS wire, loopback TLS trust, redirect denial, bounded response and disabled operational policy.");
     }
 }
