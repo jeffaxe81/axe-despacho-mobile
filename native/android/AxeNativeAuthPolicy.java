@@ -1,7 +1,5 @@
 package com.axesistemas.axedespacho;
 
-import java.net.URI;
-
 /**
  * HARD PRODUCTION GATE. No issuer, HTTPS App Link, client registration,
  * token endpoint or server/device attestation has been approved.
@@ -19,25 +17,7 @@ final class AxeNativeAuthPolicy {
 
     static boolean isOperationalLoginReady() {
         if (!OPERATIONAL_LOGIN_ENABLED) return false;
-        try {
-            URI issuer = new URI(REGISTERED_ISSUER);
-            URI callback = new URI(VERIFIED_APP_LINK);
-            return !REGISTERED_CLIENT_ID.isEmpty()
-                    && "https".equals(issuer.getScheme())
-                    && issuer.getHost() != null
-                    && issuer.getUserInfo() == null
-                    && issuer.getPort() == -1
-                    && (issuer.getRawQuery() == null && issuer.getRawFragment() == null)
-                    && "/".equals(issuer.getPath())
-                    && "https".equals(callback.getScheme())
-                    && callback.getHost() != null
-                    && callback.getUserInfo() == null
-                    && callback.getPort() == -1
-                    && callback.getRawQuery() == null
-                    && callback.getRawFragment() == null
-                    && callback.getPath() != null && callback.getPath().length() > 1;
-        } catch (Exception ignored) {
-            return false;
-        }
+        return REGISTERED_CLIENT_ID.matches("[A-Za-z0-9._-]{1,100}")
+                && AxeNativeCallbackGuard.isCanonicalConfiguration(REGISTERED_ISSUER, VERIFIED_APP_LINK);
     }
 }
