@@ -13,17 +13,26 @@ import javax.net.ssl.HttpsURLConnection;
 final class AxeNativeFieldOperations {
     private AxeNativeFieldOperations(){}
     private static IllegalStateException denied(){return new IllegalStateException("Operação nativa não habilitada ou não confirmada.");}
-    private static byte[] request(Context context,String path,byte[] body)throws Exception{
+    private static AxeNativeHttpsExchange.Session authorizedSession(Context context)throws Exception{
         if(!AxeNativeAuthPolicy.isOperationalLoginReady()||CookieHandler.getDefault()!=null)throw denied();
-        AxeNativeHttpsExchange.Session session=AxeNativeSessionVault.readExchangeSession(context,System.currentTimeMillis());
+        return AxeNativeSessionVault.readExchangeSession(context,System.currentTimeMillis());
+    }
+    private static void requireSameSession(Context context,AxeNativeHttpsExchange.Session session)throws Exception{
+        AxeNativeHttpsExchange.Session current=authorizedSession(context);
+        if(!session.handle.equals(current.handle)||session.expiresAtMs!=current.expiresAtMs)throw denied();
+    }
+    private static byte[] request(Context context,String path,byte[] body)throws Exception{
+        return request(context,path,body,authorizedSession(context));
+    }
+    private static byte[] request(Context context,String path,byte[] body,AxeNativeHttpsExchange.Session session)throws Exception{
+        requireSameSession(context,session);
         byte[] reply=null;
         boolean success=false;
         try{
             HttpsURLConnection connection=(HttpsURLConnection)new URL(AxeNativeAuthPolicy.REGISTERED_ISSUER+path).openConnection(Proxy.NO_PROXY);
             reply=AxeNativeFieldTransport.request(connection,path,session.handle,body);
             // A concurrent logout/replacement invalidates the response locally.
-            AxeNativeHttpsExchange.Session current=AxeNativeSessionVault.readExchangeSession(context,System.currentTimeMillis());
-            if(!session.handle.equals(current.handle)||session.expiresAtMs!=current.expiresAtMs)throw denied();
+            requireSameSession(context,session);
             success=true;return reply;
         }finally{if(!success&&reply!=null)Arrays.fill(reply,(byte)0);}
     }
@@ -33,6 +42,21 @@ final class AxeNativeFieldOperations {
             reply=request(context,AxeNativeFieldTransport.COMMAND,body);
             AxeNativeFieldTransport.requireAck(reply,AxeNativeFieldTransport.commandAck(id,action,revision));
         }finally{Arrays.fill(body,(byte)0);if(reply!=null)Arrays.fill(reply,(byte)0);}
+    }
+    /** A command is never retried. Its follow-up snapshot is bound to the
+     * same session, including when logout happens between the two requests. */
+    static byte[] commandAndSnapshot(Context context,long id,String action,long revision,String note)throws Exception{
+        AxeNativeHttpsExchange.Session session=authorizedSession(context);
+        byte[] body=AxeNativeFieldTransport.commandBody(id,action,revision,note),reply=null;
+        try{
+            reply=request(context,AxeNativeFieldTransport.COMMAND,body,session);
+            AxeNativeFieldTransport.requireAck(reply,AxeNativeFieldTransport.commandAck(id,action,revision));
+            return request(context,AxeNativeFieldTransport.SNAPSHOT,null,session);
+        }finally{Arrays.fill(body,(byte)0);if(reply!=null)Arrays.fill(reply,(byte)0);}
+    }
+    static void gps(Context context,android.location.Location fix)throws Exception{
+        if(!AxeNativeGpsFix.isUsable(fix))throw denied();
+        gps(context,fix.getLatitude(),fix.getLongitude(),fix.getAccuracy(),fix.getTime());
     }
     static void gps(Context context,double latitude,double longitude,double accuracy,long capturedAtMs)throws Exception{
         long now=System.currentTimeMillis();
