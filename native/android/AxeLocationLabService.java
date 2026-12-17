@@ -92,8 +92,7 @@ public final class AxeLocationLabService extends Service implements LocationList
             stopSelf();
             return;
         }
-        if (location != null && location.hasAccuracy() &&
-                Float.isFinite(location.getAccuracy()) && location.getAccuracy() >= 0f && location.getAccuracy() <= 500f) {
+        if (AxeNativeGpsFix.isUsable(location)) {
             long time = location.getTime();
             long now = System.currentTimeMillis();
             if (time > lastFixAtMillis && time <= now && now - time <= 30_000L) {
