@@ -22,9 +22,12 @@ check(/android\.permission\.FOREGROUND_SERVICE_LOCATION/.test(manifest), "Permis
 const javaPath = resolve(root,"android/app/src/main/java/com/axesistemas/axedespacho");
 check(existsSync(resolve(javaPath,"AxeLocationLabService.java")), "Serviço Java laboratório ausente.");
 check(existsSync(resolve(javaPath,"AxeLocationLabPlugin.java")), "Plugin Java laboratório ausente.");
-for (const nativeClass of ["AxeNativeAuthPolicy.java", "AxeNativeSessionVault.java", "AxeNativeAuthLabPlugin.java", "AxeNativeCallbackGuard.java"]) {
+for (const nativeClass of ["AxeNativeAuthPolicy.java", "AxeNativeSessionVault.java", "AxeNativeAuthLabPlugin.java", "AxeNativeCallbackGuard.java", "AxeDeviceProofMessage.java", "AxeDeviceProofSigner.java"]) {
   check(existsSync(resolve(javaPath,nativeClass)), "Classe nativa de autenticação laboratório ausente: "+nativeClass);
 }
+const proofSigner=readFileSync(resolve(javaPath,"AxeDeviceProofSigner.java"),"utf8");
+check(proofSigner.includes("ApplicationInfo.FLAG_DEBUGGABLE"), "Assinatura de laboratório deve exigir APK debug.");
+check(!/@PluginMethod|@CapacitorPlugin|public class/.test(proofSigner), "Assinatura nativa não deve ser exposta como plugin.");
 const nativeAuthPolicy=readFileSync(resolve(javaPath,"AxeNativeAuthPolicy.java"),"utf8");
 check(/OPERATIONAL_LOGIN_ENABLED\s*=\s*false\s*;/.test(nativeAuthPolicy), "Login Android não pode ser ativado neste ciclo.");
 const callbackGuard=readFileSync(resolve(javaPath,"AxeNativeCallbackGuard.java"),"utf8");
