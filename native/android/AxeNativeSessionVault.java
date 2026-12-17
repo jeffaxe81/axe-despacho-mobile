@@ -8,7 +8,6 @@ import android.util.Base64;
 
 import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;
-import java.security.SecureRandom;
 import java.util.Arrays;
 
 import javax.crypto.Cipher;
@@ -32,6 +31,8 @@ final class AxeNativeSessionVault {
     private static final String CIPHER_KEY = "cipher";
     private static final int IV_BYTES = 12;
     private static final int GCM_TAG_BITS = 128;
+    private static final int MAX_MATERIAL_BYTES = 8192;
+    private static final int TAG_BYTES = GCM_TAG_BITS / 8;
 
     private AxeNativeSessionVault() {}
 
@@ -46,7 +47,7 @@ final class AxeNativeSessionVault {
         if (existing instanceof KeyStore.SecretKeyEntry) {
             return ((KeyStore.SecretKeyEntry) existing).getSecretKey();
         }
-        if (!create) throw new IllegalStateException("Chave do dispositivo não encontrada.");
+        if (existing != null || !create) throw new IllegalStateException("Chave do dispositivo não encontrada.");
         KeyGenerator generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE);
         generator.init(new KeyGenParameterSpec.Builder(
                 KEY_ALIAS, KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
@@ -63,14 +64,16 @@ final class AxeNativeSessionVault {
      * Ciphertext is AES-256-GCM with an independent random IV per write.
      */
     static synchronized void storeTrustedNativeOnly(Context context, byte[] material) throws Exception {
-        if (material == null || material.length == 0 || material.length > 8192)
+        if (material == null || material.length == 0 || material.length > MAX_MATERIAL_BYTES)
             throw new IllegalArgumentException("Credencial nativa inválida.");
         byte[] copy = Arrays.copyOf(material, material.length);
         try {
-            byte[] iv = new byte[IV_BYTES];
-            new SecureRandom().nextBytes(iv);
+            // Android Keystore requires provider-generated randomized IVs for encryption.
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-            cipher.init(Cipher.ENCRYPT_MODE, key(true), new GCMParameterSpec(GCM_TAG_BITS, iv));
+            cipher.init(Cipher.ENCRYPT_MODE, key(true));
+            byte[] iv = cipher.getIV();
+            if (iv == null || iv.length != IV_BYTES)
+                throw new IllegalStateException("IV de sessão inválido.");
             // AAD binds ciphertext to this app and to the vault protocol version.
             cipher.updateAAD("com.axesistemas.axedespacho:session:v1".getBytes(StandardCharsets.US_ASCII));
             byte[] encrypted = cipher.doFinal(copy);
@@ -79,7 +82,10 @@ final class AxeNativeSessionVault {
                 .putString(CIPHER_KEY, Base64.encodeToString(encrypted, Base64.NO_WRAP))
                 .commit();
             Arrays.fill(encrypted, (byte) 0);
-            if (!persisted) throw new IllegalStateException("Falha ao salvar sessão nativa.");
+            if (!persisted) {
+                clear(context);
+                throw new IllegalStateException("Falha ao salvar sessão nativa.");
+            }
         } finally {
             Arrays.fill(copy, (byte) 0);
         }
@@ -90,22 +96,31 @@ final class AxeNativeSessionVault {
      * this method or its return value from a Capacitor PluginMethod.
      */
     static synchronized byte[] readTrustedNativeOnly(Context context) throws Exception {
-        SharedPreferences prefs = preferences(context);
-        String ivEncoded = prefs.getString(IV_KEY, null);
-        String encrypted = prefs.getString(CIPHER_KEY, null);
-        if (ivEncoded == null || encrypted == null)
-            throw new IllegalStateException("Nenhuma sessão nativa.");
         try {
+            SharedPreferences prefs = preferences(context);
+            String ivEncoded = prefs.getString(IV_KEY, null);
+            String encrypted = prefs.getString(CIPHER_KEY, null);
+            if (ivEncoded == null || encrypted == null ||
+                    ivEncoded.length() != 16 ||
+                    encrypted.length() > 4 * ((MAX_MATERIAL_BYTES + TAG_BYTES + 2) / 3))
+                throw new IllegalStateException("Sessão nativa ausente ou inválida.");
             byte[] iv = Base64.decode(ivEncoded, Base64.NO_WRAP);
-            if (iv.length != IV_BYTES) throw new IllegalStateException("IV inválido.");
+            if (iv.length != IV_BYTES || !Base64.encodeToString(iv, Base64.NO_WRAP).equals(ivEncoded))
+                throw new IllegalStateException("IV inválido.");
             byte[] ciphertext = Base64.decode(encrypted, Base64.NO_WRAP);
-            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-            cipher.init(Cipher.DECRYPT_MODE, key(false), new GCMParameterSpec(GCM_TAG_BITS, iv));
-            cipher.updateAAD("com.axesistemas.axedespacho:session:v1".getBytes(StandardCharsets.US_ASCII));
-            return cipher.doFinal(ciphertext);
+            if (ciphertext.length <= TAG_BYTES || ciphertext.length > MAX_MATERIAL_BYTES + TAG_BYTES ||
+                    !Base64.encodeToString(ciphertext, Base64.NO_WRAP).equals(encrypted))
+                throw new IllegalStateException("Credencial cifrada inválida.");
+            try {
+                Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+                cipher.init(Cipher.DECRYPT_MODE, key(false), new GCMParameterSpec(GCM_TAG_BITS, iv));
+                cipher.updateAAD("com.axesistemas.axedespacho:session:v1".getBytes(StandardCharsets.US_ASCII));
+                return cipher.doFinal(ciphertext);
+            } finally {
+                Arrays.fill(ciphertext, (byte) 0);
+            }
         } catch (Exception invalid) {
-            // If the key was invalidated or backup restored an unpaired
-            // ciphertext, fail closed and destroy the unusable data.
+            // Corrupt, incomplete or restored data must not be accepted.
             clear(context);
             throw new IllegalStateException("Sessão nativa não pôde ser validada.");
         }
@@ -121,13 +136,19 @@ final class AxeNativeSessionVault {
     }
 
     static synchronized void clear(Context context) {
-        preferences(context).edit().clear().commit();
+        boolean preferencesCleared = false;
+        boolean keyCleared = false;
+        // Attempt both independently. Do not report a successful logout if
+        // either component cannot be confirmed removed.
+        try { preferencesCleared = preferences(context).edit().clear().commit(); }
+        catch (Exception ignored) { /* still attempt key deletion */ }
         try {
             KeyStore store = KeyStore.getInstance(KEYSTORE);
             store.load(null);
             if (store.containsAlias(KEY_ALIAS)) store.deleteEntry(KEY_ALIAS);
-        } catch (Exception ignored) {
-            // Never resurrect local ciphertext after an invalidation.
-        }
+            keyCleared = !store.containsAlias(KEY_ALIAS);
+        } catch (Exception ignored) { /* report generic failure below */ }
+        if (!preferencesCleared || !keyCleared)
+            throw new IllegalStateException("Não foi possível confirmar a limpeza da sessão nativa.");
     }
 }
