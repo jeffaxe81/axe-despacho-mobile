@@ -31,6 +31,9 @@ final class AxeNativeSessionVault {
     private static final String CIPHER_KEY = "cipher";
     private static final int IV_BYTES = 12;
     private static final int GCM_TAG_BITS = 128;
+    private static final int MAX_MATERIAL_BYTES = 8192;
+    private static final int MAX_CIPHER_BYTES = MAX_MATERIAL_BYTES + GCM_TAG_BITS / 8;
+    private static final int MAX_CIPHER_BASE64 = ((MAX_CIPHER_BYTES + 2) / 3) * 4;
 
     private AxeNativeSessionVault() {}
 
@@ -66,7 +69,7 @@ final class AxeNativeSessionVault {
     }
 
     private static void storeMaterial(SharedPreferences prefs,String alias,byte[] material) throws Exception {
-        if (material == null || material.length == 0 || material.length > 8192)
+        if (material == null || material.length == 0 || material.length > MAX_MATERIAL_BYTES)
             throw new IllegalArgumentException("Credencial nativa inválida.");
         byte[] copy = Arrays.copyOf(material, material.length);
         try {
@@ -100,14 +103,21 @@ final class AxeNativeSessionVault {
     }
 
     private static byte[] readMaterial(SharedPreferences prefs,String alias) throws Exception {
-        String ivEncoded = prefs.getString(IV_KEY, null);
-        String encrypted = prefs.getString(CIPHER_KEY, null);
-        if (ivEncoded == null || encrypted == null)
+        if (!prefs.contains(IV_KEY) && !prefs.contains(CIPHER_KEY))
             throw new IllegalStateException("Nenhuma sessão nativa.");
         try {
+            String ivEncoded = prefs.getString(IV_KEY, null);
+            String encrypted = prefs.getString(CIPHER_KEY, null);
+            // Partial writes, incompatible preference types and oversized data
+            // must fail closed before decoding or attempting decryption.
+            if (ivEncoded == null || encrypted == null ||
+                ivEncoded.length() != 16 || encrypted.length() > MAX_CIPHER_BASE64)
+                throw new IllegalStateException("Sessão nativa inválida.");
             byte[] iv = Base64.decode(ivEncoded, Base64.NO_WRAP);
             if (iv.length != IV_BYTES) throw new IllegalStateException("IV inválido.");
             byte[] ciphertext = Base64.decode(encrypted, Base64.NO_WRAP);
+            if (ciphertext.length <= GCM_TAG_BITS / 8 || ciphertext.length > MAX_CIPHER_BYTES)
+                throw new IllegalStateException("Sessão nativa inválida.");
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
             cipher.init(Cipher.DECRYPT_MODE, key(false,alias), new GCMParameterSpec(GCM_TAG_BITS, iv));
             cipher.updateAAD("com.axesistemas.axedespacho:session:v1".getBytes(StandardCharsets.US_ASCII));
@@ -170,7 +180,20 @@ final class AxeNativeSessionVault {
             boolean rejected=false;
             try {byte[] unexpected=readMaterial(prefs,alias);Arrays.fill(unexpected,(byte)0);}
             catch(Exception expected){rejected=true;}
-            passed=matches&&fresh&&rejected&&!prefs.contains(CIPHER_KEY);
+            boolean tamperWiped=rejected&&!prefs.contains(CIPHER_KEY)&&!prefs.contains(IV_KEY);
+            storeMaterial(prefs,alias,synthetic);
+            prefs.edit().remove(CIPHER_KEY).commit();
+            boolean partialRejected=false;
+            try {byte[] unexpected=readMaterial(prefs,alias);Arrays.fill(unexpected,(byte)0);}
+            catch(Exception expected){partialRejected=true;}
+            KeyStore check=KeyStore.getInstance(KEYSTORE);check.load(null);
+            boolean partialWiped=partialRejected&&!prefs.contains(IV_KEY)&&!check.containsAlias(alias);
+            storeMaterial(prefs,alias,synthetic);
+            prefs.edit().putString(CIPHER_KEY,new String(new char[MAX_CIPHER_BASE64+1]).replace('\0','A')).commit();
+            boolean oversizedRejected=false;
+            try {byte[] unexpected=readMaterial(prefs,alias);Arrays.fill(unexpected,(byte)0);}
+            catch(Exception expected){oversizedRejected=true;}
+            passed=matches&&fresh&&tamperWiped&&partialWiped&&oversizedRejected&&!prefs.contains(CIPHER_KEY);
         }catch(Exception ignored){passed=false;}
         finally{
             Arrays.fill(synthetic,(byte)0);
