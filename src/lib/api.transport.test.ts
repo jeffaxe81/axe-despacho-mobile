@@ -173,6 +173,20 @@ describe("authenticated field queries",()=>{
     vi.stubGlobal("fetch",vi.fn().mockResolvedValue({ok:true,status:200,json:async()=>({error:{json:{data:{code}}}})}));
     await expect(api.assignments(8)).rejects.toMatchObject({code});
   });
+  it.each([null,{}, {success:false},{success:"true"},[]])("does not report GPS sent without explicit acknowledgement",async(result)=>{
+    prepare();
+    const fetchMock=vi.fn().mockResolvedValue({ok:true,status:200,json:async()=>({result:{data:superjson.serialize(result)}})});
+    vi.stubGlobal("fetch",fetchMock);
+    await expect(api.recordPosition(8,9,{latitude:-27.1,longitude:-48.6,accuracyMeters:10,capturedAt:new Date()})).rejects.toMatchObject({code:"GPS_UNCONFIRMED"});
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+  it("accepts explicit GPS acknowledgement without replay",async()=>{
+    prepare();
+    const fetchMock=vi.fn().mockResolvedValue({ok:true,status:200,json:async()=>({result:{data:superjson.serialize({success:true})}})});
+    vi.stubGlobal("fetch",fetchMock);
+    await expect(api.recordPosition(8,9,{latitude:-27.1,longitude:-48.6,capturedAt:new Date()})).resolves.toEqual({success:true});
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
   it("returns a controlled network error, never a queued write",async()=>{
     prepare();
     vi.stubGlobal("fetch",vi.fn().mockRejectedValue(new TypeError("offline")));
