@@ -14,6 +14,7 @@ vi.mock("../lib/api",async(importOriginal)=>({
 }));
 import {ApiError} from "../lib/api";
 import {useFieldLocation} from "./useFieldLocation";
+import {SessionEpoch} from "../lib/sessionEpoch";
 describe("GPS watcher stops following an unconfirmed Central write",()=>{
   beforeEach(()=>{
     vi.clearAllMocks();
@@ -50,6 +51,53 @@ describe("GPS watcher stops following an unconfirmed Central write",()=>{
     callback(sample());
     await Promise.resolve();
     expect(mock.record).toHaveBeenCalledTimes(1);
+  });
+  it("blocks a fresh GNSS callback synchronously after session revocation before effect cleanup",async()=>{
+    const epoch=new SessionEpoch();epoch.grant(epoch.beginAuthentication());
+    useFieldLocation({enabled:true,teamId:9,organizationId:8,sessionEpoch:epoch});
+    await Promise.resolve();
+    const callback=mock.watch.mock.calls[0][1];
+    epoch.revoke();
+    callback({timestamp:Date.now(),coords:{latitude:-27.1,longitude:-48.6,accuracy:10}});
+    expect(mock.record).not.toHaveBeenCalled();
+  });
+  it("honors a late 403 from the same session even when sharing was toggled off",async()=>{
+    const epoch=new SessionEpoch();epoch.grant(epoch.beginAuthentication());
+    const revoked=vi.fn();
+    let reject!:(error:unknown)=>void;
+    mock.record.mockReturnValueOnce(new Promise((_resolve,r)=>{reject=r;}));
+    useFieldLocation({enabled:true,teamId:9,organizationId:8,sessionEpoch:epoch,onAccessRevoked:revoked});
+    await Promise.resolve();
+    mock.watch.mock.calls[0][1]({timestamp:Date.now(),coords:{latitude:-27.1,longitude:-48.6,accuracy:10}});
+    expect(mock.record).toHaveBeenCalledTimes(1);
+    mock.cleanup?.();
+    reject(new ApiError("Forbidden","403"));
+    await vi.waitFor(()=>expect(revoked).toHaveBeenCalledTimes(1));
+  });
+  it("does not let a delayed denial from an old epoch revoke a new identity",async()=>{
+    const epoch=new SessionEpoch();epoch.grant(epoch.beginAuthentication());
+    const revoked=vi.fn(),unconfirmed=vi.fn();
+    let reject!:(error:unknown)=>void;
+    mock.record.mockReturnValueOnce(new Promise((_resolve,r)=>{reject=r;}));
+    useFieldLocation({enabled:true,teamId:9,organizationId:8,sessionEpoch:epoch,
+      onAccessRevoked:revoked,onUnconfirmedTransmission:unconfirmed});
+    await Promise.resolve();
+    mock.watch.mock.calls[0][1]({timestamp:Date.now(),coords:{latitude:-27.1,longitude:-48.6,accuracy:10}});
+    expect(mock.record).toHaveBeenCalledTimes(1);
+    const next=epoch.beginAuthentication();epoch.grant(next);
+    reject(new ApiError("Forbidden","403"));
+    await Promise.resolve();await Promise.resolve();await Promise.resolve();
+    expect(revoked).not.toHaveBeenCalled();expect(unconfirmed).not.toHaveBeenCalled();
+    expect(epoch.isOperational(next)).toBe(true);
+  });
+  it("forwards an invalid GPS acknowledgement for snapshot invalidation and stops the watcher",async()=>{
+    const error=new ApiError("Not acknowledged","GPS_UNCONFIRMED"),unconfirmed=vi.fn();
+    mock.record.mockRejectedValueOnce(error);
+    useFieldLocation({enabled:true,teamId:9,organizationId:8,onUnconfirmedTransmission:unconfirmed});
+    await Promise.resolve();
+    mock.watch.mock.calls[0][1]({timestamp:Date.now(),coords:{latitude:-27.1,longitude:-48.6,accuracy:10}});
+    await vi.waitFor(()=>expect(unconfirmed).toHaveBeenCalledWith(error));
+    expect(mock.clear).toHaveBeenCalledWith({id:"watch-1"});
   });
   it("revokes access on HTTP 403 without treating it as a reconnectable error",async()=>{
     const unconfirmed=vi.fn(),revoked=vi.fn();

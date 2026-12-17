@@ -2,13 +2,15 @@ import { Geolocation } from "@capacitor/geolocation";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
 import { isAccessRevoked } from "../lib/sessionAccess";
+import type { SessionEpoch } from "../lib/sessionEpoch";
 import { GpsAttemptLedger, GpsTransmissionGate, isRecentLocationSample, validLocation } from "../lib/gpsAttemptLedger";
 import { assessGpsPrecision } from "../lib/gpsPrecision";
 import {appendGpsQualitySample,type GpsQualitySample} from "../lib/gpsQualityIntelligence";
 export { shouldTransmitLocation, validLocation, shouldAttemptFreshLocation } from "../lib/gpsAttemptLedger";
 
-type Args = { enabled:boolean; teamId:number|null|undefined; organizationId:number|null; onAccessRevoked?:()=>void; onUnconfirmedTransmission?:()=>void };
-export function useFieldLocation({enabled,teamId,organizationId,onAccessRevoked,onUnconfirmedTransmission}:Args) {
+type Args = { enabled:boolean; teamId:number|null|undefined; organizationId:number|null; sessionEpoch?:SessionEpoch;
+  onAccessRevoked?:()=>void; onUnconfirmedTransmission?:(cause:unknown)=>void };
+export function useFieldLocation({enabled,teamId,organizationId,sessionEpoch,onAccessRevoked,onUnconfirmedTransmission}:Args) {
   const [status,setStatus]=useState<"idle"|"requesting"|"sharing"|"error">("idle");
   const [message,setMessage]=useState("");
   // Quality only: never store or expose coordinates outside the guarded API call.
@@ -22,7 +24,10 @@ export function useFieldLocation({enabled,teamId,organizationId,onAccessRevoked,
   const transmissionGate=useRef(new GpsTransmissionGate()).current;
   useEffect(()=>{
     const generation=++requestRef.current;
-    if (!enabled || !teamId || !organizationId) {
+    // React effect cleanup is asynchronous; the session fence is not.
+    const epochTicket=sessionEpoch?.snapshot();
+    const authCurrent=()=>!sessionEpoch || (epochTicket!==undefined&&sessionEpoch.isOperational(epochTicket));
+    if (!enabled || !teamId || !organizationId || !authCurrent()) {
       setStatus("idle"); setMessage("");
       setAccuracyMeters(null);setMeasuredAt(null);setQualityHistory([]);
       return;
@@ -32,7 +37,7 @@ export function useFieldLocation({enabled,teamId,organizationId,onAccessRevoked,
     setStatus("requesting");
     setMessage("Solicitando permissão de localização...");
     setAccuracyMeters(null);setMeasuredAt(null);setQualityHistory([]);
-    const stop=()=>stopped || requestRef.current!==generation;
+    const stop=()=>stopped || requestRef.current!==generation || !authCurrent();
     void Geolocation.watchPosition({ enableHighAccuracy:true, timeout:20_000, maximumAge:10_000 },(position,error)=>{
       if(stop()) return;
       if(error){
@@ -86,7 +91,13 @@ export function useFieldLocation({enabled,teamId,organizationId,onAccessRevoked,
         setStatus("sharing");
         setMessage("Posição transmitida às "+new Date().toLocaleTimeString("pt-BR")+".");
       }).catch((cause:unknown)=>{
-        if(stop())return;
+        if(stop()){
+          // A stopped watcher may return a late denial while the same
+          // authenticated scope is still current (e.g. GPS toggled off).
+          // Never let an old epoch revoke a newly authenticated session.
+          if(sessionEpoch&&authCurrent()&&isAccessRevoked(cause))onAccessRevoked?.();
+          return;
+        }
         // Stop synchronously, before React rerenders or another GNSS fix arrives.
         // A rejected response may hide a committed write at the Central.
         stopped=true;
@@ -100,7 +111,7 @@ export function useFieldLocation({enabled,teamId,organizationId,onAccessRevoked,
           return;
         }
         setMessage("Envio GPS não confirmado. Valide a central e reative o compartilhamento.");
-        onUnconfirmedTransmission?.();
+        onUnconfirmedTransmission?.(cause);
       }).finally(()=>{transmissionGate.release(ticket);});
     }).then(id=>{
       if(stop())void Geolocation.clearWatch({id}).catch(()=>{});
@@ -116,6 +127,6 @@ export function useFieldLocation({enabled,teamId,organizationId,onAccessRevoked,
       if(watchId)void Geolocation.clearWatch({id:watchId}).catch(()=>{});
       setStatus("idle");
     };
-  },[enabled,teamId,organizationId,onAccessRevoked,onUnconfirmedTransmission,attemptLedger,transmissionGate]);
+  },[enabled,teamId,organizationId,sessionEpoch,onAccessRevoked,onUnconfirmedTransmission,attemptLedger,transmissionGate]);
   return {status,message,accuracyMeters,measuredAt,qualityHistory};
 }

@@ -127,14 +127,20 @@ export default function App() {
   const onLocationAccessRevoked=useCallback(()=>{
     revokeLocalAccess("A central revogou a sessão ou o acesso ao GPS. Faça login novamente.");
   },[revokeLocalAccess]);
-  const onLocationUnconfirmed=useCallback(()=>{
+  const onLocationUnconfirmed=useCallback((cause:unknown)=>{
     sessionEpoch.changeScope();
     setSharing(false);setMustValidate(true);setLastVerifiedAt(null);
+    // A suspicious acknowledgement cannot leave a potentially mismatched
+    // incident snapshot or its offline summary visible.
+    if(shouldDiscardAssignmentSnapshot(cause)){
+      setRows([]);setTotalOccurrences(0);setActiveCount(0);setSelectedId(null);
+      discardOfflineSummary();setNote("");
+    }
     setRefreshSequence(current=>current+1);
     setMessage("Envio GPS não confirmado. Valide a central e reative o compartilhamento.");
-  },[sessionEpoch]);
+  },[sessionEpoch,discardOfflineSummary]);
   const location=useFieldLocation({
-    enabled:canSendGPS,teamId:user?.teamId,organizationId:orgId,
+    enabled:canSendGPS,teamId:user?.teamId,organizationId:orgId,sessionEpoch,
     onAccessRevoked:onLocationAccessRevoked,onUnconfirmedTransmission:onLocationUnconfirmed
   });
 
