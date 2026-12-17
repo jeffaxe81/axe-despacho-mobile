@@ -124,8 +124,11 @@ export const api = {
     rpc<unknown>("GET","mobileField.snapshot",undefined,orgId,signal),
   assignments:(orgId:number,signal?:AbortSignal,status?:IncidentStatus)=>
     rpc<AssignmentResult>("GET","incidents.list",{page:1,pageSize:50,...(status?{status}:{})},orgId,signal),
-  respond:(orgId:number,incidentId:number,accepted:boolean)=>
-    rpc<unknown>("POST","incidents.respondToAssignment",{incidentId,accepted},orgId),
+  respond:async(orgId:number,incidentId:number,accepted:boolean,revision?:number)=>{
+    if(typeof revision!=="number"||!Number.isSafeInteger(revision)||revision<=0)
+      throw new ApiError("Atualize a ocorrência antes de responder ao despacho.","INVALID_ASSIGNMENTS");
+    return rpc<unknown>("POST","incidents.respondToAssignment",{incidentId,accepted,expectedStatusRevision:revision},orgId);
+  },
   transition:(orgId:number,incidentId:number,expectedStatus:IncidentStatus,nextStatus:IncidentStatus,note:string,revision?:number)=>
     rpc<unknown>("POST","incidents.transition",{
       incidentId,expectedStatus,nextStatus,note,...(revision && revision>0?{expectedStatusRevision:revision}:{})
