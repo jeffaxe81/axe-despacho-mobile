@@ -22,7 +22,7 @@ check(/android\.permission\.FOREGROUND_SERVICE_LOCATION/.test(manifest), "Permis
 const javaPath = resolve(root,"android/app/src/main/java/com/axesistemas/axedespacho");
 check(existsSync(resolve(javaPath,"AxeLocationLabService.java")), "Serviço Java laboratório ausente.");
 check(existsSync(resolve(javaPath,"AxeLocationLabPlugin.java")), "Plugin Java laboratório ausente.");
-for (const nativeClass of ["AxeNativeAuthPolicy.java", "AxeNativeSessionVault.java", "AxeNativeAuthLabPlugin.java", "AxeNativeCallbackGuard.java", "AxeDeviceProofMessage.java", "AxeDeviceProofSigner.java","AxeNativeHttpsExchange.java","AxeNativeFieldTransport.java","AxeNativeFieldOperations.java","AxeNativeGpsFix.java"]) {
+for (const nativeClass of ["AxeNativeAuthPolicy.java", "AxeNativeSessionVault.java", "AxeNativeAuthLabPlugin.java", "AxeNativeCallbackGuard.java", "AxeDeviceProofMessage.java", "AxeDeviceProofSigner.java","AxeNativeHttpsExchange.java","AxeNativeFieldTransport.java","AxeNativeFieldOperations.java","AxeNativeGpsFix.java","AxeNativeFieldPlugin.java"]) {
   check(existsSync(resolve(javaPath,nativeClass)), "Classe nativa de autenticação laboratório ausente: "+nativeClass);
 }
 const transport=readFileSync(resolve(javaPath,"AxeNativeHttpsExchange.java"),"utf8");
@@ -35,6 +35,9 @@ for(const name of ["AxeNativeFieldTransport.java","AxeNativeFieldOperations.java
 const fieldOperations=readFileSync(resolve(javaPath,"AxeNativeFieldOperations.java"),"utf8");
 check(fieldOperations.includes("AxeNativeAuthPolicy.isOperationalLoginReady()") &&
   fieldOperations.includes("AxeNativeSessionVault.readExchangeSession"),"Field operations require hard gate and native vault.");
+const fieldPlugin=readFileSync(resolve(javaPath,"AxeNativeFieldPlugin.java"),"utf8");
+check(/FIELD_UI_APPROVED\s*=\s*false\s*;/.test(fieldPlugin)&&fieldPlugin.includes("AxeNativeAuthPolicy.isOperationalLoginReady()"),"Native field bridge must remain disabled.");
+check(readFileSync(resolve(javaPath,"MainActivity.java"),"utf8").includes("registerPlugin(AxeNativeFieldPlugin.class)"),"Field bridge missing.");
 const proofSigner=readFileSync(resolve(javaPath,"AxeDeviceProofSigner.java"),"utf8");
 check(proofSigner.includes("ApplicationInfo.FLAG_DEBUGGABLE"), "Assinatura de laboratório deve exigir APK debug.");
 check(!/@PluginMethod|@CapacitorPlugin|public class/.test(proofSigner), "Assinatura nativa não deve ser exposta como plugin.");
