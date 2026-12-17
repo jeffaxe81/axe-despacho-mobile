@@ -135,7 +135,7 @@ final class AxeNativeDeviceKey {
                 verifier.initVerify(key.getCertificate().getPublicKey());
                 verifier.update(AxeNativeDeviceProof.message("session-rotate",nonce,rotation.deviceId,31,44,55,"-"));
                 boolean substitutedHandleRejected=!verifier.verify(rotationSig);
-                passed=valid&&scopeRejected&&requestValid&&nonceRejected&&rotationValid&&substitutedHandleRejected&&AxeNativeSessionVault.runDebugSelfTest(context);
+                passed=valid&&scopeRejected&&requestValid&&nonceRejected&&rotationValid&&substitutedHandleRejected&&AxeNativeSessionVault.runDebugSelfTest(context)&&AxeNativeLabTransport.runDebugSelfTest(context);
             } catch(Exception ignored) {passed=false;}
             finally {
                 try {store().deleteEntry(alias);if(store().containsAlias(alias))passed=false;}

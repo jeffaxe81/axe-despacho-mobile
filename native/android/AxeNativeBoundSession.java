@@ -33,6 +33,7 @@ final class AxeNativeBoundSession {
     static synchronized void complete(Context context,AxeNativePkceAttempt attempt,String callback,long elapsedNow,
         String approvedDevice,long userId,long orgId,long teamId,Transport transport){
         debugOnly(context);
+        Object generation=AxeNativeSessionVault.currentWriteGeneration();
         attempt.consumeForExchange(callback,elapsedNow,(code,verifier)->{
             AxeNativeDeviceKey.Proof proof=AxeNativeDeviceKey.signPkceExchange(code,verifier,userId,orgId,teamId);
             if(!proof.deviceId.equals(approvedDevice))throw new IllegalStateException("Dispositivo divergente.");
@@ -40,7 +41,8 @@ final class AxeNativeBoundSession {
             try{
                 material=transport.exchange(code,verifier,proof);
                 handle(material);
-                AxeNativeSessionVault.storeTrustedNativeOnly(context,material);
+                if(!AxeNativeSessionVault.storeIfGeneration(context,generation,material))
+                    throw new IllegalStateException("Sessão local alterada durante a autorização.");
             }finally{if(material!=null)Arrays.fill(material,(byte)0);}
         });
     }

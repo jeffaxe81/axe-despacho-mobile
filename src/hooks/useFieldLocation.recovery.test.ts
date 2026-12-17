@@ -35,6 +35,22 @@ describe("GPS watcher stops following an unconfirmed Central write",()=>{
     await Promise.resolve();
     expect(mock.record).toHaveBeenCalledTimes(1);
   });
+  it("clears a late-resolving watcher after an ambiguous network failure",async()=>{
+    let resolveWatch!:(id:string)=>void;
+    mock.watch.mockReturnValueOnce(new Promise<string>(resolve=>{resolveWatch=resolve;}));
+    const unconfirmed=vi.fn();
+    mock.record.mockRejectedValueOnce(new Error("Connection lost"));
+    useFieldLocation({enabled:true,teamId:9,organizationId:8,onUnconfirmedTransmission:unconfirmed});
+    const callback=mock.watch.mock.calls[0][1];
+    const sample=()=>({timestamp:Date.now(),coords:{latitude:-27.1,longitude:-48.6,accuracy:10}});
+    callback(sample());
+    await vi.waitFor(()=>expect(unconfirmed).toHaveBeenCalledTimes(1));
+    resolveWatch("late-watch");
+    await vi.waitFor(()=>expect(mock.clear).toHaveBeenCalledWith({id:"late-watch"}));
+    callback(sample());
+    await Promise.resolve();
+    expect(mock.record).toHaveBeenCalledTimes(1);
+  });
   it("revokes access on HTTP 403 without treating it as a reconnectable error",async()=>{
     const unconfirmed=vi.fn(),revoked=vi.fn();
     mock.record.mockRejectedValueOnce(new ApiError("Forbidden","FORBIDDEN"));

@@ -35,7 +35,17 @@ final class AxeNativeSessionVault {
     private static final int MAX_CIPHER_BYTES = MAX_MATERIAL_BYTES + GCM_TAG_BITS / 8;
     private static final int MAX_CIPHER_BASE64 = ((MAX_CIPHER_BYTES + 2) / 3) * 4;
 
+    // An identity token (not a counter) prevents a delayed PKCE exchange
+    // from persisting after a clear, even if the vault was empty at logout.
+    private static Object writeGeneration=new Object();
     private AxeNativeSessionVault() {}
+
+    static synchronized Object currentWriteGeneration(){return writeGeneration;}
+    static synchronized boolean storeIfGeneration(Context context,Object expected,byte[] material) throws Exception {
+        if(expected!=writeGeneration)return false;
+        storeTrustedNativeOnly(context,material);
+        return true;
+    }
 
     private static SharedPreferences preferences(Context context) {
         return context.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
@@ -65,6 +75,7 @@ final class AxeNativeSessionVault {
      * Ciphertext is AES-256-GCM with an independent random IV per write.
      */
     static synchronized void storeTrustedNativeOnly(Context context, byte[] material) throws Exception {
+        writeGeneration=new Object();
         storeMaterial(preferences(context),KEY_ALIAS,material);
     }
 
@@ -106,7 +117,9 @@ final class AxeNativeSessionVault {
      * session cleared or replaced while the request was in flight.
      * A null replacement discards only the matching old material. */
     static synchronized boolean replaceIfCurrent(Context context,byte[] expected,byte[] replacement) throws Exception {
-        return replaceMaterialIfCurrent(preferences(context),KEY_ALIAS,expected,replacement);
+        boolean changed=replaceMaterialIfCurrent(preferences(context),KEY_ALIAS,expected,replacement);
+        if(changed)writeGeneration=new Object();
+        return changed;
     }
     private static boolean replaceMaterialIfCurrent(SharedPreferences prefs,String alias,byte[] expected,byte[] replacement) throws Exception {
         if(!prefs.contains(IV_KEY)&&!prefs.contains(CIPHER_KEY))return false;
@@ -160,6 +173,7 @@ final class AxeNativeSessionVault {
     }
 
     static synchronized void clear(Context context) {
+        writeGeneration=new Object();
         clearMaterial(preferences(context),KEY_ALIAS);
     }
 
