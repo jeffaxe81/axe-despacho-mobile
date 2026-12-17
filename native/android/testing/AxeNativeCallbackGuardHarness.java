@@ -130,6 +130,8 @@ public final class AxeNativeCallbackGuardHarness {
             "https://app.example.test/mobile/oauth/../callback",
             "https://x@app.example.test/mobile/oauth/callback",
             "https://app.example.test/mobile/oauth/callback?x=1",
+            "https://app.example.test/mobile/oauth/callback?",
+            "https://app.example.test/mobile/oauth/callback#",
         }) {
             AxeNativeCallbackGuard.PendingAttempt pending=pending();
             rejected(()->AxeNativeCallbackGuard.validateAndConsume(
@@ -138,6 +140,9 @@ public final class AxeNativeCallbackGuardHarness {
         for (String badIssuer: new String[] {
             "http://identity.example.test",
             "https://identity.example.test/other",
+            "https://identity.example.test/",
+            "https://identity.example.test?",
+            "https://identity.example.test#",
             "https://identity.example.test?foo=1",
             "https://identity.example.test:443",
             "https://user@identity.example.test",
