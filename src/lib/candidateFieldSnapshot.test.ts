@@ -26,6 +26,9 @@ describe("candidate single-statement mobile snapshot",()=>{
     {rows:[{incident:{...row(1).incident,requesterContact:"private"}}],total:1,activeCount:0},
     {rows:[],total:0,activeCount:0,token:"private"},
     {rows:[row(1)],total:1,activeCount:0.5},
+    {rows:[{incident:{...row(1).incident,statusRevision:0}}],total:1,activeCount:0},
+    {rows:[{incident:{...row(1).incident,statusRevision:-1}}],total:1,activeCount:0},
+    {rows:[{incident:{...row(1).incident,statusRevision:undefined}}],total:1,activeCount:0},
   ])("rejects contradictory or out-of-scope payload",payload=>{
     expect(()=>validateCandidateFieldSnapshot(payload,9)).toThrow();
   });
