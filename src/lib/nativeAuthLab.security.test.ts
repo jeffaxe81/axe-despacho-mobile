@@ -62,6 +62,9 @@ describe("Android native auth offline lab safety contract",()=>{
     expect(vault).toContain("KeyProperties.KEY_ALGORITHM_AES");
     expect(vault).toContain("KeyProperties.BLOCK_MODE_GCM");
     expect(vault).toContain("new GCMParameterSpec(GCM_TAG_BITS, iv)");
+    expect(vault).toContain("cipher.init(Cipher.ENCRYPT_MODE, key(true));");
+    expect(vault).toContain("byte[] iv = cipher.getIV();");
+    expect(vault).not.toMatch(/cipher\.init\(Cipher\.ENCRYPT_MODE, key\(true\),/);
     expect(vault).toContain("cipher.doFinal(copy)");
     expect(vault).toContain(".putString(CIPHER_KEY, Base64.encodeToString(encrypted, Base64.NO_WRAP))");
     expect(vault).not.toMatch(/^\s*@PluginMethod\b/m);
@@ -72,6 +75,35 @@ describe("Android native auth offline lab safety contract",()=>{
     expect(vault).toContain("preferences(context).edit().clear().commit()");
     expect(vault).toContain("store.deleteEntry(KEY_ALIAS)");
     expect(java).toContain("AxeNativeSessionVault.clear(getContext())");
+  });
+  it("fails closed on incomplete, oversized and noncanonical encrypted data",()=>{
+    expect(vault).toContain("MAX_MATERIAL_BYTES = 8192");
+    expect(vault).toContain("ciphertext.length <= TAG_BYTES");
+    expect(vault).toContain(".equals(ivEncoded)");
+    expect(vault).toContain(".equals(encrypted)");
+    expect(vault).toContain("existing != null || !create");
+    expect(vault).toContain("Arrays.fill(ciphertext, (byte) 0)");
+    expect(vault).toContain("!preferencesCleared || !keyCleared");
+    expect(java).toContain('call.reject("Não foi possível confirmar a limpeza da sessão nativa.")');
+  });
+  it("expires the lab challenge even if the wall clock rolls back",()=>{
+    expect(java).toContain("SystemClock.elapsedRealtime() + LAB_TTL_MS");
+    expect(java).toContain("SystemClock.elapsedRealtime() >= pendingElapsedDeadline");
+    expect(java).toContain("pendingElapsedDeadline = 0L");
+  });
+  it("keeps candidate device proof signing native-only and debug-only",()=>{
+    const signer=native("AxeDeviceProofSigner.java");
+    const message=native("AxeDeviceProofMessage.java");
+    expect(signer).toContain("ApplicationInfo.FLAG_DEBUGGABLE");
+    expect(signer).toContain("AndroidKeyStore");
+    expect(signer).toContain("KeyProperties.PURPOSE_SIGN");
+    expect(signer).toContain("SHA256withECDSA");
+    expect(signer).toContain("AxeDeviceProofMessage.encode(");
+    expect(signer).not.toMatch(/@PluginMethod|@CapacitorPlugin|public class/);
+    expect(java).not.toContain("AxeDeviceProofSigner");
+    expect(message).toContain("AXE-DISPATCH-DEVICE-PROOF-V1");
+    expect(androidInstaller).toContain("AxeDeviceProofSigner.java");
+    expect(generatedChecks).toContain("AxeDeviceProofSigner.java");
   });
   it("installs and registers both GPS and PKCE plugins",()=>{
     const activity=androidInstaller;
