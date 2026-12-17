@@ -22,9 +22,12 @@ check(/android\.permission\.FOREGROUND_SERVICE_LOCATION/.test(manifest), "Permis
 const javaPath = resolve(root,"android/app/src/main/java/com/axesistemas/axedespacho");
 check(existsSync(resolve(javaPath,"AxeLocationLabService.java")), "Serviço Java laboratório ausente.");
 check(existsSync(resolve(javaPath,"AxeLocationLabPlugin.java")), "Plugin Java laboratório ausente.");
-for (const nativeClass of ["AxeNativeAuthPolicy.java", "AxeNativeSessionVault.java", "AxeNativeAuthLabPlugin.java", "AxeNativeCallbackGuard.java", "AxeDeviceProofMessage.java", "AxeDeviceProofSigner.java"]) {
+for (const nativeClass of ["AxeNativeAuthPolicy.java", "AxeNativeSessionVault.java", "AxeNativeAuthLabPlugin.java", "AxeNativeCallbackGuard.java", "AxeDeviceProofMessage.java", "AxeDeviceProofSigner.java","AxeNativeHttpsExchange.java"]) {
   check(existsSync(resolve(javaPath,nativeClass)), "Classe nativa de autenticação laboratório ausente: "+nativeClass);
 }
+const transport=readFileSync(resolve(javaPath,"AxeNativeHttpsExchange.java"),"utf8");
+check(!/@PluginMethod|@CapacitorPlugin|public class|setHostnameVerifier|setSSLSocketFactory/.test(transport), "Transporte deve ser nativo, sem bridge ou desativação de TLS.");
+check(transport.includes("AxeNativeAuthPolicy.isOperationalLoginReady()") && transport.includes("setInstanceFollowRedirects(false)"),"Gate HTTPS e bloqueio de redirect obrigatórios.");
 const proofSigner=readFileSync(resolve(javaPath,"AxeDeviceProofSigner.java"),"utf8");
 check(proofSigner.includes("ApplicationInfo.FLAG_DEBUGGABLE"), "Assinatura de laboratório deve exigir APK debug.");
 check(!/@PluginMethod|@CapacitorPlugin|public class/.test(proofSigner), "Assinatura nativa não deve ser exposta como plugin.");
