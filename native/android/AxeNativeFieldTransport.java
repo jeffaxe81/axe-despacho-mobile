@@ -115,6 +115,28 @@ final class AxeNativeFieldTransport {
         }catch(Exception failure){throw denied();}
         finally{if(!success&&reply!=null)Arrays.fill(reply,(byte)0);connection.disconnect();}
     }
+    static final class Identity {
+        final int userId,organizationId,teamId;
+        final boolean canClose;
+        final long expiresAtMs;
+        Identity(int userId,int organizationId,int teamId,boolean canClose,long expiresAtMs){
+            this.userId=userId;this.organizationId=organizationId;this.teamId=teamId;
+            this.canClose=canClose;this.expiresAtMs=expiresAtMs;
+        }
+    }
+    static Identity identity(byte[] bytes,long sessionExpiry,long now){
+        if(bytes==null||bytes.length>256||now<=0||sessionExpiry<=now)throw denied();
+        String value=new String(bytes,StandardCharsets.US_ASCII);
+        java.util.regex.Matcher match=java.util.regex.Pattern.compile(
+            "\\{\\\"userId\\\":([1-9][0-9]{0,9}),\\\"organizationId\\\":([1-9][0-9]{0,9}),\\\"teamId\\\":([1-9][0-9]{0,9}),\\\"canClose\\\":(true|false),\\\"expiresAtMs\\\":([1-9][0-9]{0,15})\\}").matcher(value);
+        if(!match.matches())throw denied();
+        try{
+            long expiry=Long.parseLong(match.group(5));
+            if(expiry!=sessionExpiry)throw denied();
+            return new Identity(Integer.parseInt(match.group(1)),Integer.parseInt(match.group(2)),
+                Integer.parseInt(match.group(3)),Boolean.parseBoolean(match.group(4)),expiry);
+        }catch(NumberFormatException invalid){throw denied();}
+    }
     static void requireAck(byte[] reply,String expected){
         if(reply==null||!Arrays.equals(reply,expected.getBytes(StandardCharsets.US_ASCII)))throw denied();
     }
