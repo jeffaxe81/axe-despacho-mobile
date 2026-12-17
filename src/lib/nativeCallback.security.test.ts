@@ -81,6 +81,17 @@ describe("native OAuth callback bridge remains offline and fail-closed",()=>{
     expect(wire).toContain("AXE-DISPATCH-DEVICE-PROOF-V1");
     expect(file("scripts/android/emulator-smoke.sh")).toContain("AXE_DEVICE_PROOF_SELFTEST_PASS");
   });
+  it("uses only native vault and signed server challenge for an isolated session probe",()=>{
+    const native=file("native/android/AxeNativeBoundSession.java");
+    expect(installer).toContain('"AxeNativeBoundSession.java"');
+    expect(verify).toContain("AxeNativeBoundSession.java");
+    expect(native).toContain("ApplicationInfo.FLAG_DEBUGGABLE");
+    expect(native).toContain("AxeNativeSessionVault.storeTrustedNativeOnly");
+    expect(native).toContain("AxeNativeSessionVault.readTrustedNativeOnly");
+    expect(native).toContain("AxeNativeDeviceKey.signSessionProbe");
+    expect(native).toContain("Arrays.fill(material,(byte)0)");
+    expect(native).not.toMatch(/@PluginMethod|JSObject|PluginCall|HttpURLConnection|OkHttpClient/);
+  });
   it("keeps native verifier and authorization code out of WebView responses",()=>{
     expect(lab).not.toMatch(/response\.put\(\s*"(?:code|verifier|codeVerifier|token|handle|refreshToken)"/i);
     expect(validator).not.toContain("JSObject");

@@ -85,3 +85,14 @@ GPS PWA: toda transmissão recebe um UUID v4 criptográfico, sem fila persistent
 ou repetição automática. A Central guarda o ID por organização/usuário/equipe, compara o
 payload original (inclusive milissegundos) e rejeita reutilização divergente.
 Clientes legados sem ID mantêm a deduplicação por tupla.
+
+## Administrative device enrollment and request nonce
+The package-private Keystore code now exposes only the public SPKI to trusted
+native enrollment code and signs the exact enrollment/session-probe wire
+contract. The debug-only bound-session coordinator connects the one-shot
+PKCE handoff, proof, and encrypted vault; a fresh server challenge is required
+for every diagnostic probe and retry. It has no registered transport, callback
+Activity or WebView method. Do not enable operational native login.
+The emulator debug proof now also checks nonce substitution and the actual
+AES-GCM vault round trip, provider-generated IV, tamper rejection and cleanup
+using a disposable key and preferences; it never touches a real session.

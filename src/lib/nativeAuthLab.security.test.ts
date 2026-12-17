@@ -63,9 +63,9 @@ describe("Android native auth offline lab safety contract",()=>{
     expect(vault).toContain("KeyProperties.KEY_ALGORITHM_AES");
     expect(vault).toContain("KeyProperties.BLOCK_MODE_GCM");
     expect(vault).toContain("new GCMParameterSpec(GCM_TAG_BITS, iv)");
-    expect(vault).toContain("cipher.init(Cipher.ENCRYPT_MODE, key(true));");
+    expect(vault).toContain("cipher.init(Cipher.ENCRYPT_MODE, key(true,alias));");
     expect(vault).toContain("byte[] iv = cipher.getIV();");
-    expect(vault).not.toContain("cipher.init(Cipher.ENCRYPT_MODE, key(true),");
+    expect(vault).not.toContain("cipher.init(Cipher.ENCRYPT_MODE, key(true,alias),");
     expect(vault).toContain("cipher.doFinal(copy)");
     expect(vault).toContain(".putString(CIPHER_KEY, Base64.encodeToString(encrypted, Base64.NO_WRAP))");
     expect(vault).not.toMatch(/^\s*@PluginMethod\b/m);
@@ -73,8 +73,8 @@ describe("Android native auth offline lab safety contract",()=>{
     expect(vault).toContain("Arrays.fill(copy, (byte) 0)");
   });
   it("deletes ciphertext and Android Keystore key on local clear",()=>{
-    expect(vault).toContain("preferences(context).edit().clear().commit()");
-    expect(vault).toContain("store.deleteEntry(KEY_ALIAS)");
+    expect(vault).toContain("prefs.edit().clear().commit()");
+    expect(vault).toContain("store.deleteEntry(alias)");
     expect(java).toContain("AxeNativeSessionVault.clear(getContext())");
     expect(vault).toContain("if (!erased || !keyErased)");
     expect(java).toContain("Limpeza da sessão nativa não confirmada.");

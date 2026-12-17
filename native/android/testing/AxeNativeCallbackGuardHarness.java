@@ -246,6 +246,12 @@ public final class AxeNativeCallbackGuardHarness {
         byte[] rfcVerifier="dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk".getBytes(StandardCharsets.US_ASCII);
         ok(AxeNativeDeviceProof.challenge(rfcVerifier).equals("E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"),"RFC PKCE challenge vector");
 
+        byte[] requestWire=AxeNativeDeviceProof.challengeMessage("session-probe","A".repeat(43),vectorId,31,44,55,"Q".repeat(43));
+        ok(java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(requestWire))
+            .equals("0aeb450212c52dcde0fbd29764cfe8e9a4dc55f963d78f63862ffd03376c157a"),"Central/Android request nonce wire vector");
+        rejected(()->{try{AxeNativeDeviceProof.challengeMessage("session-probe","A".repeat(43),vectorId,31,44,55,"B".repeat(43));}catch(IllegalArgumentException expected){throw expected;}catch(Exception unexpected){throw new AssertionError(unexpected);}},"noncanonical nonce");
+        ok(!java.util.Arrays.equals(requestWire,AxeNativeDeviceProof.challengeMessage("session-probe","A".repeat(43),vectorId,31,44,55,"A".repeat(43))),"nonce bound");
+        ok(!java.util.Arrays.equals(requestWire,AxeNativeDeviceProof.challengeMessage("enrollment-confirm","A".repeat(43),vectorId,31,44,55,"Q".repeat(43))),"operation bound");
         System.out.println("PASS: "+assertions+" native callback assertions; strict issuer/state/URL, expiry, one-shot and 32-way race.");
     }
 }

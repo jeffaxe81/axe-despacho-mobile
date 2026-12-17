@@ -46,6 +46,23 @@ final class AxeNativeDeviceProof {
             Long.toString(userId),Long.toString(organizationId),Long.toString(teamId),challenge)
             .getBytes(StandardCharsets.US_ASCII);
     }
+    private static boolean canonical43(String value) {
+        if(!valid43(value))return false;
+        byte[] decoded=Base64.getUrlDecoder().decode(value);
+        return decoded.length==32&&b64(decoded).equals(value);
+    }
+    static byte[] challengeMessage(String operation,String credential,String deviceId,long userId,
+                                   long organizationId,long teamId,String nonce) throws Exception {
+        if(!("enrollment-confirm".equals(operation)||"session-probe".equals(operation))||
+           !canonical43(credential)||!canonical43(deviceId)||!canonical43(nonce)||
+           !id(userId)||!id(organizationId)||!id(teamId))throw invalid();
+        MessageDigest hash=MessageDigest.getInstance("SHA-256");
+        return String.join("\n","AXE-DISPATCH-REQUEST-PROOF-V1",operation,deviceId,
+            hex(hash.digest(credential.getBytes(StandardCharsets.US_ASCII))),
+            hex(hash.digest(nonce.getBytes(StandardCharsets.US_ASCII))),
+            Long.toString(userId),Long.toString(organizationId),Long.toString(teamId))
+            .getBytes(StandardCharsets.US_ASCII);
+    }
     private static IllegalArgumentException invalid() {
         return new IllegalArgumentException("Contrato de prova nativa inválido.");
     }

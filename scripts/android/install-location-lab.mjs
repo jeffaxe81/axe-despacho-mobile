@@ -81,7 +81,7 @@ export function installLocationLab(root = process.cwd()) {
   for (const source of ["AxeLocationLabPlugin.java","AxeLocationLabService.java",
     "AxeNativeAuthPolicy.java", "AxeNativeSessionVault.java", "AxeNativeAuthLabPlugin.java",
     "AxeNativeCallbackGuard.java", "AxeNativePkceAttempt.java",
-    "AxeNativeDeviceProof.java", "AxeNativeDeviceKey.java"]) {
+    "AxeNativeDeviceProof.java", "AxeNativeDeviceKey.java", "AxeNativeBoundSession.java"]) {
     const from = resolve(root,"native/android",source);
     if (!existsSync(from)) throw new Error("Arquivo Java do laboratório ausente: "+source);
     copyFileSync(from,resolve(javaDir,source));

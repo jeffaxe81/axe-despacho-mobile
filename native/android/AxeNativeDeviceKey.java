@@ -56,6 +56,29 @@ final class AxeNativeDeviceKey {
         if(!store().containsAlias(ALIAS))create(ALIAS);
         return AxeNativeDeviceProof.fingerprint(read(ALIAS).getCertificate().getPublicKey().getEncoded());
     }
+    static synchronized String prepareEnrollmentPublicKey() throws Exception {
+        prepareEnrollmentFingerprint();
+        return readEnrollmentPublicKey();
+    }
+    static synchronized String readEnrollmentPublicKey() throws Exception {
+        return AxeNativeDeviceProof.b64(read(ALIAS).getCertificate().getPublicKey().getEncoded());
+    }
+    private static Proof signChallenge(String alias,String operation,String credential,long userId,
+                                      long organizationId,long teamId,String nonce) throws Exception {
+        KeyStore.PrivateKeyEntry key=read(alias);
+        byte[] spki=key.getCertificate().getPublicKey().getEncoded();
+        String deviceId=AxeNativeDeviceProof.fingerprint(spki);
+        Signature signer=Signature.getInstance("SHA256withECDSA");
+        signer.initSign(key.getPrivateKey());
+        signer.update(AxeNativeDeviceProof.challengeMessage(operation,credential,deviceId,userId,organizationId,teamId,nonce));
+        return new Proof(deviceId,AxeNativeDeviceProof.b64(spki),AxeNativeDeviceProof.b64(signer.sign()));
+    }
+    static synchronized Proof signEnrollmentChallenge(String nonce,long userId,long organizationId,long teamId) throws Exception {
+        return signChallenge(ALIAS,"enrollment-confirm",nonce,userId,organizationId,teamId,nonce);
+    }
+    static synchronized Proof signSessionProbe(String handle,String nonce,long userId,long organizationId,long teamId) throws Exception {
+        return signChallenge(ALIAS,"session-probe",handle,userId,organizationId,teamId,nonce);
+    }
     private static Proof sign(String alias,String operation,String credential,long userId,
                               long organizationId,long teamId,String challenge) throws Exception {
         KeyStore.PrivateKeyEntry key=read(alias);
@@ -94,7 +117,16 @@ final class AxeNativeDeviceKey {
                 boolean valid=verifier.verify(signature);
                 verifier.initVerify(key.getCertificate().getPublicKey());
                 verifier.update(AxeNativeDeviceProof.message("pkce-exchange",code,proof.deviceId,31,44,56,challenge));
-                passed=valid&&!verifier.verify(signature);
+                boolean scopeRejected=!verifier.verify(signature);
+                String nonce="QQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQ";
+                Proof request=signChallenge(alias,"session-probe",code,31,44,55,nonce);
+                byte[] requestSig=java.util.Base64.getUrlDecoder().decode(request.signature);
+                verifier.initVerify(key.getCertificate().getPublicKey());
+                verifier.update(AxeNativeDeviceProof.challengeMessage("session-probe",code,request.deviceId,31,44,55,nonce));
+                boolean requestValid=verifier.verify(requestSig);
+                verifier.initVerify(key.getCertificate().getPublicKey());
+                verifier.update(AxeNativeDeviceProof.challengeMessage("session-probe",code,request.deviceId,31,44,55,code));
+                passed=valid&&scopeRejected&&requestValid&&!verifier.verify(requestSig)&&AxeNativeSessionVault.runDebugSelfTest(context);
             } catch(Exception ignored) {passed=false;}
             finally {
                 try {store().deleteEntry(alias);if(store().containsAlias(alias))passed=false;}
