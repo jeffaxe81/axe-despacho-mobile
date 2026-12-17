@@ -22,6 +22,7 @@ final class AxeNativeHttpsExchangeHarness {
         int status=200;
         String media=AxeNativeHttpsExchange.MEDIA,cache="no-store",encoding=null;
         byte[] reply;
+        Long declaredLength;
         boolean disconnected=false,read=false;
         ByteArrayOutputStream sent=new ByteArrayOutputStream();
         Fake(byte[] reply)throws Exception{super(new URL(ISSUER+AxeNativeHttpsExchange.PATH));this.reply=reply;}
@@ -35,7 +36,7 @@ final class AxeNativeHttpsExchangeHarness {
         @Override public InputStream getInputStream(){read=true;return new ByteArrayInputStream(reply);}
         @Override public int getResponseCode(){return status;}
         @Override public String getContentType(){return media;}
-        @Override public long getContentLengthLong(){return reply.length;}
+        @Override public long getContentLengthLong(){return declaredLength==null?reply.length:declaredLength;}
         @Override public String getHeaderField(String key){return "Cache-Control".equals(key)?cache:"Content-Encoding".equals(key)?encoding:null;}
     }
     static byte[] wire(String text){return text.getBytes(StandardCharsets.US_ASCII);}
@@ -66,6 +67,18 @@ final class AxeNativeHttpsExchangeHarness {
         denies(()->AxeNativeHttpsExchange.exchangeConnection(cached,body,now));
         Fake compressed=new Fake(good);compressed.encoding="gzip";
         denies(()->AxeNativeHttpsExchange.exchangeConnection(compressed,body,now));
+        Fake unknownLength=new Fake(good);unknownLength.declaredLength=-1L;
+        check(AxeNativeHttpsExchange.exchangeConnection(unknownLength,body,now).handle.equals(TOKEN));
+        for(long length:new long[]{-2L,0L,good.length-1L,good.length+1L,4097L}){
+            Fake mismatch=new Fake(good);mismatch.declaredLength=length;
+            denies(()->AxeNativeHttpsExchange.exchangeConnection(mismatch,body,now));
+            check(mismatch.disconnected);
+        }
+        for(byte[] invalid:new byte[][]{null,new byte[0],new byte[4097]}){
+            Fake rejected=new Fake(good);
+            denies(()->AxeNativeHttpsExchange.exchangeConnection(rejected,invalid,now));
+            check(rejected.disconnected&&!rejected.read&&rejected.sent.size()==0);
+        }
         Fake oversized=new Fake(new byte[4097]);
         denies(()->AxeNativeHttpsExchange.exchangeConnection(oversized,body,now));
         denies(()->AxeNativeHttpsExchange.response(good,now,now-1));
