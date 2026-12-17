@@ -164,6 +164,18 @@ describe("team snapshot: field safety across the first-page boundary",()=>{
       aceita:page(live,52)
     }))).rejects.toMatchObject({code:"INCONSISTENT_TEAM_SNAPSHOT"});
   });
+  it("rejects an omitted incident in a complete status page even with over 50 active overall",async()=>{
+    const main=[incident(1,"pausada"),...Array.from({length:49},(_,i)=>incident(i+2,"concluida"))];
+    const busy=Array.from({length:50},(_,i)=>incident(i+100,"aceita"));
+    await expect(loadVerifiedTeamSnapshot(teamId,reader(page(main,150),{aceita:page(busy,51)})))
+      .rejects.toMatchObject({code:"INCONSISTENT_TEAM_SNAPSHOT"});
+  });
+  it("rejects a union of distinct rows greater than the team total",async()=>{
+    const history=Array.from({length:50},(_,i)=>incident(i+1,"concluida"));
+    await expect(loadVerifiedTeamSnapshot(teamId,reader(page(history,51),{
+      aceita:page([incident(100,"aceita"),incident(101,"aceita")])
+    }))).rejects.toMatchObject({code:"INCONSISTENT_TEAM_SNAPSHOT"});
+  });
   it("requires the agent's valid team id",async()=>{
     await expect(loadVerifiedTeamSnapshot(null,reader(empty())))
       .rejects.toMatchObject({code:"INVALID_ASSIGNMENTS"});
