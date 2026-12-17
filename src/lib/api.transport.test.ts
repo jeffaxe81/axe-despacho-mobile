@@ -42,6 +42,7 @@ describe("authenticated field queries",()=>{
     expect(new URL(url).pathname).toBe("/api/trpc/incidents.list");
     expect((options.headers as Record<string,string>)["x-organization-id"]).toBe("8");
     expect(options.credentials).toBe("include");
+    expect(options.cache).toBe("no-store");
   });
   it.each(["http://central.example","http://192.168.1.50:5173","file://"])(
     "refuses cookie-backed API over insecure origin %s before network access",async(origin)=>{
@@ -148,6 +149,29 @@ describe("authenticated field queries",()=>{
       ok:true,status:200,json:async()=>null
     }));
     await expect(api.assignments(8)).rejects.toMatchObject({code:"INVALID_RESPONSE"});
+  });
+  it("rejects a response that arrives after the caller aborted during fetch",async()=>{
+    prepare();
+    const controller=new AbortController();
+    vi.stubGlobal("fetch",vi.fn().mockImplementation(async()=>{
+      controller.abort();
+      return {ok:true,status:200,json:async()=>({result:{data:superjson.serialize({rows:[],total:0})}})};
+    }));
+    await expect(api.assignments(8,controller.signal)).rejects.toMatchObject({code:"ABORTED"});
+  });
+  it("rejects a response that arrives after cancellation during JSON decoding",async()=>{
+    prepare();
+    const controller=new AbortController();
+    vi.stubGlobal("fetch",vi.fn().mockResolvedValue({ok:true,status:200,json:async()=>{
+      controller.abort();
+      return {result:{data:superjson.serialize({rows:[],total:0})}};
+    }}));
+    await expect(api.assignments(8,controller.signal)).rejects.toMatchObject({code:"ABORTED"});
+  });
+  it.each(["UNAUTHENTICATED","SESSION_EXPIRED","PERMISSION_DENIED"])("preserves logical access revocation %s",async(code)=>{
+    prepare();
+    vi.stubGlobal("fetch",vi.fn().mockResolvedValue({ok:true,status:200,json:async()=>({error:{json:{data:{code}}}})}));
+    await expect(api.assignments(8)).rejects.toMatchObject({code});
   });
   it("returns a controlled network error, never a queued write",async()=>{
     prepare();
