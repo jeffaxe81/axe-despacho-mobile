@@ -136,8 +136,7 @@ final class AxeNativeCallbackGuard {
             uri.getRawQuery() != null || uri.getRawFragment() != null ||
             !hostname.equals(uri.getRawAuthority())) throw invalid();
         if (issuer) {
-            if (uri.getRawPath() != null && !uri.getRawPath().isEmpty() &&
-                !"/".equals(uri.getRawPath())) throw invalid();
+            if (uri.getRawPath() != null && !uri.getRawPath().isEmpty()) throw invalid();
         } else {
             String path = uri.getRawPath();
             if (path == null || !PATH.matcher(path).matches() ||
