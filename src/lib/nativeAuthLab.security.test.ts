@@ -55,6 +55,7 @@ describe("Android native auth offline lab safety contract",()=>{
     expect(java).toContain("if (!debugApp())");
     expect(java).toContain("activity.hasWindowFocus()");
     expect(java).toContain("handleOnDestroy()");
+    expect(java).toContain("handleOnPause()");
   });
   it("never writes a plaintext credential to SharedPreferences or WebView",()=>{
     expect(vault).toContain('KeyStore.getInstance(KEYSTORE)');
@@ -62,6 +63,9 @@ describe("Android native auth offline lab safety contract",()=>{
     expect(vault).toContain("KeyProperties.KEY_ALGORITHM_AES");
     expect(vault).toContain("KeyProperties.BLOCK_MODE_GCM");
     expect(vault).toContain("new GCMParameterSpec(GCM_TAG_BITS, iv)");
+    expect(vault).toContain("cipher.init(Cipher.ENCRYPT_MODE, key(true));");
+    expect(vault).toContain("byte[] iv = cipher.getIV();");
+    expect(vault).not.toContain("cipher.init(Cipher.ENCRYPT_MODE, key(true),");
     expect(vault).toContain("cipher.doFinal(copy)");
     expect(vault).toContain(".putString(CIPHER_KEY, Base64.encodeToString(encrypted, Base64.NO_WRAP))");
     expect(vault).not.toMatch(/^\s*@PluginMethod\b/m);
@@ -72,6 +76,8 @@ describe("Android native auth offline lab safety contract",()=>{
     expect(vault).toContain("preferences(context).edit().clear().commit()");
     expect(vault).toContain("store.deleteEntry(KEY_ALIAS)");
     expect(java).toContain("AxeNativeSessionVault.clear(getContext())");
+    expect(vault).toContain("if (!erased || !keyErased)");
+    expect(java).toContain("Limpeza da sessão nativa não confirmada.");
   });
   it("installs and registers both GPS and PKCE plugins",()=>{
     const activity=androidInstaller;

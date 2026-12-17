@@ -132,12 +132,12 @@ final class AxeNativeCallbackGuard {
         if (!"https".equals(uri.getScheme()) || hostname == null ||
             !HOST.matcher(hostname).matches() || !hostname.contains(".") ||
             hostname.startsWith("127.") || hostname.equals("localhost") ||
+            hostname.matches("^[0-9]+(?:\\.[0-9]+)+$") ||
             uri.getUserInfo() != null || uri.getPort() != -1 ||
             uri.getRawQuery() != null || uri.getRawFragment() != null ||
             !hostname.equals(uri.getRawAuthority())) throw invalid();
         if (issuer) {
-            if (uri.getRawPath() != null && !uri.getRawPath().isEmpty() &&
-                !"/".equals(uri.getRawPath())) throw invalid();
+            if (uri.getRawPath() != null && !uri.getRawPath().isEmpty()) throw invalid();
         } else {
             String path = uri.getRawPath();
             if (path == null || !PATH.matcher(path).matches() ||

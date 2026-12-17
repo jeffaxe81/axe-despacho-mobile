@@ -8,7 +8,6 @@ import android.util.Base64;
 
 import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;
-import java.security.SecureRandom;
 import java.util.Arrays;
 
 import javax.crypto.Cipher;
@@ -67,10 +66,13 @@ final class AxeNativeSessionVault {
             throw new IllegalArgumentException("Credencial nativa inválida.");
         byte[] copy = Arrays.copyOf(material, material.length);
         try {
-            byte[] iv = new byte[IV_BYTES];
-            new SecureRandom().nextBytes(iv);
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-            cipher.init(Cipher.ENCRYPT_MODE, key(true), new GCMParameterSpec(GCM_TAG_BITS, iv));
+            // AndroidKeyStore randomized encryption requires a provider-generated IV.
+            // Supplying a caller-generated IV with the default key policy fails.
+            cipher.init(Cipher.ENCRYPT_MODE, key(true));
+            byte[] iv = cipher.getIV();
+            if (iv == null || iv.length != IV_BYTES)
+                throw new IllegalStateException("IV nativo inválido.");
             // AAD binds ciphertext to this app and to the vault protocol version.
             cipher.updateAAD("com.axesistemas.axedespacho:session:v1".getBytes(StandardCharsets.US_ASCII));
             byte[] encrypted = cipher.doFinal(copy);
@@ -106,7 +108,7 @@ final class AxeNativeSessionVault {
         } catch (Exception invalid) {
             // If the key was invalidated or backup restored an unpaired
             // ciphertext, fail closed and destroy the unusable data.
-            clear(context);
+            try { clear(context); } catch (Exception ignored) {}
             throw new IllegalStateException("Sessão nativa não pôde ser validada.");
         }
     }
@@ -121,13 +123,17 @@ final class AxeNativeSessionVault {
     }
 
     static synchronized void clear(Context context) {
-        preferences(context).edit().clear().commit();
+        boolean erased = preferences(context).edit().clear().commit();
+        boolean keyErased = false;
         try {
             KeyStore store = KeyStore.getInstance(KEYSTORE);
             store.load(null);
             if (store.containsAlias(KEY_ALIAS)) store.deleteEntry(KEY_ALIAS);
+            keyErased = !store.containsAlias(KEY_ALIAS);
         } catch (Exception ignored) {
-            // Never resurrect local ciphertext after an invalidation.
+            // Both deletion outcomes must be confirmed before reporting success.
         }
+        if (!erased || !keyErased)
+            throw new IllegalStateException("Limpeza da sessão nativa não confirmada.");
     }
 }

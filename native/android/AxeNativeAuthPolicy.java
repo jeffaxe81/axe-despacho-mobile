@@ -28,7 +28,7 @@ final class AxeNativeAuthPolicy {
                     && issuer.getUserInfo() == null
                     && issuer.getPort() == -1
                     && (issuer.getRawQuery() == null && issuer.getRawFragment() == null)
-                    && "/".equals(issuer.getPath())
+                    && issuer.getPath().isEmpty()
                     && "https".equals(callback.getScheme())
                     && callback.getHost() != null
                     && callback.getUserInfo() == null

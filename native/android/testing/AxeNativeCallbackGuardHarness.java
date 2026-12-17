@@ -138,6 +138,9 @@ public final class AxeNativeCallbackGuardHarness {
         for (String badIssuer: new String[] {
             "http://identity.example.test",
             "https://identity.example.test/other",
+            "https://identity.example.test/",
+            "https://192.0.2.1",
+            "https://IDENTITY.example.test",
             "https://identity.example.test?foo=1",
             "https://identity.example.test:443",
             "https://user@identity.example.test",

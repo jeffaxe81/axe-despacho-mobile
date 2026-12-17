@@ -38,3 +38,13 @@ npm run android:debug
 ```
 
 O workflow Android gera somente pacote de depuração. Os testes estáticos de segurança e o build Gradle verificam contratos e compilação; **não comprovam segurança criptográfica em aparelho físico nem disponibilidade da central**. Não instalar em operação de campo.
+
+### Revisão da fronteira de confiança
+
+O contrato canônico de issuer é `https://hostname` sem barra final, porta explícita,
+credenciais ou IP literal. O callback deve usar exatamente o App Link cadastrado, sem normalização
+de caminho ou parâmetros duplicados. A implementação Java e os validadores da Central
+rejeitam variações de representação; o laboratório continua sem endpoint ou sessão.
+O desafio em memória é apagado também ao pausar a Activity. O cofre preparado usa IV GCM
+gerado pelo AndroidKeyStore e somente confirma limpeza se preferências e chave forem removidas.
+Não há autorização operacional ou validação de armazenamento de credencial em dispositivo físico.
