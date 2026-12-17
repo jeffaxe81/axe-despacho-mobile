@@ -10,11 +10,13 @@ import { spawnSync } from "node:child_process";
 const root=process.cwd();
 const code=resolve(root,"native/android/AxeNativeCallbackGuard.java");
 const harness=resolve(root,"native/android/testing/AxeNativeCallbackGuardHarness.java");
-if(!existsSync(code)||!existsSync(harness))throw Error("Java callback validator or harness missing.");
+const proof=resolve(root,"native/android/AxeDeviceProofMessage.java");
+const proofHarness=resolve(root,"native/android/testing/AxeDeviceProofMessageHarness.java");
+if(!existsSync(code)||!existsSync(harness)||!existsSync(proof)||!existsSync(proofHarness))throw Error("Java callback validator or harness missing.");
 
 const tmp=mkdtempSync(join(tmpdir(),"axe-callback-security-"));
 try {
-  const javac=spawnSync("javac",["-encoding","UTF-8","-d",tmp,code,harness],{
+  const javac=spawnSync("javac",["-encoding","UTF-8","-d",tmp,code,harness,proof,proofHarness],{
     stdio:"inherit",shell:false,timeout:30_000,
   });
   if(javac.error || javac.status!==0)throw Error("Compilação Java do contrato callback falhou.");
@@ -22,6 +24,10 @@ try {
     stdio:"inherit",shell:false,timeout:30_000,
   });
   if(java.error || java.status!==0)throw Error("Validação Java do callback OAuth falhou.");
+  const proofRun=spawnSync("java",["-cp",tmp,"com.axesistemas.axedespacho.AxeDeviceProofMessageHarness"],{
+    stdio:"inherit",shell:false,timeout:30_000,
+  });
+  if(proofRun.error || proofRun.status!==0)throw Error("Validação Java da prova de posse falhou.");
 } finally {
   rmSync(tmp,{recursive:true,force:true});
 }
