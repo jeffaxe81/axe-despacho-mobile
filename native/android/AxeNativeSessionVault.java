@@ -8,7 +8,6 @@ import android.util.Base64;
 
 import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;
-import java.security.SecureRandom;
 import java.util.Arrays;
 
 import javax.crypto.Cipher;
@@ -67,10 +66,12 @@ final class AxeNativeSessionVault {
             throw new IllegalArgumentException("Credencial nativa inválida.");
         byte[] copy = Arrays.copyOf(material, material.length);
         try {
-            byte[] iv = new byte[IV_BYTES];
-            new SecureRandom().nextBytes(iv);
+            // Android Keystore requires provider-generated randomized IVs for encryption.
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-            cipher.init(Cipher.ENCRYPT_MODE, key(true), new GCMParameterSpec(GCM_TAG_BITS, iv));
+            cipher.init(Cipher.ENCRYPT_MODE, key(true));
+            byte[] iv = cipher.getIV();
+            if (iv == null || iv.length != IV_BYTES)
+                throw new IllegalStateException("IV de sessão inválido.");
             // AAD binds ciphertext to this app and to the vault protocol version.
             cipher.updateAAD("com.axesistemas.axedespacho:session:v1".getBytes(StandardCharsets.US_ASCII));
             byte[] encrypted = cipher.doFinal(copy);
