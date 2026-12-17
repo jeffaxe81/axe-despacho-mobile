@@ -82,8 +82,8 @@ export async function loadVerifiedTeamSnapshot(
     if(filtered && !sameIncident(row,filtered)){
       invalid("A ocorrência mudou durante a validação de equipe.");
     }
-    if(FIELD_ACTIVE_STATUSES.some(status=>status===row.incident.status) &&
-       !filtered && activeCount<=50){
+    const statusIndex=FIELD_ACTIVE_STATUSES.findIndex(status=>status===row.incident.status);
+    if(statusIndex>=0 && !filtered && statuses[statusIndex].total<=50){
       invalid("Ocorrência ativa não encontrada nos filtros de validação.");
     }
   }
@@ -91,5 +91,6 @@ export async function loadVerifiedTeamSnapshot(
   // visible to the agent, without fabricating/duplicating any assignment.
   const extra=activeRows.filter(row=>!seen.has(row.incident.id));
   const rows=[...extra,...main.rows];
+  if(rows.length>main.total)invalid("Listagens combinadas excedem o total da equipe.");
   return {rows,total:main.total,activeCount};
 }
