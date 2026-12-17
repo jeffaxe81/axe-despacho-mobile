@@ -125,6 +125,11 @@ final class AxeNativeCallbackGuard {
         }
     }
 
+    static void validateRegisteredEndpoints(String redirect,String issuer) {
+        try { strictEndpoint(redirect,false); strictEndpoint(issuer,true); }
+        catch(Exception ignored) { throw invalid(); }
+    }
+
     private static URI strictEndpoint(String source, boolean issuer) throws Exception {
         if (source == null || source.length() > 512) throw invalid();
         URI uri = new URI(source);

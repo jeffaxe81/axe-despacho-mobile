@@ -1,0 +1,35 @@
+import {beforeEach,afterEach,describe,expect,it,vi} from "vitest";
+const mock=vi.hoisted(()=>({
+  watch:vi.fn(),clear:vi.fn(),record:vi.fn(),
+  cleanup:undefined as undefined|(()=>void),
+}));
+vi.mock("react",()=>({
+  useState:(initial:unknown)=>[initial,vi.fn()],
+  useRef:(current:unknown)=>({current}),
+  useEffect:(run:()=>undefined|(()=>void))=>{mock.cleanup=run()||undefined;},
+}));
+vi.mock("@capacitor/geolocation",()=>({Geolocation:{watchPosition:mock.watch,clearWatch:mock.clear}}));
+vi.mock("../lib/api",()=>({api:{recordPosition:mock.record}}));
+import {useFieldLocation} from "./useFieldLocation";
+describe("GPS watcher stops following an unconfirmed Central write",()=>{
+  beforeEach(()=>{
+    vi.clearAllMocks();
+    mock.watch.mockResolvedValue("watch-1");mock.clear.mockResolvedValue(undefined);
+  });
+  afterEach(()=>{mock.cleanup?.();mock.cleanup=undefined;});
+  it("stops the original watcher synchronously, even without a React rerender",async()=>{
+    const unconfirmed=vi.fn(),revoked=vi.fn();
+    mock.record.mockRejectedValueOnce(new Error("Response lost"));
+    useFieldLocation({enabled:true,teamId:9,organizationId:8,onUnconfirmedTransmission:unconfirmed,onAccessRevoked:revoked});
+    await Promise.resolve();
+    const callback=mock.watch.mock.calls[0][1];
+    const fix=(latitude:number)=>({timestamp:Date.now(),coords:{latitude,longitude:-48.6,accuracy:10}});
+    callback(fix(-27.1));
+    await vi.waitFor(()=>expect(unconfirmed).toHaveBeenCalledTimes(1));
+    expect(mock.clear).toHaveBeenCalledWith({id:"watch-1"});
+    expect(revoked).not.toHaveBeenCalled();
+    callback(fix(-27.2));
+    await Promise.resolve();
+    expect(mock.record).toHaveBeenCalledTimes(1);
+  });
+});

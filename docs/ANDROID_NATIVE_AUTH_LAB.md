@@ -48,3 +48,18 @@ rejeitam variações de representação; o laboratório continua sem endpoint ou
 O desafio em memória é apagado também ao pausar a Activity. O cofre preparado usa IV GCM
 gerado pelo AndroidKeyStore e somente confirma limpeza se preferências e chave forem removidas.
 Não há autorização operacional ou validação de armazenamento de credencial em dispositivo físico.
+
+### Próxima fronteira nativa: tentativa PKCE de uso único
+`AxeNativePkceAttempt` prepara um verificador e state aleatórios independentes, desafio
+S256, prazo monotônico de cinco minutos e entrega única do par código/verificador
+a uma futura troca nativa síncrona. Callback inválido, cancelamento, falha ou disputa
+de threads queimam a tentativa; os bytes do verificador são zerados no encerramento
+ou após a entrega. O contrato não contém rede, Activity, registro de App Link, token
+ou API JavaScript. O cancelamento não desfaz uma troca que já começou.
+O harness Java testa a entrega única inclusive sob concorrência de 32 threads.
+Não é login de produção: faltam domínio oficial, endpoint e integração no dispositivo.
+
+Para a PWA operacional, uma transmissão GPS não confirmada interrompe o watcher,
+bloqueia o envio e exige revalidação das atribuições e consentimento explícito
+para nova captura. Não há fila ou repetição automática de posições; comandos de
+despacho e atualização manual também encerram o compartilhamento ativo.

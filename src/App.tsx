@@ -127,9 +127,15 @@ export default function App() {
   const onLocationAccessRevoked=useCallback(()=>{
     revokeLocalAccess("A central revogou a sessão ou o acesso ao GPS. Faça login novamente.");
   },[revokeLocalAccess]);
+  const onLocationUnconfirmed=useCallback(()=>{
+    sessionEpoch.changeScope();
+    setSharing(false);setMustValidate(true);setLastVerifiedAt(null);
+    setRefreshSequence(current=>current+1);
+    setMessage("Envio GPS não confirmado. Valide a central e reative o compartilhamento.");
+  },[sessionEpoch]);
   const location=useFieldLocation({
     enabled:canSendGPS,teamId:user?.teamId,organizationId:orgId,
-    onAccessRevoked:onLocationAccessRevoked
+    onAccessRevoked:onLocationAccessRevoked,onUnconfirmedTransmission:onLocationUnconfirmed
   });
 
   const bootstrap=useCallback(async()=>{
@@ -307,7 +313,7 @@ export default function App() {
   function refresh() {
     if(!shouldQueryLiveAssignments(canField,online,foreground,native) || !orgId || working)return;
     sessionEpoch.changeScope();
-    setMustValidate(true);setLastVerifiedAt(null);
+    setSharing(false);setMustValidate(true);setLastVerifiedAt(null);
     setRefreshSequence(current=>current+1);
     setMessage("Atualizando as ocorrências com a central...");
   }
@@ -378,7 +384,7 @@ export default function App() {
     // Fence an already in-flight poll synchronously, before React effect cleanup.
     // The command must own a new epoch; a late pre-write read cannot restore controls.
     const ticket=sessionEpoch.changeScope();
-    setWorking(true);setMustValidate(true);setLastVerifiedAt(null);setMessage("");
+    setWorking(true);setSharing(false);setMustValidate(true);setLastVerifiedAt(null);setMessage("");
     // Even a lost response could have committed: the pre-write offline summary
     // is no longer reliable. Never replay automatically on reconnect.
     discardOfflineSummary();

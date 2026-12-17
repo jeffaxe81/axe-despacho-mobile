@@ -58,6 +58,15 @@ describe("native OAuth callback bridge remains offline and fail-closed",()=>{
     expect(harness).toContain("accepted.get()==1");
     expect(harness).toContain("denied.get()==workers-1");
   });
+  it("packages native-only one-shot PKCE exchange handoff without a WebView plugin",()=>{
+    const attempt=file("native/android/AxeNativePkceAttempt.java");
+    expect(installer).toContain('"AxeNativePkceAttempt.java"');
+    expect(verify).toContain("AxeNativePkceAttempt.java");
+    expect(attempt).toContain("consumeForExchange(");
+    expect(attempt).toContain("Arrays.fill(secret,(byte)0)");
+    expect(attempt).not.toMatch(/@PluginMethod|JSObject|HttpURLConnection|OkHttpClient/);
+    expect(harness).toContain("32-way PKCE exchange handoff is single-use");
+  });
   it("keeps native verifier and authorization code out of WebView responses",()=>{
     expect(lab).not.toMatch(/response\.put\(\s*"(?:code|verifier|codeVerifier|token|handle|refreshToken)"/i);
     expect(validator).not.toContain("JSObject");

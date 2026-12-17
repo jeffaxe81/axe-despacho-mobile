@@ -7,8 +7,8 @@ import { assessGpsPrecision } from "../lib/gpsPrecision";
 import {appendGpsQualitySample,type GpsQualitySample} from "../lib/gpsQualityIntelligence";
 export { shouldTransmitLocation, validLocation, shouldAttemptFreshLocation } from "../lib/gpsAttemptLedger";
 
-type Args = { enabled:boolean; teamId:number|null|undefined; organizationId:number|null; onAccessRevoked?:()=>void };
-export function useFieldLocation({enabled,teamId,organizationId,onAccessRevoked}:Args) {
+type Args = { enabled:boolean; teamId:number|null|undefined; organizationId:number|null; onAccessRevoked?:()=>void; onUnconfirmedTransmission?:()=>void };
+export function useFieldLocation({enabled,teamId,organizationId,onAccessRevoked,onUnconfirmedTransmission}:Args) {
   const [status,setStatus]=useState<"idle"|"requesting"|"sharing"|"error">("idle");
   const [message,setMessage]=useState("");
   // Quality only: never store or expose coordinates outside the guarded API call.
@@ -87,7 +87,11 @@ export function useFieldLocation({enabled,teamId,organizationId,onAccessRevoked}
         setMessage("Posição transmitida às "+new Date().toLocaleTimeString("pt-BR")+".");
       }).catch((cause:unknown)=>{
         if(stop())return;
-        setStatus("error");
+        // Stop synchronously, before React rerenders or another GNSS fix arrives.
+        // A rejected response may hide a committed write at the Central.
+        stopped=true;
+        if(watchId){void Geolocation.clearWatch({id:watchId}).catch(()=>{});watchId=undefined;}
+        setAccuracyMeters(null);setMeasuredAt(null);setStatus("error");
         if(isAccessRevoked(cause)){
           // Location transport is authenticated too. A 401/403 here must
           // revoke the whole field UI immediately, not await the next poll.
@@ -95,7 +99,8 @@ export function useFieldLocation({enabled,teamId,organizationId,onAccessRevoked}
           onAccessRevoked?.();
           return;
         }
-        setMessage(cause instanceof Error ? cause.message : "Não foi possível enviar GPS à central.");
+        setMessage("Envio GPS não confirmado. Valide a central e reative o compartilhamento.");
+        onUnconfirmedTransmission?.();
       }).finally(()=>{transmissionGate.release(ticket);});
     }).then(id=>{
       if(stop())void Geolocation.clearWatch({id}).catch(()=>{});
@@ -111,6 +116,6 @@ export function useFieldLocation({enabled,teamId,organizationId,onAccessRevoked}
       if(watchId)void Geolocation.clearWatch({id:watchId}).catch(()=>{});
       setStatus("idle");
     };
-  },[enabled,teamId,organizationId,onAccessRevoked,attemptLedger,transmissionGate]);
+  },[enabled,teamId,organizationId,onAccessRevoked,onUnconfirmedTransmission,attemptLedger,transmissionGate]);
   return {status,message,accuracyMeters,measuredAt,qualityHistory};
 }

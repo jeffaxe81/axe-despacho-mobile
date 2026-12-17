@@ -180,6 +180,49 @@ public final class AxeNativeCallbackGuardHarness {
         ok(denied.get()==workers-1,"all other callbacks rejected");
         ok(shared.isConsumed(),"raced state consumed");
 
+        // Real native PKCE handoff: verifier stays inside the exchange call,
+        // matches the published challenge and is wiped even on a lost response.
+        AxeNativePkceAttempt attempt=AxeNativePkceAttempt.create(REDIRECT,ISSUER,NOW);
+        String dynamic=REDIRECT+"?code="+CODE+"&state="+attempt.state()+"&iss="+
+            URLEncoder.encode(ISSUER,StandardCharsets.UTF_8);
+        final byte[][] captured={null};
+        attempt.consumeForExchange(dynamic,NOW+1,(code,verifier)->{
+            ok(CODE.equals(code),"exchange sees only validated code");
+            ok(attempt.challenge().equals(java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(
+                java.security.MessageDigest.getInstance("SHA-256").digest(verifier))),"verifier binds to challenge");
+            captured[0]=verifier;
+        });
+        ok(captured[0]!=null && java.util.Arrays.equals(captured[0],new byte[captured[0].length]),"verifier wiped");
+        rejected(()->attempt.consumeForExchange(dynamic,NOW+2,(c,v)->{}),"handoff replay");
+        AxeNativePkceAttempt cancelled=AxeNativePkceAttempt.create(REDIRECT,ISSUER,NOW);
+        cancelled.close();
+        rejected(()->cancelled.consumeForExchange(dynamic,NOW+1,(c,v)->{}),"cancelled handoff");
+        AxeNativePkceAttempt failed=AxeNativePkceAttempt.create(REDIRECT,ISSUER,NOW);
+        String failedCallback=dynamic.replace(attempt.state(),failed.state());
+        rejected(()->failed.consumeForExchange(failedCallback,NOW+1,(c,v)->{
+            captured[0]=v;throw new IllegalStateException("synthetic transport failure");
+        }),"failed exchange cannot replay");
+        ok(java.util.Arrays.equals(captured[0],new byte[captured[0].length]),"failed exchange verifier wiped");
+        rejected(()->failed.consumeForExchange(failedCallback,NOW+2,(c,v)->{}),"failed exchange burnt");
+        AxeNativePkceAttempt bad=AxeNativePkceAttempt.create(REDIRECT,ISSUER,NOW);
+        rejected(()->bad.consumeForExchange(dynamic,NOW+1,(c,v)->{throw new AssertionError("mismatched state reached exchange");}),"wrong state");
+        rejected(()->bad.consumeForExchange(dynamic.replace(attempt.state(),bad.state()),NOW+2,(c,v)->{}),"bad callback burnt verifier");
+        AxeNativePkceAttempt race=AxeNativePkceAttempt.create(REDIRECT,ISSUER,NOW);
+        String raceCallback=dynamic.replace(attempt.state(),race.state());
+        AtomicInteger exchanges=new AtomicInteger();
+        CountDownLatch handoffStart=new CountDownLatch(1);
+        Thread[] contenders=new Thread[32];
+        for(int i=0;i<contenders.length;i++){
+            contenders[i]=new Thread(()->{
+                try { handoffStart.await();race.consumeForExchange(raceCallback,NOW+1,(c,v)->{exchanges.incrementAndGet();}); }
+                catch(IllegalArgumentException ignored){}
+                catch(InterruptedException ignored){Thread.currentThread().interrupt();}
+            });contenders[i].start();
+        }
+        handoffStart.countDown();
+        for(Thread contender:contenders)contender.join();
+        ok(exchanges.get()==1,"32-way PKCE exchange handoff is single-use");
+
         System.out.println("PASS: "+assertions+" native callback assertions; strict issuer/state/URL, expiry, one-shot and 32-way race.");
     }
 }

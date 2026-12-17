@@ -150,6 +150,21 @@ describe("authenticated field queries",()=>{
     await expect(api.respond(8,100,true,7)).rejects.toMatchObject({code:"CONFLICT"});
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
+  it("does not replay GPS after an unavailable Central; a fresh read precedes an explicit new fix",async()=>{
+    prepare();
+    const success=(data:unknown)=>({ok:true,status:200,json:async()=>({result:{data:superjson.serialize(data)}})});
+    const fetchMock=vi.fn().mockResolvedValueOnce({ok:false,status:503,json:async()=>({})})
+      .mockResolvedValueOnce(success({rows:[],total:0}))
+      .mockResolvedValueOnce(success({}));
+    vi.stubGlobal("fetch",fetchMock);
+    const point={latitude:-27.1,longitude:-48.6,accuracyMeters:10,capturedAt:new Date()};
+    await expect(api.recordPosition(8,9,point)).rejects.toMatchObject({code:"SERVER_ERROR"});
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await api.assignments(8);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await api.recordPosition(8,9,{...point,capturedAt:new Date(point.capturedAt.getTime()+15000)});
+    expect(fetchMock.mock.calls.map(([,options])=>options.method)).toEqual(["POST","GET","POST"]);
+  });
   it("treats HTTP conflict as authoritative without parsing or retrying the response",async()=>{
     prepare();
     const json=vi.fn(()=>new Promise<never>(()=>{}));
