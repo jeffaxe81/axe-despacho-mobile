@@ -204,9 +204,13 @@ public final class AxeNativeCallbackGuardHarness {
         }),"failed exchange cannot replay");
         ok(java.util.Arrays.equals(captured[0],new byte[captured[0].length]),"failed exchange verifier wiped");
         rejected(()->failed.consumeForExchange(failedCallback,NOW+2,(c,v)->{}),"failed exchange burnt");
-        AxeNativePkceAttempt bad=AxeNativePkceAttempt.create(REDIRECT,ISSUER,NOW);
-        rejected(()->bad.consumeForExchange(dynamic,NOW+1,(c,v)->{throw new AssertionError("mismatched state reached exchange");}),"wrong state");
-        rejected(()->bad.consumeForExchange(dynamic.replace(attempt.state(),bad.state()),NOW+2,(c,v)->{}),"bad callback burnt verifier");
+        AxeNativePkceAttempt mismatchedAttempt=AxeNativePkceAttempt.create(REDIRECT,ISSUER,NOW);
+        rejected(()->mismatchedAttempt.consumeForExchange(dynamic,NOW+1,(c,v)->{throw new AssertionError("mismatched state reached exchange");}),"wrong state");
+        rejected(()->mismatchedAttempt.consumeForExchange(dynamic.replace(attempt.state(),mismatchedAttempt.state()),NOW+2,(c,v)->{}),"bad callback burnt verifier");
+        AxeNativePkceAttempt expiredHandoff=AxeNativePkceAttempt.create(REDIRECT,ISSUER,NOW);
+        String expiredCallback=dynamic.replace(attempt.state(),expiredHandoff.state());
+        rejected(()->expiredHandoff.consumeForExchange(expiredCallback,NOW+300_000,(c,v)->{}),"expired handoff");
+        rejected(()->expiredHandoff.consumeForExchange(expiredCallback,NOW+1,(c,v)->{}),"expired handoff cannot be restored by clock rollback");
         AxeNativePkceAttempt race=AxeNativePkceAttempt.create(REDIRECT,ISSUER,NOW);
         String raceCallback=dynamic.replace(attempt.state(),race.state());
         AtomicInteger exchanges=new AtomicInteger();
