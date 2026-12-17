@@ -11,6 +11,8 @@
 | Integração | Nenhuma rota tRPC, cookie, política CORS ou regra de sessão foi relaxada; `api.ts` continua retornando `NATIVE_AUTH_PENDING` antes de uma chamada autenticada no Android | Endpoint OAuth/Authorization Code PKCE aprovado na central, issuer/redirect URI e consentimento |
 | QA | Testes `nativeAuthLab.security.test.ts` validam a fronteira JS/nativo e as proteções de configuração; `android:verify` exige classes registradas, proíbe login habilitado e impede App Link fictício; CI gera APK debug | Instrumentação Android 14–16 real, pentest, fluxo de reautenticação e integração com central de homologação |
 
+O contrato candidato exige issuer HTTPS canônico sem barra final. O cofre usa IV de 96 bits gerado pelo provedor Android Keystore ao inicializar AES-GCM; a persistência e a leitura ainda precisam ser verificadas em dispositivo físico. Nenhuma chave ou sessão é habilitada para operação.
+
 ## Protocolo de teste local
 
 1. Instalar o APK **debug** e abrir `Autenticação Android · laboratório`.
@@ -38,3 +40,11 @@ npm run android:debug
 ```
 
 O workflow Android gera somente pacote de depuração. Os testes estáticos de segurança e o build Gradle verificam contratos e compilação; **não comprovam segurança criptográfica em aparelho físico nem disponibilidade da central**. Não instalar em operação de campo.
+
+## Prova de posse — macro-lote ML04.3
+
+Candidato offline `AxeDeviceProofMessage.java` serializa os campos fixos da PR Central #303 em UTF-8, com LF sem terminador final. `AxeDeviceProofSigner.java` prepara uma chave EC P-256 não exportável no Android Keystore, com provisionamento explícito, SHA256withECDSA e assinatura DER em base64url. A classe é restrita a APK debug, não possui plugin, não é chamada por Activity/WebView e não abre rede. O alias de laboratório não deve ser cadastrado na Central operacional. O harness Java testa a serialização, rejeição de campos inválidos e assinatura com uma chave efêmera JDK, não com Android Keystore. O build confirma compilação, não a execução real do provedor. A homologação física deve testar geração, assinatura, exclusão, erro de alias existente, perda de chave, expiração e rejeição de release; ainda não há acesso operacional, App Links ou troca de tokens.
+
+## F31–F40 — endurecimento residual do cofre e PKCE
+
+A leitura do cofre nativo verifica tamanho máximo e codificação Base64 canônica antes de decifrar; entradas incompletas, corrompidas ou incompatíveis são rejeitadas. A limpeza tenta remover preferências e chave independentemente e só informa sucesso após confirmar ambas. O PKCE de laboratório usa adicionalmente `SystemClock.elapsedRealtime()` para expirar mesmo após retrocesso do relógio de parede. As novas regressões Vitest verificam o código-fonte; não substituem ensaio físico de Android Keystore nem provam que o cache de ocorrências esteja criptografado. Login nativo, transporte HTTPS operacional, GPS remoto e notificações operacionais permanecem desabilitados. Validar falha de persistência, chave ausente, dados incompletos, limite de tamanho, limpeza e mudança de relógio em dispositivo de laboratório antes de aprovar a etapa.
