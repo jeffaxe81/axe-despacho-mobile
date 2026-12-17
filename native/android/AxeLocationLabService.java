@@ -86,7 +86,13 @@ public final class AxeLocationLabService extends Service implements LocationList
     @Override
     public void onLocationChanged(Location location) {
         // Timestamp only, never cache or print latitude/longitude.
-        if (location != null && location.hasAccuracy() && location.getAccuracy() <= 500f) {
+        if (!running) return;
+        if (!hasLocationPermission()) {
+            stopSelf();
+            return;
+        }
+        if (location != null && location.hasAccuracy() &&
+                Float.isFinite(location.getAccuracy()) && location.getAccuracy() >= 0f && location.getAccuracy() <= 500f) {
             long time = location.getTime();
             long now = System.currentTimeMillis();
             if (time > lastFixAtMillis && time <= now && now - time <= 30_000L) {
