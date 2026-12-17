@@ -128,6 +128,12 @@ export const api = {
     rpc<unknown>("POST","incidents.transition",{
       incidentId,expectedStatus,nextStatus,note,...(revision && revision>0?{expectedStatusRevision:revision}:{})
     },orgId),
-  recordPosition:(orgId:number,teamId:number,position:{latitude:number;longitude:number;accuracyMeters?:number;capturedAt:Date})=>
-    rpc<unknown>("POST","teams.recordLocation",{teamId,...position},orgId)
+  recordPosition:async(orgId:number,teamId:number,position:{latitude:number;longitude:number;accuracyMeters?:number;capturedAt:Date})=>{
+    const result=await rpc<unknown>("POST","teams.recordLocation",{teamId,...position},orgId);
+    // A valid HTTP envelope is not a durable acknowledgement of the write.
+    if(!result || typeof result!=="object" || Array.isArray(result) ||
+      (result as {success?:unknown}).success!==true)
+      throw new ApiError("A central não confirmou o recebimento da posição. Não reenvie a mesma captura.","GPS_UNCONFIRMED");
+    return {success:true as const};
+  }
 };
