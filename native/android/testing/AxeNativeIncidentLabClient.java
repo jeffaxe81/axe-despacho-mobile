@@ -45,9 +45,8 @@ final class AxeNativeIncidentLabClient {
                 !Base64.getUrlEncoder().withoutPadding().encodeToString(Base64.getUrlDecoder().decode(f[0])).equals(f[0]))
                 throw new IllegalArgumentException("Invalid lab session");
             long id=Long.parseLong(f[1]),revision=Long.parseLong(f[3]);
-            body=encode(id,f[2],revision);
-            String expected="{\"incidentId\":"+id+",\"status\":\""+expectedStatus(f[2])+
-                "\",\"statusRevision\":"+(revision+1)+"}";
+            body=AxeNativeFieldTransport.commandBody(id,f[2],revision,"Synthetic lab command");
+            String expected=AxeNativeFieldTransport.commandAck(id,f[2],revision);
             KeyStore trust=KeyStore.getInstance(KeyStore.getDefaultType());trust.load(null,null);
             try(InputStream in=Files.newInputStream(Path.of(args[1]))){
                 trust.setCertificateEntry("ci",CertificateFactory.getInstance("X.509").generateCertificate(in));
@@ -56,25 +55,9 @@ final class AxeNativeIncidentLabClient {
             tm.init(trust);SSLContext tls=SSLContext.getInstance("TLS");tls.init(null,tm.getTrustManagers(),null);
             connection=(HttpsURLConnection)endpoint.openConnection(Proxy.NO_PROXY);
             connection.setSSLSocketFactory(tls.getSocketFactory());
-            connection.setInstanceFollowRedirects(false);connection.setUseCaches(false);
-            connection.setConnectTimeout(10000);connection.setReadTimeout(10000);
-            connection.setRequestMethod("POST");connection.setDoOutput(true);
-            connection.setRequestProperty("Authorization","Bearer "+f[0]);
-            connection.setRequestProperty("Content-Type",AxeNativeHttpsExchange.MEDIA);
-            connection.setRequestProperty("Accept",AxeNativeHttpsExchange.MEDIA);
-            connection.setRequestProperty("Cache-Control","no-store");
-            connection.setFixedLengthStreamingMode(body.length);
-            try(OutputStream out=connection.getOutputStream()){out.write(body);}
-            int status=connection.getResponseCode();
-            if(status!=200||!AxeNativeHttpsExchange.MEDIA.equals(connection.getContentType())||
-                !"no-store".equals(connection.getHeaderField("Cache-Control"))||
-                connection.getHeaderField("Content-Encoding")!=null||
-                connection.getContentLengthLong()!=expected.length())throw new IOException("Command denied");
-            try(InputStream in=connection.getInputStream()){
-                byte[] reply=in.readNBytes(expected.length()+1);
-                if(!expected.equals(new String(reply,StandardCharsets.US_ASCII)))
-                    throw new IOException("Command acknowledgement invalid");
-            }
+            byte[] reply=AxeNativeFieldTransport.request(connection,AxeNativeFieldTransport.COMMAND,f[0],body);
+            try{AxeNativeFieldTransport.requireAck(reply,expected);}
+            finally{java.util.Arrays.fill(reply,(byte)0);}
             System.out.print("PASS");
         }finally{
             if(connection!=null)connection.disconnect();
