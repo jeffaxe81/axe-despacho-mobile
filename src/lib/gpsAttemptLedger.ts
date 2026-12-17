@@ -67,6 +67,17 @@ export class GpsAttemptLedger {
   // Reject clock rollback and retain active scopes rather than evict a fresh
   // timestamp that could otherwise be replayed after rapid scope switching.
   private lastClock: number | null = null;
+  private inFlight: symbol | null = null;
+
+  /** One active transport for this mounted field UI, even across watcher
+   * restarts and tenant switches. Release only when the actual promise settles.
+   * A stale/double release cannot unlock a newer transport. */
+  acquireTransmission(organizationId:number,teamId:number,fix:LocationFix,now:number):(()=>void)|null {
+    if(this.inFlight!==null||!this.beginAttempt(organizationId,teamId,fix,now))return null;
+    const token=Symbol();
+    this.inFlight=token;
+    return ()=>{if(this.inFlight===token)this.inFlight=null;};
+  }
 
   beginAttempt(organizationId:number, teamId:number, fix:LocationFix, now:number):boolean {
     if (!Number.isSafeInteger(organizationId) || organizationId<=0 ||
