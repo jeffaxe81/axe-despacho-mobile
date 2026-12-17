@@ -217,13 +217,16 @@ export default function App() {
       setOnline(false);setMustValidate(true);setLastVerifiedAt(null);setSharing(false);
     };
     const onlineAgain=()=>{
-      sessionEpoch.changeScope();
+      // Reconnection alone is not proof that the old identity or permissions
+      // remain valid. Invalidate pending work and repeat the server bootstrap.
+      sessionEpoch.revoke();
       setOnline(true);setMustValidate(true);setLastVerifiedAt(null);setSharing(false);
+      void bootstrap();
     };
     window.addEventListener("offline",offline);
     window.addEventListener("online",onlineAgain);
     return ()=>{window.removeEventListener("offline",offline);window.removeEventListener("online",onlineAgain);};
-  },[sessionEpoch]);
+  },[sessionEpoch,bootstrap]);
   useEffect(()=>{
     const interval=window.setInterval(()=>setClock(Date.now()),5000);
     return()=>window.clearInterval(interval);
