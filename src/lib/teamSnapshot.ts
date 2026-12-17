@@ -90,6 +90,18 @@ export async function loadVerifiedTeamSnapshot(
       invalid("Ocorrência ativa não encontrada nos filtros de validação.");
     }
   }
+  // Even when a filtered page is incomplete, the union of its visible
+  // incidents and same-status incidents from the main page cannot exceed
+  // the server's count for that particular status.
+  FIELD_ACTIVE_STATUSES.forEach((status,index)=>{
+    const ids=new Set(statuses[index].rows.map(row=>row.incident.id));
+    for(const row of main.rows){
+      if(row.incident.status===status)ids.add(row.incident.id);
+    }
+    if(ids.size>statuses[index].total){
+      invalid("A união de ocorrências ativas excede o total da situação informado pela central.");
+    }
+  });
   // Ensure an active incident beyond the first 50 historical rows is
   // visible to the agent, without fabricating/duplicating any assignment.
   const extra=activeRows.filter(row=>!seen.has(row.incident.id));

@@ -197,3 +197,26 @@ describe("per-status pagination regression",()=>{
     expect(result.rows).toHaveLength(100);
   });
 });
+
+describe("per-status visible union consistency",()=>{
+  it("refuses a status count smaller than the distinct active incidents seen across pages",async()=>{
+    const missing=[incident(1,"aceita"),incident(2,"aceita")];
+    const history=Array.from({length:48},(_,i)=>incident(i+3,"concluida"));
+    const separate=Array.from({length:50},(_,i)=>incident(i+100,"aceita"));
+    // Overall total is coherent (100 distinct rows); accepted total is not
+    // (52 distinct accepted rows despite the reported count of 51).
+    await expect(loadVerifiedTeamSnapshot(teamId,reader(page([...missing,...history],100),{
+      aceita:page(separate,51)
+    }))).rejects.toMatchObject({code:"INCONSISTENT_TEAM_SNAPSHOT"});
+  });
+  it("permits a consistent truncated status page with an exact union count",async()=>{
+    const missing=[incident(1,"aceita"),incident(2,"aceita")];
+    const history=Array.from({length:48},(_,i)=>incident(i+3,"concluida"));
+    const separate=Array.from({length:50},(_,i)=>incident(i+100,"aceita"));
+    const result=await loadVerifiedTeamSnapshot(teamId,reader(page([...missing,...history],100),{
+      aceita:page(separate,52)
+    }));
+    expect(result.activeCount).toBe(52);
+    expect(result.rows).toHaveLength(100);
+  });
+});

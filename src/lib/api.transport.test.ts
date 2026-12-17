@@ -119,6 +119,36 @@ describe("authenticated field queries",()=>{
       .rejects.toMatchObject({code:"INVALID_ASSIGNMENTS"});
     expect(fetchMock).not.toHaveBeenCalled();
   });
+  it.each([true,false])("includes observed revision in accept/decline (accepted=%s)",async(accepted)=>{
+    prepare();
+    const fetchMock=vi.fn().mockResolvedValue({
+      ok:true,status:200,json:async()=>({result:{data:superjson.serialize({})}})
+    });
+    vi.stubGlobal("fetch",fetchMock);
+    await api.respond(8,100,accepted,7);
+    const [url,options]=fetchMock.mock.calls[0] as [string,RequestInit];
+    expect(new URL(url).pathname).toBe("/api/trpc/incidents.respondToAssignment");
+    const input=superjson.deserialize<Record<string,unknown>>(JSON.parse(options.body as string));
+    expect(input).toEqual({incidentId:100,accepted,expectedStatusRevision:7});
+    expect((options.headers as Record<string,string>)["x-organization-id"]).toBe("8");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+  it.each([undefined,0,-1,1.5,Number.NaN,Number.MAX_SAFE_INTEGER+1])("rejects missing or invalid dispatch revision %s before write",async(revision)=>{
+    prepare();
+    const fetchMock=vi.fn();
+    vi.stubGlobal("fetch",fetchMock);
+    await expect(api.respond(8,100,true,revision)).rejects.toMatchObject({code:"INVALID_ASSIGNMENTS"});
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+  it("never retries a stale accept after the central returns conflict",async()=>{
+    prepare();
+    const fetchMock=vi.fn().mockResolvedValue({
+      ok:false,status:409,json:async()=>({error:{json:{data:{code:"CONFLICT"}}}})
+    });
+    vi.stubGlobal("fetch",fetchMock);
+    await expect(api.respond(8,100,true,7)).rejects.toMatchObject({code:"CONFLICT"});
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
   it("cancels queries before sending anything if switching tenant",async()=>{
     prepare();
     const fetchMock=vi.fn();

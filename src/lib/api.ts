@@ -157,8 +157,17 @@ export const api = {
   access:()=>rpc<Access>("GET","access.me"),
   assignments:(orgId:number,signal?:AbortSignal,status?:IncidentStatus)=>
     rpc<AssignmentResult>("GET","incidents.list",{page:1,pageSize:50,...(status?{status}:{})},orgId,signal),
-  respond:(orgId:number,incidentId:number,accepted:boolean)=>
-    rpc<unknown>("POST","incidents.respondToAssignment",{incidentId,accepted},orgId),
+  respond:async(orgId:number,incidentId:number,accepted:boolean,revision?:number)=>{
+    // A refused dispatch may be dispatched again to the same team. Require
+    // the exact revision observed by the agent rather than accepting by ID.
+    assertNativeApiAuthenticationReady(Capacitor.isNativePlatform());
+    if(revision===undefined || !Number.isSafeInteger(revision) || revision<=0){
+      throw new ApiError("Revisão do despacho ausente ou inválida. Atualize os dados.", "INVALID_ASSIGNMENTS");
+    }
+    return rpc<unknown>("POST","incidents.respondToAssignment",{
+      incidentId,accepted,expectedStatusRevision:revision
+    },orgId);
+  },
   transition:async(orgId:number,incidentId:number,expectedStatus:IncidentStatus,nextStatus:IncidentStatus,note:string,revision?:number)=>{
     // Central keeps a status-only fallback for legacy consumers. This field
     // client must not use that fallback: it cannot detect an ABA transition.
