@@ -41,6 +41,15 @@ check(readFileSync(resolve(javaPath,"MainActivity.java"),"utf8").includes("regis
 check(readFileSync(resolve(javaPath,"MainActivity.java"),"utf8").includes("registerPlugin(AxeNativeAuthLabPlugin.class)"), "Plugin PKCE não registrado na Activity.");
 check(!/android:scheme=["']https["']/.test(manifest), "App Link Android não aprovado: domínio oficial e assetlinks.json ainda pendentes.");
 check(!/android:autoVerify=["']true["']/.test(manifest), "Verificação App Links não autorizada sem domínio e associação aprovados.");
+const debugRoot=resolve(root,"android/app/src/debug");
+const debugManifest=readFileSync(resolve(debugRoot,"AndroidManifest.xml"),"utf8");
+check(debugManifest.includes('android:name=".AxeKeystoreLabInstrumentation"') &&
+  debugManifest.includes('android:targetPackage="com.axesistemas.axedespacho"'),"Instrumentação Keystore debug ausente.");
+check(existsSync(resolve(debugRoot,"java/com/axesistemas/axedespacho/AxeKeystoreLabInstrumentation.java")),
+  "Teste Android Keystore ausente.");
+check(!manifest.includes("AxeKeystoreLabInstrumentation") &&
+  !existsSync(resolve(javaPath,"AxeKeystoreLabInstrumentation.java")),
+  "Instrumentação destrutiva não pode integrar a variante release.");
 const apkConfig = resolve(root, "android/app/build.gradle");
 check(existsSync(apkConfig), "Projeto Gradle Android não encontrado.");
 const build = readFileSync(apkConfig, "utf8");
