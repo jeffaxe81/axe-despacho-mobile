@@ -6,6 +6,7 @@ on:
       - 'scripts/quality/verify-5b-campaign.mjs'
       - 'vitest.10b.config.ts'
       - 'package.json'
+      - 'package-lock.json'
       - 'src/lib/apiCatalog.test.ts'
       - '.github/workflows/product-5b-mobile.yml'
   workflow_dispatch:
@@ -46,7 +47,7 @@ jobs:
         with:
           node-version: '24'
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
       - name: Smoke real production policy functions
         run: npm run test:10b:shard
   full:
@@ -82,7 +83,7 @@ jobs:
       - name: Public source secret guard
         run: node scripts/public-repo-guard.mjs
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
       - name: Execute counted production policy checks
         run: npm run test:10b:shard
       - name: Retain reproducible evidence
