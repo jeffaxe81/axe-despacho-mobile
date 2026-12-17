@@ -1,0 +1,77 @@
+package com.axesistemas.axedespacho;
+
+import android.app.Activity;
+import com.getcapacitor.JSObject;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+/** Candidate interface binding. No token, URL, tenant or device supplied by
+ * WebView. Both gates remain closed until server RBAC and scope are approved. */
+@CapacitorPlugin(name="AxeNativeField")
+public final class AxeNativeFieldPlugin extends Plugin {
+    private static final boolean FIELD_UI_APPROVED=false;
+    private final ExecutorService executor=Executors.newSingleThreadExecutor();
+    private final AtomicBoolean busy=new AtomicBoolean(false);
+    private volatile boolean destroyed=false;
+    private static boolean ready(){
+        return FIELD_UI_APPROVED&&AxeNativeAuthPolicy.isOperationalLoginReady();
+    }
+    private boolean visible(){
+        Activity activity=getActivity();
+        return !destroyed&&activity!=null&&!activity.isFinishing()&&activity.hasWindowFocus();
+    }
+    @PluginMethod public void status(PluginCall call){
+        JSObject result=new JSObject();
+        result.put("ready",ready());
+        call.resolve(result);
+    }
+    private interface Read { byte[] run() throws Exception; }
+    private void run(PluginCall call,Read read){
+        if(!ready()||!visible()||!busy.compareAndSet(false,true)){
+            call.reject("Operação Android indisponível.");return;
+        }
+        try{
+            executor.execute(()->{
+                byte[] bytes=null;
+                try{
+                    if(!ready()||destroyed)throw new IllegalStateException();
+                    bytes=read.run();
+                    // Return only the established snapshot DTO, never credentials.
+                    JSObject snapshot=new JSObject(new String(bytes,StandardCharsets.UTF_8));
+                    Activity activity=getActivity();
+                    if(activity==null)throw new IllegalStateException();
+                    activity.runOnUiThread(()->{
+                        busy.set(false);
+                        if(ready()&&visible())call.resolve(snapshot);
+                        else call.reject("Consulta interrompida. Atualize a sessão.");
+                    });
+                }catch(Exception ignored){
+                    busy.set(false);
+                    call.reject("Operação não confirmada. Atualize as ocorrências antes de tentar novamente.");
+                }finally{if(bytes!=null)Arrays.fill(bytes,(byte)0);}
+            });
+        }catch(Exception ignored){busy.set(false);call.reject("Operação Android indisponível.");}
+    }
+    @PluginMethod public void refresh(PluginCall call){
+        run(call,()->AxeNativeFieldOperations.snapshot(getContext()));
+    }
+    @PluginMethod public void command(PluginCall call){
+        if(!ready()||!visible()){call.reject("Operação Android indisponível.");return;}
+        Integer id=call.getInt("incidentId"),revision=call.getInt("revision");
+        String action=call.getString("action"),note=call.getString("note");
+        if(id==null||revision==null||action==null||note==null){
+            call.reject("Comando inválido.");return;
+        }
+        run(call,()->AxeNativeFieldOperations.commandAndSnapshot(getContext(),id,action,revision,note));
+    }
+    @Override protected void handleOnDestroy(){
+        destroyed=true;executor.shutdownNow();super.handleOnDestroy();
+    }
+}
