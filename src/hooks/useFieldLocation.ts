@@ -97,13 +97,13 @@ export function useFieldLocation({enabled,teamId,organizationId,sessionEpoch,onA
         setMessage("Posição transmitida às "+new Date().toLocaleTimeString("pt-BR")+".");
       }).catch((cause:unknown)=>{
         if(stop()){
-          // Definitive denials survive reconnect within the same authorization.
-          // Ambiguous write outcomes also require revalidation when the work
-          // epoch is still current (e.g. sharing was toggled off and on).
-          // Never invalidate a newer authenticated identity or work epoch.
+          // A delayed outcome may arrive after reconnect and a new snapshot.
+          // The old write could have committed AFTER that snapshot was read.
+          // Require fresh consent/revalidation within the same authorized
+          // scope, but never affect a newer identity or another tenant/team.
           if(sameAuthorizedScope()){
             if(isAccessRevoked(cause))onAccessRevoked?.();
-            else if(authCurrent())onUnconfirmedTransmission?.(cause);
+            else onUnconfirmedTransmission?.(cause);
           }
           return;
         }

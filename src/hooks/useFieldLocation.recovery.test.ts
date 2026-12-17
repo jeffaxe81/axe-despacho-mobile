@@ -145,6 +145,40 @@ describe("GPS watcher stops following an unconfirmed Central write",()=>{
     await vi.waitFor(()=>expect(revoked).toHaveBeenCalledTimes(1));
     expect(unconfirmed).not.toHaveBeenCalled();
   });
+  it.each(["TIMEOUT","GPS_UNCONFIRMED"])("requires fresh validation for late %s after reconnect in the same scope",async(code)=>{
+    const epoch=new SessionEpoch();epoch.grant(epoch.beginAuthentication());
+    const revoked=vi.fn(),unconfirmed=vi.fn();
+    let reject!:(error:unknown)=>void;
+    mock.record.mockReturnValueOnce(new Promise((_resolve,r)=>{reject=r;}));
+    useFieldLocation({enabled:true,teamId:9,organizationId:8,sessionEpoch:epoch,
+      onAccessRevoked:revoked,onUnconfirmedTransmission:unconfirmed});
+    await Promise.resolve();
+    mock.watch.mock.calls[0][1]({timestamp:Date.now(),coords:{latitude:-27.1,longitude:-48.6,accuracy:10}});
+    expect(mock.record).toHaveBeenCalledTimes(1);
+    epoch.invalidateSnapshot();epoch.invalidateSnapshot();
+    mock.cleanup?.();
+    const error=new ApiError("Delayed unconfirmed write",code);
+    reject(error);
+    await vi.waitFor(()=>expect(unconfirmed).toHaveBeenCalledWith(error));
+    expect(revoked).not.toHaveBeenCalled();
+  });
+  it.each(["403","TIMEOUT","GPS_UNCONFIRMED"])("ignores late %s after authorized tenant change",async(code)=>{
+    const epoch=new SessionEpoch();epoch.grant(epoch.beginAuthentication());
+    const revoked=vi.fn(),unconfirmed=vi.fn();
+    let reject!:(error:unknown)=>void;
+    mock.record.mockReturnValueOnce(new Promise((_resolve,r)=>{reject=r;}));
+    useFieldLocation({enabled:true,teamId:9,organizationId:8,sessionEpoch:epoch,
+      onAccessRevoked:revoked,onUnconfirmedTransmission:unconfirmed});
+    await Promise.resolve();
+    mock.watch.mock.calls[0][1]({timestamp:Date.now(),coords:{latitude:-27.1,longitude:-48.6,accuracy:10}});
+    expect(mock.record).toHaveBeenCalledTimes(1);
+    const next=epoch.changeScope();
+    mock.cleanup?.();
+    reject(new ApiError("Old scope response",code));
+    await Promise.resolve();await Promise.resolve();await Promise.resolve();
+    expect(unconfirmed).not.toHaveBeenCalled();expect(revoked).not.toHaveBeenCalled();
+    expect(epoch.isOperational(next)).toBe(true);
+  });
   it("never transmits an offline cached fix at watcher restart; accepts a new fix",async()=>{
     const epoch=new SessionEpoch();epoch.grant(epoch.beginAuthentication());
     mock.record.mockResolvedValueOnce({success:true});
