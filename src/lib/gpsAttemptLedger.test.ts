@@ -59,3 +59,26 @@ describe("GPS: no replay after reconnect, app pause, or consent toggle",()=>{
     expect(ledger.beginAttempt(3,27,fix(1_020_000),1_020_000)).toBe(true);
   });
 });
+
+describe("GPS: single active transport across watcher generations",()=>{
+  it("blocks a new scope and fresh sample until the old transport settles",()=>{
+    const ledger=new GpsAttemptLedger();
+    const release=ledger.acquireTransmission(1,9,fix(100_000),100_000);
+    expect(release).not.toBeNull();
+    expect(ledger.acquireTransmission(1,9,fix(125_000),125_000)).toBeNull();
+    expect(ledger.acquireTransmission(2,9,fix(125_000),125_000)).toBeNull();
+    release?.();
+    const next=ledger.acquireTransmission(2,9,fix(125_000),125_000);
+    expect(next).not.toBeNull();
+    release?.();
+    expect(ledger.acquireTransmission(3,9,fix(126_000),126_000)).toBeNull();
+    next?.();
+    expect(ledger.acquireTransmission(1,9,fix(126_000),126_000)).not.toBeNull();
+  });
+  it("does not replay the last attempted point after transport failure",()=>{
+    const ledger=new GpsAttemptLedger();
+    ledger.acquireTransmission(1,9,fix(100_000),100_000)?.();
+    expect(ledger.acquireTransmission(1,9,fix(100_000),120_000)).toBeNull();
+    expect(ledger.acquireTransmission(1,9,fix(120_000),120_000)).not.toBeNull();
+  });
+});
