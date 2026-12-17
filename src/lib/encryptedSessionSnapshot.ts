@@ -27,9 +27,12 @@ function aad(scope:AgentOfflineScope){return new TextEncoder().encode("AXE-OFFLI
 export class EncryptedSessionSnapshot {
   private key:Promise<CryptoKey>|null=null;
   private revision=0;
-  constructor(private readonly store:()=>Store,private readonly now=()=>Date.now()){}
+  private deadline=0;
+  private writing=false;
+  constructor(private readonly store:()=>Store,private readonly now=()=>Date.now(),
+    private readonly monotonic=()=>performance.now()){}
   clear():void{
-    this.revision++;this.key=null;
+    this.revision++;this.key=null;this.deadline=0;this.writing=false;
     try{this.store().removeItem(ENCRYPTED_SESSION_KEY);}catch{/* ciphertext is unreadable without key */}
   }
   async save(scope:AgentOfflineScope,rows:AgentOfflineAssignment[],verifiedAt:number|null,
@@ -37,9 +40,13 @@ export class EncryptedSessionSnapshot {
     if(!allowed())return false;
     const memory=temporary();
     saveVerifiedAssignmentSnapshot(memory,scope,rows,verifiedAt,this.now());
+    const initial=loadAuthorizedAssignmentSnapshot(memory,scope,this.now());
+    if(!initial)return false;
+    const deadline=this.monotonic()+initial.expiresAt-this.now();
     const bytes=new TextEncoder().encode(memory.getItem(agentOfflineKey(scope,"list"))!);
     if(bytes.length>MAX_PLAINTEXT)throw Error("Cache excessivo.");
     const ticket=++this.revision;
+    this.writing=true;
     try {
       this.key??=crypto.subtle.generateKey({name:"AES-GCM",length:256},false,["encrypt","decrypt"]);
       const key=await this.key;
@@ -47,20 +54,24 @@ export class EncryptedSessionSnapshot {
       const ciphertext=new Uint8Array(await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData:aad(scope),tagLength:128},key,bytes));
       if(ticket!==this.revision||!allowed())return false;
       // Revalidate expiry after asynchronous encryption; never renew it.
-      if(!loadAuthorizedAssignmentSnapshot(memory,scope,this.now()))return false;
+      if(this.monotonic()>=deadline||!loadAuthorizedAssignmentSnapshot(memory,scope,this.now()))return false;
       const encoded=JSON.stringify({v:1,iv:b64(iv),cipher:b64(ciphertext)});
       if(encoded.length>MAX_WIRE)throw Error("Cache excessivo.");
       this.store().setItem(ENCRYPTED_SESSION_KEY,encoded);
+      this.deadline=deadline;
       return true;
-    } finally {bytes.fill(0);}
+    } catch(error){
+      if(ticket===this.revision)this.clear();
+      throw error;
+    } finally {bytes.fill(0);if(ticket===this.revision)this.writing=false;}
   }
   async load(scope:AgentOfflineScope,allowed:()=>boolean=()=>true){
-    if(!allowed())return null;
+    if(!allowed()||this.writing)return null;
     const ticket=this.revision;
     try {
       const raw=this.store().getItem(ENCRYPTED_SESSION_KEY);
       if(!raw)return null;
-      if(!this.key||raw.length>MAX_WIRE)throw Error("Cache inválido.");
+      if(!this.key||this.monotonic()>=this.deadline||raw.length>MAX_WIRE)throw Error("Cache inválido.");
       const value=JSON.parse(raw);
       if(!value||typeof value!=="object"||Array.isArray(value)||
         Object.keys(value).sort().join(",")!=="cipher,iv,v"||value.v!==1||
@@ -71,6 +82,7 @@ export class EncryptedSessionSnapshot {
       const plain=new Uint8Array(await crypto.subtle.decrypt({name:"AES-GCM",iv,additionalData:aad(scope),tagLength:128},key,cipher));
       try {
         if(ticket!==this.revision||!allowed())return null;
+        if(this.monotonic()>=this.deadline)throw Error("Cache expirado.");
         const memory=temporary();
         memory.setItem(agentOfflineKey(scope,"list"),new TextDecoder("utf-8",{fatal:true}).decode(plain));
         const result=loadAuthorizedAssignmentSnapshot(memory,scope,this.now());
