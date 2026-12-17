@@ -14,6 +14,7 @@ final class AxeNativeFieldTransport {
     static final String COMMAND="/api/mobile/v1/incident-command";
     static final String GPS="/api/mobile/v1/gps";
     static final String SNAPSHOT="/api/mobile/v1/field-snapshot";
+    static final String IDENTITY="/api/mobile/v1/field-identity";
     static final int MAX_SNAPSHOT=262144;
     private AxeNativeFieldTransport(){}
     private static IllegalStateException denied(){return new IllegalStateException("Operação móvel não confirmada.");}
@@ -77,17 +78,18 @@ final class AxeNativeFieldTransport {
             if(!canonicalHandle(handle))throw denied();
             URL url=connection.getURL();
             boolean snapshot=SNAPSHOT.equals(path);
+            boolean readOnly=snapshot||IDENTITY.equals(path);
             if(!"https".equals(url.getProtocol())||!path.equals(url.getFile())||url.getUserInfo()!=null||url.getRef()!=null||
-                (!snapshot&&!GPS.equals(path)&&!COMMAND.equals(path))||
-                (snapshot?body!=null:body==null||body.length==0||body.length>AxeNativeHttpsExchange.MAX_BYTES))throw denied();
+                (!readOnly&&!GPS.equals(path)&&!COMMAND.equals(path))||
+                (readOnly?body!=null:body==null||body.length==0||body.length>AxeNativeHttpsExchange.MAX_BYTES))throw denied();
             connection.setInstanceFollowRedirects(false);
             connection.setUseCaches(false);
             connection.setConnectTimeout(10000);connection.setReadTimeout(10000);
-            connection.setRequestMethod(snapshot?"GET":"POST");
+            connection.setRequestMethod(readOnly?"GET":"POST");
             connection.setRequestProperty("Authorization","Bearer "+handle);
             connection.setRequestProperty("Accept",AxeNativeHttpsExchange.MEDIA);
             connection.setRequestProperty("Cache-Control","no-store");
-            if(!snapshot){
+            if(!readOnly){
                 connection.setDoOutput(true);
                 connection.setRequestProperty("Content-Type",AxeNativeHttpsExchange.MEDIA);
                 connection.setFixedLengthStreamingMode(body.length);
