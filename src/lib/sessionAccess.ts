@@ -22,7 +22,7 @@ export function isAccessRevoked(error: unknown): boolean {
  */
 const INVALID_SNAPSHOT_CODES = new Set([
   "INVALID_RESPONSE", "INVALID_TENANT_SELECTION", "INVALID_ASSIGNMENTS",
-  "TEAM_SCOPE_MISMATCH", "INCONSISTENT_TEAM_SNAPSHOT"
+  "TEAM_SCOPE_MISMATCH", "INCONSISTENT_TEAM_SNAPSHOT", "CONFLICT"
 ]);
 export function shouldDiscardAssignmentSnapshot(error: unknown): boolean {
   return isAccessRevoked(error) ||

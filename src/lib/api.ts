@@ -63,6 +63,11 @@ async function rpc<T>(method:"GET"|"POST",path:string,input?:unknown,organizatio
         ? "Sessão expirada ou não autenticada. Faça login novamente."
         : "Acesso não autorizado. Verifique seu perfil e organização ativa.", String(response.status));
     }
+    // Conflict is authoritative even when a reverse proxy replaces or stalls
+    // the response body. Discard the stale revision without retrying the POST.
+    if (response.status === 409) {
+      throw new ApiError("A ocorrência foi alterada. Atualize os dados antes de tentar novamente.", "CONFLICT");
+    }
     let payload:RpcEnvelope;
     try {payload=await response.json() as RpcEnvelope;}
     catch {

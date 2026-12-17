@@ -371,11 +371,17 @@ export default function App() {
     }
   }
   async function command(fn:()=>Promise<unknown>) {
-    const ticket=sessionEpoch.snapshot();
-    if(!controlsEnabled || commandOwner.current!==null || !sessionEpoch.isOperational(ticket))return;
+    const previousTicket=sessionEpoch.snapshot();
+    if(!controlsEnabled || commandOwner.current!==null || !sessionEpoch.isOperational(previousTicket))return;
     const owner=Symbol("field-command");
     commandOwner.current=owner;
+    // Fence an already in-flight poll synchronously, before React effect cleanup.
+    // The command must own a new epoch; a late pre-write read cannot restore controls.
+    const ticket=sessionEpoch.changeScope();
     setWorking(true);setMustValidate(true);setLastVerifiedAt(null);setMessage("");
+    // Even a lost response could have committed: the pre-write offline summary
+    // is no longer reliable. Never replay automatically on reconnect.
+    discardOfflineSummary();
     try {
       await fn();
       if(!sessionEpoch.isOperational(ticket))return;
@@ -396,9 +402,11 @@ export default function App() {
       if(isAccessRevoked(cause)){
         revokeLocalAccess("A central rejeitou a sessão ou as permissões durante a ação. Faça login novamente.");
       } else {
+        // Unknown outcomes require an explicit fresh read and fresh GPS consent.
+        setSharing(false);
         if(shouldDiscardAssignmentSnapshot(cause)){
           setRows([]);setTotalOccurrences(0);setActiveCount(0);setSelectedId(null);
-          discardOfflineSummary();setNote("");setSharing(false);
+          discardOfflineSummary();setNote("");
         }
         setMessage("Resultado da ação não confirmado. Consulte a central antes de tentar novamente.");
       }

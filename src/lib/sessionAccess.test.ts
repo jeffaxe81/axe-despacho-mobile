@@ -20,7 +20,7 @@ describe("mobile field session revocation", () => {
 });
 
 describe("T09 — descartar snapshot inválido sem inventar revogação",()=>{
-  it.each(["INVALID_RESPONSE","INVALID_TENANT_SELECTION","INVALID_ASSIGNMENTS","TEAM_SCOPE_MISMATCH","INCONSISTENT_TEAM_SNAPSHOT"])(
+  it.each(["INVALID_RESPONSE","INVALID_TENANT_SELECTION","INVALID_ASSIGNMENTS","TEAM_SCOPE_MISMATCH","INCONSISTENT_TEAM_SNAPSHOT","CONFLICT"])(
     "descarta dados não confiáveis em %s",(code)=>{
       const error=new ApiError("Dados inválidos",code);
       expect(shouldDiscardAssignmentSnapshot(error)).toBe(true);

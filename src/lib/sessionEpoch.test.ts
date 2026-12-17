@@ -219,3 +219,38 @@ describe("sign-in completion ownership",()=>{
     expect(working).toBe(false);
   });
 });
+
+describe("field command and reconnect fencing",()=>{
+  it("rotates scope before a POST so an outstanding pre-write poll cannot authorize the old revision",async()=>{
+    const fence=new SessionEpoch();
+    expect(fence.grant(fence.beginAuthentication())).toBe(true);
+    const readTicket=fence.snapshot();
+    const read=deferred<number>();
+    const stale=read.promise.then(revision=>fence.isOperational(readTicket)?revision:null);
+    const commandTicket=fence.changeScope();
+    const write=deferred<void>();
+    const current=write.promise.then(()=>fence.isOperational(commandTicket));
+    read.resolve(7);
+    expect(await stale).toBeNull();
+    write.resolve();
+    expect(await current).toBe(true);
+    expect(fence.isOperational(commandTicket)).toBe(true);
+  });
+  it("rejects a delayed write confirmation on reconnect without replaying the write",async()=>{
+    const fence=new SessionEpoch();
+    expect(fence.grant(fence.beginAuthentication())).toBe(true);
+    const commandTicket=fence.changeScope();
+    const pending=deferred<void>();
+    let submissions=0;
+    const submit=()=>{submissions++;return pending.promise.then(()=>fence.isOperational(commandTicket));};
+    const confirmation=submit();
+    fence.changeScope(); // offline
+    const reconnect=fence.changeScope(); // online
+    pending.resolve();
+    expect(await confirmation).toBe(false);
+    expect(submissions).toBe(1);
+    expect(fence.isOperational(reconnect)).toBe(true);
+    fence.revoke();
+    expect(fence.isOperational(reconnect)).toBe(false);
+  });
+});

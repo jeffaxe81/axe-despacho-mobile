@@ -149,6 +149,44 @@ describe("authenticated field queries",()=>{
     await expect(api.respond(8,100,true,7)).rejects.toMatchObject({code:"CONFLICT"});
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
+  it("treats HTTP conflict as authoritative without parsing or retrying the response",async()=>{
+    prepare();
+    const json=vi.fn(()=>new Promise<never>(()=>{}));
+    const fetchMock=vi.fn().mockResolvedValue({ok:false,status:409,json});
+    vi.stubGlobal("fetch",fetchMock);
+    await expect(api.transition(8,100,"aceita","em_atendimento","Equipe assumiu",7))
+      .rejects.toMatchObject({code:"CONFLICT"});
+    expect(json).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+  it("does not replay an ambiguous transition on reconnect; only a fresh read observes the committed revision",async()=>{
+    prepare();
+    let revision=7, status="aceita", writes=0;
+    const fetchMock=vi.fn(async (url:string,options:RequestInit)=>{
+      if(options.method==="POST"){
+        writes++;
+        const input=superjson.deserialize<{expectedStatusRevision:number;nextStatus:string}>(JSON.parse(options.body as string));
+        if(input.expectedStatusRevision!==revision)return {ok:false,status:409,json:async()=>({})};
+        revision++;status=input.nextStatus;
+        throw new TypeError("Response lost after simulated Central commit");
+      }
+      expect(new URL(url).pathname).toBe("/api/trpc/incidents.list");
+      return {ok:true,status:200,json:async()=>({result:{data:superjson.serialize({rows:[{incident:{id:100,status,statusRevision:revision}}],total:1})}})};
+    });
+    vi.stubGlobal("fetch",fetchMock);
+    await expect(api.transition(8,100,"aceita","em_atendimento","Equipe assumiu",7))
+      .rejects.toMatchObject({code:"NETWORK_ERROR"});
+    expect(writes).toBe(1);
+    const fresh=await api.assignments(8);
+    expect(fresh.rows[0].incident).toMatchObject({status:"em_atendimento",statusRevision:8});
+    expect(writes).toBe(1);
+    // A manually repeated old revision conflicts, and never mutates again.
+    await expect(api.transition(8,100,"aceita","em_atendimento","Equipe assumiu",7))
+      .rejects.toMatchObject({code:"CONFLICT"});
+    expect(writes).toBe(2);
+    expect(revision).toBe(8);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
   it("cancels queries before sending anything if switching tenant",async()=>{
     prepare();
     const fetchMock=vi.fn();
