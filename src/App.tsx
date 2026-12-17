@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./lib/api";
 import { activeAssigned, isFieldUser, statusLabels } from "./lib/contracts";
 import type { Access, AssignmentRow, FieldUser, IncidentStatus, TenantSelection } from "./lib/contracts";
-import { agentOfflineKey, loadAuthorizedAssignmentSnapshot, saveVerifiedAssignmentSnapshot } from "./lib/agentOffline";
+import {EncryptedSessionSnapshot} from "./lib/encryptedSessionSnapshot";
 import type { AgentOfflineAssignment, AgentOfflineScope } from "./lib/agentOffline";
 import { clearFieldSession } from "./lib/deviceStorage";
 import { useFieldLocation } from "./hooks/useFieldLocation";
@@ -60,7 +60,7 @@ export default function App() {
     setSharing(false);
     setMustValidate(true);
   });
-  const [persistOnDevice,setPersistOnDevice]=useState(false);
+  const encryptedSnapshot=useRef(new EncryptedSessionSnapshot(()=>window.sessionStorage)).current;
   const [savedRows,setSavedRows]=useState<AgentOfflineAssignment[]|null>(null);
   const [savedUntil,setSavedUntil]=useState<number|null>(null);
   const [message,setMessage]=useState("");
@@ -100,17 +100,18 @@ export default function App() {
   const revokeLocalAccess=useCallback((reason:string)=>{
     // Fence in-flight auth, incident reads and mutations before React renders.
     sessionEpoch.revoke();
+    encryptedSnapshot.clear();
     setLoading(false);setLoaded(true);
     setWorking(false);
     setSharing(false);setMustValidate(true);setLastVerifiedAt(null);
     setUser(null);setTenant(null);setOrgId(null);setAccess(null);
     setRows([]);setTotalOccurrences(0);setActiveCount(0);setSelectedId(null);
-    setSavedRows(null);setSavedUntil(null);setPersistOnDevice(false);
+    setSavedRows(null);setSavedUntil(null);
     setCopyMessage("");setNote("");setPassword("");
     setIncidentQuery("");setIncidentView("all");
     clearFieldSession();
     setMessage(reason);
-  },[sessionEpoch]);
+  },[sessionEpoch,encryptedSnapshot]);
 
   const onLocationAccessRevoked=useCallback(()=>{
     revokeLocalAccess("A central revogou a sessão ou o acesso ao GPS. Faça login novamente.");
@@ -122,6 +123,9 @@ export default function App() {
 
   const bootstrap=useCallback(async()=>{
     const ticket=sessionEpoch.beginAuthentication();
+    encryptedSnapshot.clear();
+    // Scrub legacy plaintext snapshots, not the durable logout fence.
+    clearFieldSession();
     // Do not attempt API auth from a different-origin Android/iOS WebView.
     if(Capacitor.isNativePlatform()){
       setUser(null);setTenant(null);setOrgId(null);setAccess(null);
@@ -133,7 +137,7 @@ export default function App() {
     // Never show the previous identity during an asynchronous revalidation.
     setUser(null);setTenant(null);setOrgId(null);setAccess(null);
     setRows([]);setSelectedId(null);setTotalOccurrences(0);setActiveCount(0);
-    setSavedRows(null);setSavedUntil(null);setPersistOnDevice(false);
+    setSavedRows(null);setSavedUntil(null);
     setCopyMessage("");
     setLoading(true);setMessage("");
     try {
@@ -187,7 +191,7 @@ export default function App() {
       // A stale bootstrap cannot dismiss the loading state of a newer login.
       if(sessionEpoch.isCurrent(ticket)){setLoading(false);setLoaded(true);}
     }
-  },[revokeLocalAccess,sessionEpoch]);
+  },[revokeLocalAccess,sessionEpoch,encryptedSnapshot]);
   useEffect(()=>{void bootstrap();},[bootstrap]);
   useEffect(()=>{
     const onFence=(event:StorageEvent)=>{
@@ -346,7 +350,7 @@ export default function App() {
       setUser(null);setAccess(null);setOrgId(null);setTenant(null);setRows([]);setTotalOccurrences(0);setActiveCount(0);setLastVerifiedAt(null);
       setPassword("");setSelectedId(null);setSavedRows(null);setSavedUntil(null);
       setIncidentQuery("");setIncidentView("all");
-      setPersistOnDevice(false);
+      
       if(sessionEpoch.isCurrent(ticket))setWorking(false);
     }
   }
@@ -381,31 +385,31 @@ export default function App() {
       if(sessionEpoch.isCurrent(ticket))setWorking(false);
     }
   }
-  function saveSummary() {
-    if(!scope || lastVerifiedAt===null || !isFieldSnapshotFresh(lastVerifiedAt,Date.now()) || !controlsEnabled ||
-      !sessionEpoch.isOperational(sessionEpoch.snapshot()))return;
+  async function saveSummary() {
+    const ticket=sessionEpoch.snapshot();
+    const allowed=()=>sessionEpoch.isOperational(ticket);
+    if(!scope || !controlsEnabled || !allowed())return;
     try {
-      saveVerifiedAssignmentSnapshot(persistOnDevice?localStorage:sessionStorage,scope,redacted(rows),lastVerifiedAt);
-      setCopyMessage("Resumo mínimo salvo; expira 15 minutos após a consulta à central, sem endereços ou dados de GPS.");
-    } catch {setCopyMessage("Não foi possível salvar a cópia temporária.");}
+      const saved=await encryptedSnapshot.save(scope,redacted(rows),lastVerifiedAt,allowed);
+      if(!allowed())return;
+      setCopyMessage(saved?"Resumo criptografado nesta aba; expira 15 minutos após a consulta à central.":"Resumo não salvo; atualize as ocorrências.");
+    } catch {if(allowed())setCopyMessage("Não foi possível salvar a cópia criptografada.");}
   }
-  function openSummary() {
-    if(!scope || !canField || logoutPending ||
-      !sessionEpoch.isOperational(sessionEpoch.snapshot()))return;
+  async function openSummary() {
+    const ticket=sessionEpoch.snapshot();
+    const allowed=()=>sessionEpoch.isOperational(ticket);
+    if(!scope||!canField||logoutPending||!allowed())return;
     try {
-      const snapshot=loadAuthorizedAssignmentSnapshot(persistOnDevice?localStorage:sessionStorage,scope);
+      const snapshot=await encryptedSnapshot.load(scope,allowed);
+      if(!allowed())return;
       setSavedRows(snapshot?.rows??null);
       setSavedUntil(snapshot?.expiresAt??null);
       setCopyMessage(snapshot?"Cópia somente leitura. Revalide com a central antes de operar.":"Não existe resumo válido ou ele expirou.");
-    } catch {setSavedRows(null);setSavedUntil(null);setCopyMessage("Cópia indisponível.");}
+    } catch {if(allowed()){setSavedRows(null);setSavedUntil(null);setCopyMessage("Cópia indisponível.");}}
   }
-  function togglePersistence(enabled:boolean) {
-    if(!enabled && scope){
-      try{localStorage.removeItem(agentOfflineKey(scope,"list"));}catch{/* storage unavailable */}
-    }
-    setPersistOnDevice(enabled);
-    setSavedRows(null);setSavedUntil(null);
-    setCopyMessage(enabled?"Modo persistente opcional. O resumo expira em 15 minutos.":"Persistência desativada e cópia do dispositivo apagada.");
+  function clearSummary(){
+    encryptedSnapshot.clear();setSavedRows(null);setSavedUntil(null);
+    setCopyMessage("Resumo removido; chave de criptografia descartada.");
   }
   function chooseOrg(value:number) {
     // Do not allow a forged or stale selector value to unlock scoped calls.
@@ -414,8 +418,9 @@ export default function App() {
       return;
     }
     sessionEpoch.changeScope();
+    encryptedSnapshot.clear();clearFieldSession();setSavedUntil(null);setCopyMessage("");
     setSharing(false);setMustValidate(true);setLastVerifiedAt(null);setRows([]);setSavedRows(null);
-    setSelectedId(null);setPersistOnDevice(false);setOrgId(value);
+    setSelectedId(null);setOrgId(value);
     setIncidentQuery("");setIncidentView("all");
   }
   const fieldProblem=loaded && user && !canField && Boolean(tenant && orgId);
@@ -524,10 +529,10 @@ export default function App() {
             <p className="hint">Segundo plano com tela bloqueada requer serviço nativo homologado, permissões e notificação persistente. Não está ativo na versão atual.</p>
           </section>
           <section className="panel">
-            <div className="section-head"><h2>Persistência opcional</h2><span className="pill">15 min</span></div>
+            <div className="section-head"><h2>Resumo offline criptografado</h2><span className="pill">15 min</span></div>
             <p className="hint">Salva só código, categoria e estado; nunca coordenadas, descrição, endereço, credenciais ou anexos. Não autoriza operação sem rede.</p>
-            <label className="toggle"><input type="checkbox" checked={persistOnDevice} onChange={e=>togglePersistence(e.target.checked)}/>Manter resumo após fechar a aba</label>
-            <div className="button-grid"><button className="secondary" disabled={!controlsEnabled} type="button" onClick={saveSummary}>Salvar resumo</button><button className="secondary" type="button" onClick={openSummary}>Ver resumo</button></div>
+            <p className="hint">Disponível nesta aba enquanto a sessão estiver ativa. Recarregar ou fechar a aba descarta a chave; o resumo não pode ser recuperado.</p>
+            <div className="button-grid"><button className="secondary" disabled={!controlsEnabled} type="button" onClick={()=>void saveSummary()}>Salvar resumo</button><button className="secondary" type="button" onClick={()=>void openSummary()}>Ver resumo</button><button className="secondary" type="button" onClick={clearSummary}>Apagar resumo</button></div>
             {copyMessage&&<p className="hint" role="status">{copyMessage}</p>}
             {savedRows&&savedUntil!==null&&clock<savedUntil&&Date.now()<savedUntil&&<div className="snapshot">{savedRows.map(x=><p key={x.id}>{x.code} · {x.category} · {x.status}</p>)}{savedRows.length===0&&<p>Resumo vazio.</p>}</div>}
           </section>
