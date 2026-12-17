@@ -40,3 +40,7 @@ npm run android:debug
 ```
 
 O workflow Android gera somente pacote de depuração. Os testes estáticos de segurança e o build Gradle verificam contratos e compilação; **não comprovam segurança criptográfica em aparelho físico nem disponibilidade da central**. Não instalar em operação de campo.
+
+## Prova de posse — macro-lote ML04.3
+
+Candidato offline `AxeDeviceProofMessage.java` serializa os campos fixos da PR Central #303 em UTF-8, com LF sem terminador final. `AxeDeviceProofSigner.java` prepara uma chave EC P-256 não exportável no Android Keystore, com provisionamento explícito, SHA256withECDSA e assinatura DER em base64url. A classe é restrita a APK debug, não possui plugin, não é chamada por Activity/WebView e não abre rede. O alias de laboratório não deve ser cadastrado na Central operacional. O harness Java testa a serialização, rejeição de campos inválidos e assinatura com uma chave efêmera JDK, não com Android Keystore. O build confirma compilação, não a execução real do provedor. A homologação física deve testar geração, assinatura, exclusão, erro de alias existente, perda de chave, expiração e rejeição de release; ainda não há acesso operacional, App Links ou troca de tokens.
