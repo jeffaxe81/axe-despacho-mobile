@@ -91,6 +91,23 @@ export function loadAuthorizedAssignmentSnapshot(storage: StoragePort, scope: Ag
   const envelope = read(storage, agentOfflineKey(scope, "list"), scope, validList, now);
   return envelope ? { rows: envelope.payload, expiresAt: envelope.expiresAt } : null;
 }
+/** Remove a rejected assignment summary from every applicable browser store,
+ * without touching other scopes or drafts. Attempt every store even if one
+ * is unavailable; false means the caller must block reopening until recovery.
+ */
+export function discardStoredAssignmentSummaries(scope: AgentOfflineScope,
+  stores: readonly (() => Pick<Storage, "getItem" | "removeItem">)[]): boolean {
+  const key = agentOfflineKey(scope, "list");
+  let cleared = true;
+  for (const getStore of stores) {
+    try {
+      const storage = getStore();
+      storage.removeItem(key);
+      if (storage.getItem(key) !== null) cleared = false;
+    } catch { cleared = false; }
+  }
+  return cleared;
+}
 /** F042: manual in-tab note draft, never a server event or a queued mutation. */
 export function saveAgentNoteDraft(storage: StoragePort, scope: AgentOfflineScope, incidentId: number, note: string, now = Date.now()) {
   if (typeof note !== "string" || note.trim().length < 3 || note.length > 1000)

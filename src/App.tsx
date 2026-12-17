@@ -3,7 +3,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { api } from "./lib/api";
 import { activeAssigned, isFieldUser, statusLabels } from "./lib/contracts";
 import type { Access, AssignmentRow, FieldUser, IncidentStatus, TenantSelection } from "./lib/contracts";
-import { agentOfflineKey, loadAuthorizedAssignmentSnapshot, saveLastAuthorizedAssignments } from "./lib/agentOffline";
+import { agentOfflineKey, discardStoredAssignmentSummaries, loadAuthorizedAssignmentSnapshot, saveLastAuthorizedAssignments } from "./lib/agentOffline";
 import type { AgentOfflineAssignment, AgentOfflineScope } from "./lib/agentOffline";
 import { clearFieldSession } from "./lib/deviceStorage";
 import { useFieldLocation } from "./hooks/useFieldLocation";
@@ -63,6 +63,7 @@ export default function App() {
     setLastVerifiedAt(null);
   });
   const [persistOnDevice,setPersistOnDevice]=useState(false);
+  const invalidatedSummaries=useRef(new Set<string>());
   const [savedRows,setSavedRows]=useState<AgentOfflineAssignment[]|null>(null);
   const [savedUntil,setSavedUntil]=useState<number|null>(null);
   const [message,setMessage]=useState("");
@@ -96,6 +97,14 @@ export default function App() {
     if (!user?.teamId || !orgId || !user.active) return null;
     return {userId:user.id,organizationId:orgId,teamId:user.teamId};
   },[user?.id,user?.teamId,user?.active,orgId]);
+
+  const discardOfflineSummary=useCallback(()=>{
+    if(scope){
+      invalidatedSummaries.current.add(agentOfflineKey(scope,"list"));
+      discardStoredAssignmentSummaries(scope,[()=>window.sessionStorage,()=>window.localStorage]);
+    }
+    setSavedRows(null);setSavedUntil(null);setCopyMessage("");
+  },[scope]);
 
   // Revoking a session must erase incident details and all offline summaries,
   // not merely disable command buttons. No automatic write/retry is attempted.
@@ -270,7 +279,7 @@ export default function App() {
         setMustValidate(true);setLastVerifiedAt(null);setSharing(false);
         if(shouldDiscardAssignmentSnapshot(cause)) {
           setRows([]);setTotalOccurrences(0);setActiveCount(0);setSelectedId(null);
-          setSavedRows(null);setSavedUntil(null);setNote("");
+          discardOfflineSummary();setNote("");
         }
         setMessage("Não foi possível validar as atribuições na central: "+errorText(cause));
       } finally {
@@ -286,7 +295,7 @@ export default function App() {
       controller?.abort();
       window.clearInterval(timer);
     };
-  },[canField,orgId,online,foreground,native,user?.id,user?.teamId,working,refreshSequence,revokeLocalAccess,sessionEpoch]);
+  },[canField,orgId,online,foreground,native,user?.id,user?.teamId,working,refreshSequence,revokeLocalAccess,sessionEpoch,discardOfflineSummary]);
   useEffect(()=>{setNote("");},[selected?.incident.id]);
   useEffect(()=>{
     if(savedUntil===null)return;
@@ -389,7 +398,7 @@ export default function App() {
       } else {
         if(shouldDiscardAssignmentSnapshot(cause)){
           setRows([]);setTotalOccurrences(0);setActiveCount(0);setSelectedId(null);
-          setSavedRows(null);setSavedUntil(null);setNote("");setSharing(false);
+          discardOfflineSummary();setNote("");setSharing(false);
         }
         setMessage("Resultado da ação não confirmado. Consulte a central antes de tentar novamente.");
       }
@@ -405,7 +414,14 @@ export default function App() {
     const verifiedAt=offlineSummaryVerificationTime(controlsEnabled,!document.hidden,lastVerifiedAt,Date.now());
     if(!scope || verifiedAt===null || !sessionEpoch.isOperational(sessionEpoch.snapshot()))return;
     try {
+      const key=agentOfflineKey(scope,"list");
+      if(invalidatedSummaries.current.has(key) &&
+        !discardStoredAssignmentSummaries(scope,[()=>window.sessionStorage,()=>window.localStorage])){
+        setCopyMessage("Não foi possível apagar a cópia inválida. O resumo permanece bloqueado.");
+        return;
+      }
       saveLastAuthorizedAssignments(persistOnDevice?localStorage:sessionStorage,scope,redacted(rows),verifiedAt);
+      invalidatedSummaries.current.delete(key);
       setCopyMessage("Resumo mínimo salvo por até 15 minutos, sem endereços ou dados de GPS.");
     } catch {setCopyMessage("Não foi possível salvar a cópia temporária.");}
   }
@@ -413,6 +429,11 @@ export default function App() {
     if(!scope || !canField || logoutPending ||
       !sessionEpoch.isOperational(sessionEpoch.snapshot()))return;
     try {
+      if(invalidatedSummaries.current.has(agentOfflineKey(scope,"list"))){
+        setSavedRows(null);setSavedUntil(null);
+        setCopyMessage("Resumo anterior descartado. Valide e salve um novo resumo.");
+        return;
+      }
       const snapshot=loadAuthorizedAssignmentSnapshot(persistOnDevice?localStorage:sessionStorage,scope);
       setSavedRows(snapshot?.rows??null);
       setSavedUntil(snapshot?.expiresAt??null);

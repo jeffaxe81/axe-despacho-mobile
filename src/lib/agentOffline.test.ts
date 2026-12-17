@@ -3,7 +3,7 @@ import { offlineSummaryVerificationTime } from "./clientFreshness";
 import {
   agentOfflineKey, AGENT_OFFLINE_TTL_MS, loadLastAuthorizedAssignments,
   saveLastAuthorizedAssignments, saveAgentNoteDraft, loadAgentNoteDraft,
-  deleteAgentNoteDraft,
+  deleteAgentNoteDraft, discardStoredAssignmentSummaries,
 } from "./agentOffline";
 const scope = { userId: 9, organizationId: 2, teamId: 3 };
 function memory() {
@@ -154,4 +154,37 @@ it("repeated offline saves preserve the original server verification deadline",(
   expect(loadLastAuthorizedAssignments(s,scope,verifiedAt+AGENT_OFFLINE_TTL_MS-1)).toHaveLength(1);
   expect(loadLastAuthorizedAssignments(s,scope,verifiedAt+AGENT_OFFLINE_TTL_MS)).toHaveLength(0);
   expect(s.getItem(agentOfflineKey(scope,"list"))).toBeNull();
+});
+
+describe("rejected live snapshot invalidates both offline stores", () => {
+  it("removes both copies while preserving another scope and draft", () => {
+    const tab = memory(), device = memory();
+    const other = { ...scope, organizationId: 4 };
+    for (const store of [tab, device]) {
+      saveLastAuthorizedAssignments(store, scope, rows, 1000);
+      saveLastAuthorizedAssignments(store, other, rows, 1000);
+      saveAgentNoteDraft(store, scope, 15, "Rascunho local", 1000);
+    }
+    expect(discardStoredAssignmentSummaries(scope, [() => tab, () => device])).toBe(true);
+    for (const store of [tab, device]) {
+      expect(loadLastAuthorizedAssignments(store, scope, 1001)).toEqual([]);
+      expect(loadLastAuthorizedAssignments(store, other, 1001)).toHaveLength(1);
+      expect(loadAgentNoteDraft(store, scope, 15, 1001)).toBe("Rascunho local");
+    }
+  });
+  it("continues clearing accessible stores when another fails", () => {
+    const device = memory();
+    saveLastAuthorizedAssignments(device, scope, rows, 1000);
+    expect(discardStoredAssignmentSummaries(scope, [
+      () => { throw new Error("storage unavailable"); }, () => device,
+    ])).toBe(false);
+    expect(loadLastAuthorizedAssignments(device, scope, 1001)).toEqual([]);
+  });
+  it("rejects a silent removal failure", () => {
+    const tab = memory();
+    saveLastAuthorizedAssignments(tab, scope, rows, 1000);
+    expect(discardStoredAssignmentSummaries(scope, [
+      () => ({ getItem: tab.getItem, removeItem: () => {} }),
+    ])).toBe(false);
+  });
 });
