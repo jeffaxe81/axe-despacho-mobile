@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { offlineSummaryVerificationTime } from "./clientFreshness";
 import {
   agentOfflineKey, AGENT_OFFLINE_TTL_MS, loadLastAuthorizedAssignments,
   saveLastAuthorizedAssignments, saveAgentNoteDraft, loadAgentNoteDraft,
@@ -139,4 +140,18 @@ describe("F09/F10 — paridade de gravação offline", () => {
     expect(s.getItem(agentOfflineKey(scope, "list"))).not.toContain("NUNCA_PERSISTIR");
     expect(loadLastAuthorizedAssignments(s, scope, 1001)).toHaveLength(1);
   });
+});
+
+it("repeated offline saves preserve the original server verification deadline",()=>{
+  const s=memory();
+  const verifiedAt=1000;
+  for(const clickedAt of [1001,45_999,46_000]){
+    const capture=offlineSummaryVerificationTime(true,true,verifiedAt,clickedAt);
+    expect(capture).toBe(verifiedAt);
+    if(capture===null)throw new Error("expected fresh snapshot");
+    saveLastAuthorizedAssignments(s,scope,rows,capture);
+  }
+  expect(loadLastAuthorizedAssignments(s,scope,verifiedAt+AGENT_OFFLINE_TTL_MS-1)).toHaveLength(1);
+  expect(loadLastAuthorizedAssignments(s,scope,verifiedAt+AGENT_OFFLINE_TTL_MS)).toHaveLength(0);
+  expect(s.getItem(agentOfflineKey(scope,"list"))).toBeNull();
 });

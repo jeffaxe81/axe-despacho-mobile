@@ -19,7 +19,7 @@ import { loadVerifiedTeamSnapshot } from "./lib/teamSnapshot";
 import { ApiError } from "./lib/api";
 import { isAccessRevoked } from "./lib/sessionAccess";
 import { SessionEpoch } from "./lib/sessionEpoch";
-import { FIELD_REFRESH_INTERVAL_MS,isFieldSnapshotFresh,shouldQueryLiveAssignments,timeSinceVerification } from "./lib/clientFreshness";
+import { FIELD_REFRESH_INTERVAL_MS,isFieldSnapshotFresh,offlineSummaryVerificationTime,shouldQueryLiveAssignments,timeSinceVerification } from "./lib/clientFreshness";
 import {fieldOperationalState} from "./lib/fieldOperationalState";
 const GpsPrecisionMonitor = lazy(() => import("./components/GpsPrecisionMonitor").then(m => ({default:m.GpsPrecisionMonitor})));
 const GpsQualityAssistant = lazy(() => import("./components/GpsQualityAssistant").then(m => ({default:m.GpsQualityAssistant})));
@@ -398,10 +398,10 @@ export default function App() {
     }
   }
   function saveSummary() {
-    if(!scope || mustValidate || !online || !canField || conflict || logoutPending ||
-      !sessionEpoch.isOperational(sessionEpoch.snapshot()))return;
+    const verifiedAt=offlineSummaryVerificationTime(controlsEnabled,!document.hidden,lastVerifiedAt,Date.now());
+    if(!scope || verifiedAt===null || !sessionEpoch.isOperational(sessionEpoch.snapshot()))return;
     try {
-      saveLastAuthorizedAssignments(persistOnDevice?localStorage:sessionStorage,scope,redacted(rows));
+      saveLastAuthorizedAssignments(persistOnDevice?localStorage:sessionStorage,scope,redacted(rows),verifiedAt);
       setCopyMessage("Resumo mínimo salvo por até 15 minutos, sem endereços ou dados de GPS.");
     } catch {setCopyMessage("Não foi possível salvar a cópia temporária.");}
   }
