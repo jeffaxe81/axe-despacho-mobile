@@ -86,7 +86,10 @@ describe("native OAuth callback bridge remains offline and fail-closed",()=>{
     expect(installer).toContain('"AxeNativeBoundSession.java"');
     expect(verify).toContain("AxeNativeBoundSession.java");
     expect(native).toContain("ApplicationInfo.FLAG_DEBUGGABLE");
-    expect(native).toContain("AxeNativeSessionVault.storeTrustedNativeOnly");
+    expect(native).toContain("AxeNativeSessionVault.currentWriteGeneration()");
+    expect(native).toContain("AxeNativeSessionVault.storeIfGeneration(context,generation,material)");
+    expect(native).not.toContain("AxeNativeSessionVault.storeTrustedNativeOnly");
+    expect(native).toContain("authorized && generation==AxeNativeSessionVault.currentWriteGeneration()");
     expect(native).toContain("AxeNativeSessionVault.readTrustedNativeOnly");
     expect(native).toContain("AxeNativeDeviceKey.signSessionProbe");
     expect(native).toContain("Arrays.fill(material,(byte)0)");

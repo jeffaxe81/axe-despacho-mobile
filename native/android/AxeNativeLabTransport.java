@@ -139,6 +139,21 @@ final class AxeNativeLabTransport implements AxeNativeBoundSession.Transport,Axe
                 "{\"authorized\":true,\"labOnly\":false}".getBytes(StandardCharsets.UTF_8));
             boolean denied=false;
             try{bad.probe(handle,q,p);}catch(IllegalStateException expected){denied=true;}
+            // Reject malformed or ambiguous response shapes and verify that raw
+            // buffers are cleared on both successful and rejected responses.
+            String[] invalidResponses={
+                "{\"authorized\":\"true\",\"labOnly\":true}",
+                "{\"authorized\":true,\"labOnly\":true,\"extra\":1}",
+                "{\"authorized\":true,\"labOnly\":true} trailing"
+            };
+            for(String invalidResponse:invalidResponses){
+                byte[] raw=invalidResponse.getBytes(StandardCharsets.UTF_8);
+                AxeNativeLabTransport malformed=new AxeNativeLabTransport(context,(path,body)->raw);
+                boolean rejected=false;
+                try{malformed.probe(handle,q,p);}catch(IllegalStateException expected){rejected=true;}
+                for(byte b:raw)if(b!=0)rejected=false;
+                denied &= rejected;
+            }
             Arrays.fill(handle,(byte)0);
             return success&&denied;
         }catch(Exception ignored){return false;}

@@ -80,6 +80,7 @@ final class AxeNativeBoundSession {
     static synchronized boolean probe(Context context,String approvedDevice,long userId,long orgId,long teamId,
         Transport transport) throws Exception {
         debugOnly(context);
+        Object generation=AxeNativeSessionVault.currentWriteGeneration();
         byte[] material=AxeNativeSessionVault.readTrustedNativeOnly(context);
         try{
             String credential=handle(material);
@@ -89,7 +90,9 @@ final class AxeNativeBoundSession {
             String nonce=transport.challenge(material,spki);
             AxeNativeDeviceKey.Proof proof=AxeNativeDeviceKey.signSessionProbe(credential,nonce,userId,orgId,teamId);
             if(!proof.deviceId.equals(approvedDevice))throw new IllegalStateException("Dispositivo divergente.");
-            return transport.probe(material,nonce,proof);
+            boolean authorized=transport.probe(material,nonce,proof);
+            // A successful response is only relevant to the session that started it.
+            return authorized && generation==AxeNativeSessionVault.currentWriteGeneration();
         }finally{Arrays.fill(material,(byte)0);}
     }
 }
