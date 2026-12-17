@@ -19,7 +19,7 @@ export function validateCandidateFieldSnapshot(payload:unknown,teamId:number):Te
   for(const [index,row] of verified.rows.entries()){
     if(Object.keys(row).join(",")!=="incident"||
       Object.keys(row.incident).sort().join(",")!=="address,assignedTeamId,category,code,description,id,priority,status,statusRevision"||
-      row.incident.statusRevision===undefined||
+      (row.incident.statusRevision===undefined||row.incident.statusRevision<=0)||
       active(row.incident.status)!==(index<expectedVisible))deny();
   }
   return {rows:verified.rows,total:verified.total,activeCount};
