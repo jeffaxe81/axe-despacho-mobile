@@ -12,6 +12,13 @@ describe("AXED-F046 — conferência manual de snapshot com servidor",()=>{
       expect.objectContaining({id:3,kind:"added"}),
     ]));
   });
+  it("detecta categoria alterada sem propor reenvio de eventos",()=>{
+    const original=assignment(1,"aceita");
+    const result=compareAgentOfflineAssignments([original],[{...original,category:"Apoio"}]);
+    expect(result).toMatchObject({changed:1,unchanged:0});
+    expect(result.differences).toHaveLength(1);
+    expect(result.differences[0]).toMatchObject({id:1,kind:"changed"});
+  });
   it("sinaliza inalterado sem propor nenhuma mutação",()=>{
     const result=compareAgentOfflineAssignments([assignment(1,"aceita")],[assignment(1,"aceita")]);
     expect(result).toEqual({changed:0,removed:0,added:0,unchanged:1,differences:[]});
