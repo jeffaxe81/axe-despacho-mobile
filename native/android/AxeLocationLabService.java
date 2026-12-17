@@ -51,6 +51,7 @@ public final class AxeLocationLabService extends Service implements LocationList
             stopSelf();
             return START_NOT_STICKY;
         }
+        if (running) return START_NOT_STICKY;
         try {
             createChannel();
             Notification notification = notification();
@@ -105,11 +106,11 @@ public final class AxeLocationLabService extends Service implements LocationList
 
     @Override
     public void onProviderDisabled(String provider) {
-        if (locationManager != null
-                && !locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)
-                && !locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) {
-            stopSelf();
-        }
+        try {
+            if (!hasLocationPermission() || locationManager == null ||
+                (!locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)
+                 && !locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER))) stopSelf();
+        } catch (Exception ignored) { stopSelf(); }
     }
 
     @Override
@@ -162,6 +163,7 @@ public final class AxeLocationLabService extends Service implements LocationList
                 .setSmallIcon(android.R.drawable.ic_menu_mylocation)
                 .setContentTitle("AXE Despacho - TESTE GPS")
                 .setContentText("Rastreamento local de laboratório. Nenhum dado enviado.")
+                .setVisibility(Notification.VISIBILITY_PRIVATE)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
                 .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Encerrar teste GPS", stopAction)
