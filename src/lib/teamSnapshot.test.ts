@@ -262,3 +262,31 @@ describe("reconnect: all-or-nothing grouped reads",()=>{
     expect(allocated.every(signal=>signal.aborted)).toBe(true);
   });
 });
+
+describe("simultaneous distribution and vehicle consistency",()=>{
+  const withVehicle=(id:number,status:State,revision:number,vehicleId:number|null)=>({
+    incident:{...incident(id,status,revision).incident,assignedVehicleId:vehicleId},
+  });
+  it("rejects inconsistent vehicle data at the same incident revision across pages",async()=>{
+    const main=withVehicle(101,"aceita",9,20);
+    const stale=withVehicle(101,"aceita",9,21);
+    await expect(loadVerifiedTeamSnapshot(teamId,reader(page([main]),{aceita:page([stale])})))
+      .rejects.toMatchObject({code:"INCONSISTENT_TEAM_SNAPSHOT"});
+  });
+  it("does not hide a simultaneous active incident when each has its own vehicle",async()=>{
+    const first=withVehicle(101,"aceita",9,20);
+    const second=withVehicle(102,"em_atendimento",12,21);
+    const result=await loadVerifiedTeamSnapshot(teamId,reader(page([first,second]),{
+      aceita:page([first]),em_atendimento:page([second]),
+    }));
+    expect(result).toMatchObject({activeCount:2,total:2,rows:[first,second]});
+  });
+  it("recognizes vehicle removal as an inconsistent snapshot, then accepts fresh matching reads",async()=>{
+    const old=withVehicle(101,"pausada",9,20);
+    const updated=withVehicle(101,"pausada",10,null);
+    await expect(loadVerifiedTeamSnapshot(teamId,reader(page([old]),{pausada:page([updated])})))
+      .rejects.toMatchObject({code:"INCONSISTENT_TEAM_SNAPSHOT"});
+    expect(await loadVerifiedTeamSnapshot(teamId,reader(page([updated]),{pausada:page([updated])})))
+      .toMatchObject({activeCount:1,rows:[updated]});
+  });
+});

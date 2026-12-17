@@ -16,7 +16,7 @@ function sameIncident(a:AssignmentRow,b:AssignmentRow):boolean {
   // misleading view of an incident's address/category/priority. Treat any
   // mismatch within the returned first-page overlap as an unverified read.
   return x.id===y.id && x.status===y.status && x.statusRevision===y.statusRevision &&
-    x.assignedTeamId===y.assignedTeamId && x.code===y.code &&
+    x.assignedTeamId===y.assignedTeamId && x.assignedVehicleId===y.assignedVehicleId && x.code===y.code &&
     x.priority===y.priority && x.category===y.category &&
     x.address===y.address && x.description===y.description;
 }

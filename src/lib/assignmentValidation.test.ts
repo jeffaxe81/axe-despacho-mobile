@@ -47,3 +47,16 @@ describe("fail-closed field assignment response", () => {
     catch (error) { expect(error).toMatchObject({ code: "INVALID_ASSIGNMENTS" }); }
   });
 });
+
+describe("vehicle DTO integrity",()=>{
+  it.each([undefined,null,15])("accepts optional, unassigned or valid vehicle %s",vehicleId=>{
+    const f=fixture();
+    const payload={...f,rows:[{incident:{...f.rows[0].incident,assignedVehicleId:vehicleId}}]};
+    expect(validateAssignmentResult(payload,9)).toEqual(payload);
+  });
+  it.each([0,-1,1.5,Number.NaN,Number.MAX_SAFE_INTEGER+1,"15",{},[]])("rejects malformed vehicle %j",vehicleId=>{
+    const f=fixture();
+    const payload={...f,rows:[{incident:{...f.rows[0].incident,assignedVehicleId:vehicleId}}]};
+    expect(()=>validateAssignmentResult(payload,9)).toThrow(/contrato mobile/);
+  });
+});

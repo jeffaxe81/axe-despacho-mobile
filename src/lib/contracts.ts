@@ -11,7 +11,7 @@ export type Access = { permissions:string[] };
 export type Incident = {
   id:number; code:string; status:IncidentStatus; priority:Priority;
   category:string; address:string; description:string;
-  assignedTeamId:number|null; statusRevision?:number;
+  assignedTeamId:number|null; assignedVehicleId?:number|null; statusRevision?:number;
 };
 export type AssignmentRow = { incident:Incident };
 export type AssignmentResult = { rows:AssignmentRow[]; total:number };
