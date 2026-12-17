@@ -36,21 +36,7 @@ final class AxeNativeSnapshotLabClient {
             tm.init(trust);SSLContext tls=SSLContext.getInstance("TLS");tls.init(null,tm.getTrustManagers(),null);
             connection=(HttpsURLConnection)endpoint.openConnection(Proxy.NO_PROXY);
             connection.setSSLSocketFactory(tls.getSocketFactory());
-            connection.setInstanceFollowRedirects(false);connection.setUseCaches(false);
-            connection.setConnectTimeout(10000);connection.setReadTimeout(10000);
-            connection.setRequestMethod("GET");
-            connection.setRequestProperty("Authorization","Bearer "+handle);
-            connection.setRequestProperty("Accept",AxeNativeHttpsExchange.MEDIA);
-            connection.setRequestProperty("Cache-Control","no-store");
-            if(connection.getResponseCode()!=200||!AxeNativeHttpsExchange.MEDIA.equals(connection.getContentType())||
-                !"no-store".equals(connection.getHeaderField("Cache-Control"))||
-                connection.getHeaderField("Content-Encoding")!=null)throw new IOException("Snapshot denied");
-            long length=connection.getContentLengthLong();
-            if(length<=0||length>MAX_BYTES)throw new IOException("Snapshot length invalid");
-            try(InputStream in=connection.getInputStream()){
-                reply=in.readNBytes((int)length+1);
-                if(reply.length!=length)throw new IOException("Snapshot incomplete");
-            }
+            reply=AxeNativeFieldTransport.request(connection,AxeNativeFieldTransport.SNAPSHOT,handle,null);
             // Digest only: parent compares exact bytes with authorized database snapshot.
             byte[] hash=MessageDigest.getInstance("SHA-256").digest(reply);
             StringBuilder hex=new StringBuilder();
