@@ -32,6 +32,17 @@ describe("GPS: no replay after reconnect, app pause, or consent toggle",()=>{
     expect(ledger.beginAttempt(1,9,fix(100_000),100_000)).toBe(true);
     expect(ledger.beginAttempt(1,9,fix(100_000),120_000)).toBe(false);
   });
+  it("fails closed under scope saturation instead of evicting a replayable fix",()=>{
+    const ledger=new GpsAttemptLedger();
+    for(let org=1;org<=16;org++)
+      expect(ledger.beginAttempt(org,9,fix(100_000),100_000)).toBe(true);
+    expect(ledger.beginAttempt(17,9,fix(100_000),100_000)).toBe(false);
+    expect(ledger.beginAttempt(1,9,fix(100_000),120_000)).toBe(false);
+    expect(ledger.beginAttempt(17,9,fix(130_000),130_000)).toBe(false);
+    expect(ledger.beginAttempt(17,9,fix(130_001),130_001)).toBe(true);
+    expect(ledger.beginAttempt(1,9,fix(100_000),130_001)).toBe(false);
+    expect(ledger.beginAttempt(1,9,fix(100_000),120_000)).toBe(false);
+  });
   it("rejects invalid clock readings and prehistoric GPS captures",()=>{
     expect(validLocation(fix(-1),0)).toBe(false);
     expect(validLocation(fix(0),Number.NaN)).toBe(false);

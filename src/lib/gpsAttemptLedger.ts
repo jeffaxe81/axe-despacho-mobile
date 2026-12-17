@@ -64,21 +64,27 @@ export function shouldAttemptFreshLocation(
  */
 export class GpsAttemptLedger {
   private readonly attempts = new Map<string, Attempt>();
+  private latestNow: number | null = null;
 
   beginAttempt(organizationId:number, teamId:number, fix:LocationFix, now:number):boolean {
     if (!Number.isSafeInteger(organizationId) || organizationId<=0 ||
         !Number.isSafeInteger(teamId) || teamId<=0) return false;
+    if(!Number.isFinite(now)||now<0||(this.latestNow!==null&&now<this.latestNow))return false;
+    if(!validLocation(fix,now))return false;
+    // Clock rollback must not reopen a freshness window after pruning.
+    this.latestNow=now;
     const key=`${organizationId}:${teamId}`;
     const previous=this.attempts.get(key);
     if (!shouldAttemptFreshLocation(previous?.sentAt??null, previous?.fixAt??null, fix, now)) return false;
-    // Book the attempt before any asynchronous API call; never retry a
-    // possibly successful write, even when the response is lost.
-    this.attempts.delete(key);
-    this.attempts.set(key,{sentAt:now,fixAt:fix.timestamp});
-    if(this.attempts.size>MAX_SCOPES){
-      const oldest=this.attempts.keys().next().value;
-      if(oldest!==undefined)this.attempts.delete(oldest);
+    // Never evict a scope whose previous fix is still eligible for replay.
+    // Only reclaim a record once both its throttle and freshness windows end.
+    for(const [scope,attempt] of this.attempts){
+      if(now-attempt.sentAt>=INTERVAL_MS && now-attempt.fixAt>MAX_AGE_MS)
+        this.attempts.delete(scope);
     }
+    if(!this.attempts.has(key) && this.attempts.size>=MAX_SCOPES)return false;
+    // Book before asynchronous I/O; an uncertain response must not replay.
+    this.attempts.set(key,{sentAt:now,fixAt:fix.timestamp});
     return true;
   }
 }

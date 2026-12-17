@@ -102,6 +102,26 @@ final class AxeNativeSessionVault {
         return readMaterial(preferences(context),KEY_ALIAS);
     }
 
+    /** Compare under the vault lock: a delayed response cannot restore a
+     * session cleared or replaced while the request was in flight.
+     * A null replacement discards only the matching old material. */
+    static synchronized boolean replaceIfCurrent(Context context,byte[] expected,byte[] replacement) throws Exception {
+        return replaceMaterialIfCurrent(preferences(context),KEY_ALIAS,expected,replacement);
+    }
+    private static boolean replaceMaterialIfCurrent(SharedPreferences prefs,String alias,byte[] expected,byte[] replacement) throws Exception {
+        if(!prefs.contains(IV_KEY)&&!prefs.contains(CIPHER_KEY))return false;
+        byte[] current=readMaterial(prefs,alias);
+        try {
+            if(!java.security.MessageDigest.isEqual(expected,current))return false;
+            if(replacement==null)clearMaterial(prefs,alias);
+            else {
+                try {storeMaterial(prefs,alias,replacement);}
+                catch(Exception failed){clearMaterial(prefs,alias);throw failed;}
+            }
+            return true;
+        } finally {Arrays.fill(current,(byte)0);}
+    }
+
     private static byte[] readMaterial(SharedPreferences prefs,String alias) throws Exception {
         if (!prefs.contains(IV_KEY) && !prefs.contains(CIPHER_KEY))
             throw new IllegalStateException("Nenhuma sessão nativa.");
@@ -193,7 +213,19 @@ final class AxeNativeSessionVault {
             boolean oversizedRejected=false;
             try {byte[] unexpected=readMaterial(prefs,alias);Arrays.fill(unexpected,(byte)0);}
             catch(Exception expected){oversizedRejected=true;}
-            passed=matches&&fresh&&tamperWiped&&partialWiped&&oversizedRejected&&!prefs.contains(CIPHER_KEY);
+            boolean oversizedWiped=oversizedRejected&&!prefs.contains(CIPHER_KEY);
+            byte[] successor="QQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQ".getBytes(StandardCharsets.US_ASCII);
+            storeMaterial(prefs,alias,synthetic);
+            boolean replaced=replaceMaterialIfCurrent(prefs,alias,synthetic,successor);
+            boolean staleRejected=!replaceMaterialIfCurrent(prefs,alias,synthetic,null);
+            byte[] latest=readMaterial(prefs,alias);
+            boolean successorPreserved=Arrays.equals(successor,latest);
+            Arrays.fill(latest,(byte)0);
+            boolean loggedOut=replaceMaterialIfCurrent(prefs,alias,successor,null);
+            boolean noRestore=!replaceMaterialIfCurrent(prefs,alias,successor,synthetic);
+            Arrays.fill(successor,(byte)0);
+            passed=matches&&fresh&&tamperWiped&&partialWiped&&oversizedWiped&&
+                replaced&&staleRejected&&successorPreserved&&loggedOut&&noRestore&&!prefs.contains(CIPHER_KEY);
         }catch(Exception ignored){passed=false;}
         finally{
             Arrays.fill(synthetic,(byte)0);

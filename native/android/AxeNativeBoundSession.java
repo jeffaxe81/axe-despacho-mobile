@@ -15,6 +15,9 @@ final class AxeNativeBoundSession {
         String challenge(byte[] handle,String publicKeySpki) throws Exception;
         boolean probe(byte[] handle,String nonce,AxeNativeDeviceKey.Proof proof) throws Exception;
     }
+    interface RotationTransport {
+        byte[] rotate(byte[] handle,AxeNativeDeviceKey.Proof proof) throws Exception;
+    }
     private static void debugOnly(Context context){
         if((context.getApplicationInfo().flags&ApplicationInfo.FLAG_DEBUGGABLE)==0)
             throw new IllegalStateException("Autenticação nativa restrita ao laboratório.");
@@ -40,6 +43,35 @@ final class AxeNativeBoundSession {
                 AxeNativeSessionVault.storeTrustedNativeOnly(context,material);
             }finally{if(material!=null)Arrays.fill(material,(byte)0);}
         });
+    }
+    /** Native-only, one-attempt rotation. A lost response may mean that the
+     * server already retired the old handle. Never replay or restore it. */
+    static synchronized void rotate(Context context,String approvedDevice,long userId,long orgId,long teamId,
+        RotationTransport transport) throws Exception {
+        debugOnly(context);
+        byte[] current=AxeNativeSessionVault.readTrustedNativeOnly(context);
+        byte[] outbound=null,replacement=null;
+        boolean dispatched=false;
+        try {
+            String credential=handle(current);
+            AxeNativeDeviceKey.Proof proof=AxeNativeDeviceKey.signRotation(credential,userId,orgId,teamId);
+            if(!proof.deviceId.equals(approvedDevice))throw new IllegalStateException("Dispositivo divergente.");
+            outbound=Arrays.copyOf(current,current.length);
+            dispatched=true;
+            replacement=transport.rotate(outbound,proof);
+            handle(replacement);
+            if(java.security.MessageDigest.isEqual(current,replacement))
+                throw new IllegalStateException("Rotação sem substituição.");
+            if(!AxeNativeSessionVault.replaceIfCurrent(context,current,replacement))
+                throw new IllegalStateException("Sessão local alterada durante a rotação.");
+        } catch(Exception failed) {
+            if(dispatched)AxeNativeSessionVault.replaceIfCurrent(context,current,null);
+            throw new IllegalStateException("Rotação não confirmada. Nova autorização necessária.");
+        } finally {
+            Arrays.fill(current,(byte)0);
+            if(outbound!=null)Arrays.fill(outbound,(byte)0);
+            if(replacement!=null)Arrays.fill(replacement,(byte)0);
+        }
     }
     /** Every retry must ask for a fresh challenge. Never keep proof or nonce
      * after the call or grant operational access based on this diagnostic. */
