@@ -53,28 +53,30 @@ async function rpc<T>(method:"GET"|"POST",path:string,input?:unknown,organizatio
     const response=await fetch(url.toString(),{
       // A 307/308 redirect can replay a POST body (including credentials) to
       // another origin; any redirect is therefore rejected instead of followed.
-      method,headers,credentials:"include",redirect:"error",signal:controller.signal,
+      method,headers,credentials:"include",redirect:"error",cache:"no-store",signal:controller.signal,
       ...(method==="POST"?{body:JSON.stringify(serialized)}:{})
     });
+    if(controller.signal.aborted)throw new ApiError("Consulta cancelada.","ABORTED");
     let payload:RpcEnvelope;
     try {payload=await response.json() as RpcEnvelope;}
     catch {
       throw new ApiError("Resposta inesperada da central. Verifique a conexão HTTPS.",
         response.status === 401 || response.status === 403 ? String(response.status) : "INVALID_RESPONSE");
     }
+    if(controller.signal.aborted)throw new ApiError("Consulta cancelada.","ABORTED");
     if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
       throw new ApiError("Resposta inválida da central.",
         response.status === 401 || response.status === 403 ? String(response.status) : "INVALID_RESPONSE");
     }
     // HTTP status takes precedence even when the RPC envelope lies or is empty.
     const rpcCode=payload.error?.json?.data?.code ?? payload.error?.data?.code;
-    if(response.status===401 || (response.status!==403 && response.status<500 && rpcCode==="UNAUTHORIZED")){
+    if(response.status===401 || (response.status!==403 && response.status<500 && ["UNAUTHORIZED","UNAUTHENTICATED","SESSION_EXPIRED"].includes(rpcCode??""))){
       throw new ApiError("Sessão expirada ou não autenticada. Faça login novamente.",
-        response.status===401?"401":"UNAUTHORIZED");
+        response.status===401?"401":rpcCode);
     }
-    if(response.status===403 || (response.status<500 && rpcCode==="FORBIDDEN")){
+    if(response.status===403 || (response.status<500 && ["FORBIDDEN","PERMISSION_DENIED"].includes(rpcCode??""))){
       throw new ApiError("Acesso não autorizado. Verifique seu perfil e organização ativa.",
-        response.status===403?"403":"FORBIDDEN");
+        response.status===403?"403":rpcCode);
     }
     if(response.status>=500)throw new ApiError("A central apresentou uma falha temporária. Tente novamente.","SERVER_ERROR");
     if(payload.error){
