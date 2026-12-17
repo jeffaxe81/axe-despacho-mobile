@@ -11,6 +11,8 @@
 | Integração | Nenhuma rota tRPC, cookie, política CORS ou regra de sessão foi relaxada; `api.ts` continua retornando `NATIVE_AUTH_PENDING` antes de uma chamada autenticada no Android | Endpoint OAuth/Authorization Code PKCE aprovado na central, issuer/redirect URI e consentimento |
 | QA | Testes `nativeAuthLab.security.test.ts` validam a fronteira JS/nativo e as proteções de configuração; `android:verify` exige classes registradas, proíbe login habilitado e impede App Link fictício; CI gera APK debug | Instrumentação Android 14–16 real, pentest, fluxo de reautenticação e integração com central de homologação |
 
+O contrato candidato exige issuer HTTPS canônico sem barra final. O cofre usa IV de 96 bits gerado pelo provedor Android Keystore ao inicializar AES-GCM; a persistência e a leitura ainda precisam ser verificadas em dispositivo físico. Nenhuma chave ou sessão é habilitada para operação.
+
 ## Protocolo de teste local
 
 1. Instalar o APK **debug** e abrir `Autenticação Android · laboratório`.
