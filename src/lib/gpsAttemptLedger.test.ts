@@ -37,6 +37,20 @@ describe("GPS: no replay after reconnect, app pause, or consent toggle",()=>{
     expect(validLocation(fix(0),Number.NaN)).toBe(false);
     expect(validLocation(fix(0),-1)).toBe(false);
   });
+  it("does not evict a still-fresh fix when 16 scopes are saturated",()=>{
+    const ledger=new GpsAttemptLedger();
+    for(let id=1;id<=16;id++)expect(ledger.beginAttempt(id,9,fix(100_000),100_000)).toBe(true);
+    expect(ledger.beginAttempt(17,9,fix(100_000),100_000)).toBe(false);
+    expect(ledger.beginAttempt(1,9,fix(100_000),120_000)).toBe(false);
+    expect(ledger.beginAttempt(17,9,fix(130_001),130_001)).toBe(true);
+    expect(ledger.beginAttempt(1,9,fix(100_000),130_001)).toBe(false);
+  });
+  it("rejects clock rollback even after a different scope attempted a fix",()=>{
+    const ledger=new GpsAttemptLedger();
+    expect(ledger.beginAttempt(1,9,fix(100_000),100_000)).toBe(true);
+    expect(ledger.beginAttempt(2,9,fix(99_999),99_999)).toBe(false);
+    expect(ledger.beginAttempt(2,9,fix(100_001),100_001)).toBe(true);
+  });
   it("rejects replay from another effect after an uncertain timeout",()=>{
     const ledger=new GpsAttemptLedger();
     expect(ledger.beginAttempt(3,27,fix(1_000_000),1_000_000)).toBe(true);
