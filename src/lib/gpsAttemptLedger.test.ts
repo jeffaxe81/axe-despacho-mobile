@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { GpsAttemptLedger, validLocation } from "./gpsAttemptLedger";
+import { GpsAttemptLedger, GpsTransmissionGate, validLocation } from "./gpsAttemptLedger";
 
 const fix=(timestamp:number)=>({latitude:-27.6,longitude:-48.6,accuracy:15,timestamp});
 
@@ -43,5 +43,39 @@ describe("GPS: no replay after reconnect, app pause, or consent toggle",()=>{
     // Simulate a lost response + second effect with the same GNSS timestamp.
     expect(ledger.beginAttempt(3,27,fix(1_000_000),1_020_000)).toBe(false);
     expect(ledger.beginAttempt(3,27,fix(1_020_000),1_020_000)).toBe(true);
+  });
+});
+
+describe("GPS ownership across watcher generations",()=>{
+  it("does not start a new upload while the previous watcher still has an ambiguous request",()=>{
+    const gate=new GpsTransmissionGate();
+    const ledger=new GpsAttemptLedger();
+    const original=gate.tryAcquire();
+    expect(original).not.toBeNull();
+    expect(ledger.beginAttempt(1,9,fix(100_000),100_000)).toBe(true);
+    // The app goes offline/on or changes organization. The earlier HTTP
+    // request is not confirmed yet and the new watcher cannot acquire.
+    expect(gate.tryAcquire()).toBeNull();
+    gate.release(original!);
+    const next=gate.tryAcquire();
+    expect(next).not.toBeNull();
+    expect(ledger.beginAttempt(1,9,fix(120_000),120_000)).toBe(true);
+    // Neither cleanup nor delayed callbacks from the first watcher can unlock the new request.
+    gate.release(original!);
+    expect(gate.tryAcquire()).toBeNull();
+    gate.release(next!);
+    expect(gate.tryAcquire()).not.toBeNull();
+  });
+  it("can release a rejected local attempt without erasing the existing replay ledger",()=>{
+    const gate=new GpsTransmissionGate(),ledger=new GpsAttemptLedger();
+    const first=gate.tryAcquire()!;
+    expect(ledger.beginAttempt(1,9,fix(100_000),100_000)).toBe(true);
+    gate.release(first);
+    const retry=gate.tryAcquire()!;
+    expect(ledger.beginAttempt(1,9,fix(100_000),120_000)).toBe(false);
+    gate.release(retry);
+    const fresh=gate.tryAcquire()!;
+    expect(ledger.beginAttempt(1,9,fix(120_000),120_000)).toBe(true);
+    gate.release(fresh);
   });
 });

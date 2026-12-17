@@ -2,7 +2,7 @@ import { Geolocation } from "@capacitor/geolocation";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
 import { isAccessRevoked } from "../lib/sessionAccess";
-import { GpsAttemptLedger, isRecentLocationSample, validLocation } from "../lib/gpsAttemptLedger";
+import { GpsAttemptLedger, GpsTransmissionGate, isRecentLocationSample, validLocation } from "../lib/gpsAttemptLedger";
 import { assessGpsPrecision } from "../lib/gpsPrecision";
 import {appendGpsQualitySample,type GpsQualitySample} from "../lib/gpsQualityIntelligence";
 export { shouldTransmitLocation, validLocation, shouldAttemptFreshLocation } from "../lib/gpsAttemptLedger";
@@ -19,6 +19,7 @@ export function useFieldLocation({enabled,teamId,organizationId,onAccessRevoked}
   const requestRef=useRef(0);
   // Volatile across GPS toggle, reconnection and foreground effect restarts.
   const attemptLedger=useRef(new GpsAttemptLedger()).current;
+  const transmissionGate=useRef(new GpsTransmissionGate()).current;
   useEffect(()=>{
     const generation=++requestRef.current;
     if (!enabled || !teamId || !organizationId) {
@@ -28,7 +29,6 @@ export function useFieldLocation({enabled,teamId,organizationId,onAccessRevoked}
     }
     let stopped=false;
     let watchId:string|undefined;
-    let sending=false;
     setStatus("requesting");
     setMessage("Solicitando permissão de localização...");
     setAccuracyMeters(null);setMeasuredAt(null);setQualityHistory([]);
@@ -70,8 +70,14 @@ export function useFieldLocation({enabled,teamId,organizationId,onAccessRevoked}
       }
       // Record an ATTEMPT across re-mounted watchers. A timeout or revoked
       // watcher must not cause the same GNSS fix to be sent again.
-      if(sending || !attemptLedger.beginAttempt(organizationId,teamId,point,now))return;
-      sending=true;
+      // A stopped watcher must not free an HTTP request that is still
+      // pending. Only that request's finally block releases its ownership.
+      const ticket=transmissionGate.tryAcquire();
+      if(ticket===null)return;
+      if(!attemptLedger.beginAttempt(organizationId,teamId,point,now)){
+        transmissionGate.release(ticket);
+        return;
+      }
       void api.recordPosition(organizationId,teamId,{
         latitude:point.latitude,longitude:point.longitude,
         accuracyMeters:point.accuracy,capturedAt:new Date(point.timestamp),
@@ -90,7 +96,7 @@ export function useFieldLocation({enabled,teamId,organizationId,onAccessRevoked}
           return;
         }
         setMessage(cause instanceof Error ? cause.message : "Não foi possível enviar GPS à central.");
-      }).finally(()=>{sending=false;});
+      }).finally(()=>{transmissionGate.release(ticket);});
     }).then(id=>{
       if(stop())void Geolocation.clearWatch({id}).catch(()=>{});
       else watchId=id;
@@ -105,6 +111,6 @@ export function useFieldLocation({enabled,teamId,organizationId,onAccessRevoked}
       if(watchId)void Geolocation.clearWatch({id:watchId}).catch(()=>{});
       setStatus("idle");
     };
-  },[enabled,teamId,organizationId,onAccessRevoked]);
+  },[enabled,teamId,organizationId,onAccessRevoked,attemptLedger,transmissionGate]);
   return {status,message,accuracyMeters,measuredAt,qualityHistory};
 }

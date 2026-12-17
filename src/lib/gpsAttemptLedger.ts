@@ -82,3 +82,20 @@ export class GpsAttemptLedger {
     return true;
   }
 }
+
+/**
+ * A request may still be in flight when a watcher stops or is recreated.
+ * Keep ownership outside the watcher lifecycle; only that request may
+ * release the gate, including after scope/foreground/consent changes.
+ */
+export class GpsTransmissionGate {
+  private owner:symbol|null=null;
+  tryAcquire():symbol|null {
+    if(this.owner!==null)return null;
+    this.owner=Symbol("gps-attempt");
+    return this.owner;
+  }
+  release(ticket:symbol):void {
+    if(this.owner===ticket)this.owner=null;
+  }
+}
