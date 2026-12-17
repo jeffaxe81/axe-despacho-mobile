@@ -56,7 +56,9 @@ final class AxeNativeHttpsExchange {
     }
     /** Testable request/response boundary; never opens a network connection. */
     static Session exchangeConnection(HttpsURLConnection connection,byte[] body,long started) throws Exception {
+        final long elapsedStart=System.nanoTime();
         try {
+            if(body==null||body.length==0||body.length>MAX_BYTES)throw denied();
             connection.setInstanceFollowRedirects(false);
             connection.setUseCaches(false);
             connection.setConnectTimeout(10_000);
@@ -70,17 +72,21 @@ final class AxeNativeHttpsExchange {
             try(OutputStream out=connection.getOutputStream()){out.write(body);}
             if(connection.getResponseCode()!=200||!MEDIA.equals(connection.getContentType())||
                 !"no-store".equals(connection.getHeaderField("Cache-Control"))||
-                connection.getHeaderField("Content-Encoding")!=null||
-                connection.getContentLengthLong()>MAX_BYTES)throw denied();
+                connection.getHeaderField("Content-Encoding")!=null)throw denied();
+            long declaredLength=connection.getContentLengthLong();
+            if(declaredLength < -1L || declaredLength==0L || declaredLength>MAX_BYTES)throw denied();
             ByteArrayOutputStream out=new ByteArrayOutputStream();
             try(InputStream in=connection.getInputStream()){
                 byte[] buffer=new byte[1024];
                 int n;
                 while((n=in.read(buffer))!=-1){
-                    if(out.size()+n>MAX_BYTES||System.currentTimeMillis()-started>30_000L)throw denied();
+                    if(out.size()+n>MAX_BYTES||System.nanoTime()-elapsedStart>30_000_000_000L)throw denied();
+                    if(declaredLength>=0L&&out.size()+n>declaredLength)throw denied();
                     out.write(buffer,0,n);
                 }
             }
+            if(System.nanoTime()-elapsedStart>30_000_000_000L||
+                (declaredLength>=0L&&out.size()!=declaredLength))throw denied();
             return response(out.toByteArray(),started,System.currentTimeMillis());
         } catch(Exception ignored){throw denied();}
         finally{connection.disconnect();}
