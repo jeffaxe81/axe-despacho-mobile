@@ -120,6 +120,8 @@ export const api = {
     return selection;
   },
   access:()=>rpc<Access>("GET","access.me"),
+  fieldSnapshot:(orgId:number,signal?:AbortSignal)=>
+    rpc<unknown>("GET","mobileField.snapshot",undefined,orgId,signal),
   assignments:(orgId:number,signal?:AbortSignal,status?:IncidentStatus)=>
     rpc<AssignmentResult>("GET","incidents.list",{page:1,pageSize:50,...(status?{status}:{})},orgId,signal),
   respond:(orgId:number,incidentId:number,accepted:boolean)=>
