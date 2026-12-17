@@ -56,6 +56,22 @@ public final class AxeKeystoreLabInstrumentation extends Instrumentation {
             check(context.getSharedPreferences("axe_despacho_native_session_cipher_v1",Context.MODE_PRIVATE).edit().putString("cipher","AAAA").commit());
             rejects(()->AxeNativeSessionVault.readTrustedNativeOnly(context));
             check(!AxeNativeSessionVault.hasEncryptedData(context));
+            phase="typed-session-vault";
+            long stored=1_800_000_000_000L;
+            String handle="AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+            AxeNativeHttpsExchange.Session session=new AxeNativeHttpsExchange.Session(handle,stored+900_000L);
+            AxeNativeSessionVault.storeExchangeSession(context,session,stored);
+            AxeNativeHttpsExchange.Session recovered=AxeNativeSessionVault.readExchangeSession(context,stored+1L);
+            check(handle.equals(recovered.handle)&&recovered.expiresAtMs==session.expiresAtMs);
+            rejects(()->AxeNativeSessionVault.readExchangeSession(context,stored+900_000L));
+            check(!AxeNativeSessionVault.hasEncryptedData(context));
+            AxeNativeSessionVault.storeExchangeSession(context,session,stored);
+            rejects(()->AxeNativeSessionVault.readExchangeSession(context,stored-1L));
+            check(!AxeNativeSessionVault.hasEncryptedData(context));
+            rejects(()->AxeNativeSessionVault.storeExchangeSession(context,
+                new AxeNativeHttpsExchange.Session("BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",stored+900_000L),stored));
+            rejects(()->AxeNativeSessionVault.exchangeAndStore(context,handle,handle,handle,"AA"));
+            check(!AxeNativeSessionVault.hasEncryptedData(context));
             phase="ecdsa";
             String publicKey=AxeDeviceProofSigner.provisionLabKey(context);
             rejects(()->AxeDeviceProofSigner.provisionLabKey(context));
