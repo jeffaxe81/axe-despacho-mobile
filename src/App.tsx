@@ -10,6 +10,7 @@ import { useFieldLocation } from "./hooks/useFieldLocation";
 import { useForegroundLifecycle } from "./hooks/useForegroundLifecycle";
 import { AndroidGpsLab } from "./components/AndroidGpsLab";
 import { AndroidFieldDemo } from "./components/AndroidFieldDemo";
+import { AndroidNativeOperations } from "./components/AndroidNativeOperations";
 import { AndroidAuthLab } from "./components/AndroidAuthLab";
 import { HelpCenter } from "./components/HelpCenter";
 import { filterLoadedAssignments,MAX_ASSIGNMENT_QUERY_CHARS } from "./lib/assignmentSearch";
@@ -458,7 +459,8 @@ export default function App() {
         <button className="primary" type="submit" disabled={!online||working}>{working?"Conectando...":"Entrar"}</button>
       </form><p className="hint">Para acesso web, publique sob a mesma origem HTTPS da API. O acesso nativo exige integração adicional de autenticação.</p></section>}
       {native&&<section className="panel login-panel"><h2>Android · prévia técnica</h2><p>O APK de desenvolvimento permite validar instalação, layout e inicialização da WebView. Para operar ocorrências, utilize por enquanto a versão web da central em HTTPS.</p><p className="hint">Não use este APK para atendimento real. A próxima integração será a autenticação do dispositivo com credenciais protegidas e escopo de equipe.</p></section>}
-      {native&&<AndroidFieldDemo />}
+      {native&&<AndroidNativeOperations />}
+       {native&&<AndroidFieldDemo />}
       {native&&<AndroidAuthLab />}
       {native&&<AndroidGpsLab />}
       {user&&tenant&&tenant.organizations.length>0&&<section className="panel">
