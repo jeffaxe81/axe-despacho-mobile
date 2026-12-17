@@ -1,5 +1,6 @@
 import { Geolocation } from "@capacitor/geolocation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {isFieldSnapshotFresh} from "../lib/clientFreshness";
 import { api } from "../lib/api";
 import { isAccessRevoked } from "../lib/sessionAccess";
 import { GpsAttemptLedger, isRecentLocationSample, validLocation } from "../lib/gpsAttemptLedger";
@@ -7,8 +8,8 @@ import { assessGpsPrecision } from "../lib/gpsPrecision";
 import {appendGpsQualitySample,type GpsQualitySample} from "../lib/gpsQualityIntelligence";
 export { shouldTransmitLocation, validLocation, shouldAttemptFreshLocation } from "../lib/gpsAttemptLedger";
 
-type Args = { enabled:boolean; teamId:number|null|undefined; organizationId:number|null; onAccessRevoked?:()=>void };
-export function useFieldLocation({enabled,teamId,organizationId,onAccessRevoked}:Args) {
+type Args = { enabled:boolean; teamId:number|null|undefined; organizationId:number|null; verifiedAt:number|null; onAccessRevoked?:()=>void };
+export function useFieldLocation({enabled,teamId,organizationId,verifiedAt,onAccessRevoked}:Args) {
   const [status,setStatus]=useState<"idle"|"requesting"|"sharing"|"error">("idle");
   const [message,setMessage]=useState("");
   // Quality only: never store or expose coordinates outside the guarded API call.
@@ -17,6 +18,9 @@ export function useFieldLocation({enabled,teamId,organizationId,onAccessRevoked}
   const [qualityHistory,setQualityHistory]=useState<GpsQualitySample[]>([]);
   // Never persist positions, location permission or geolocation state.
   const requestRef=useRef(0);
+  // Refresh the deadline without restarting the GPS watcher at every poll.
+  const verification=useRef(verifiedAt);
+  useLayoutEffect(()=>{verification.current=verifiedAt;},[verifiedAt]);
   // Volatile across GPS toggle, reconnection and foreground effect restarts.
   const attemptLedger=useRef(new GpsAttemptLedger()).current;
   useEffect(()=>{
@@ -70,6 +74,9 @@ export function useFieldLocation({enabled,teamId,organizationId,onAccessRevoked}
       }
       // Record an ATTEMPT across re-mounted watchers. A timeout or revoked
       // watcher must not cause the same GNSS fix to be sent again.
+      if(!isFieldSnapshotFresh(verification.current,Date.now())){
+        setStatus("error");setMessage("Consulta de ocorrências expirada; GPS não enviado.");return;
+      }
       if(sending || !attemptLedger.beginAttempt(organizationId,teamId,point,now))return;
       sending=true;
       void api.recordPosition(organizationId,teamId,{
