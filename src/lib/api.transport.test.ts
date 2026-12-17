@@ -99,7 +99,7 @@ describe("authenticated field queries",()=>{
     expect(input).toEqual({page:1,pageSize:50,status:"pausada"});
     expect((options.headers as Record<string,string>)["x-organization-id"]).toBe("8");
   });
-  it.each([undefined,1,2])("follows the central's positive-only status revision input: %s",async(revision)=>{
+  it.each([1,2])("always sends the central's positive status revision: %s",async(revision)=>{
     prepare();
     const fetchMock=vi.fn().mockResolvedValue({
       ok:true,status:200,json:async()=>({result:{data:superjson.serialize({})}})
@@ -109,10 +109,9 @@ describe("authenticated field queries",()=>{
     const [url,options]=fetchMock.mock.calls[0] as [string,RequestInit];
     expect(new URL(url).pathname).toBe("/api/trpc/incidents.transition");
     const input=superjson.deserialize<Record<string,unknown>>(JSON.parse(options.body as string));
-    if(revision===undefined)expect(input).not.toHaveProperty("expectedStatusRevision");
-    else expect(input.expectedStatusRevision).toBe(revision);
+    expect(input.expectedStatusRevision).toBe(revision);
   });
-  it.each([0,-1,1.5,Number.NaN,Number.MAX_SAFE_INTEGER+1])("rejects invalid status revision %s before network mutation",async(revision)=>{
+  it.each([undefined,0,-1,1.5,Number.NaN,Number.MAX_SAFE_INTEGER+1])("rejects absent or invalid status revision %s before network mutation",async(revision)=>{
     prepare();
     const fetchMock=vi.fn();
     vi.stubGlobal("fetch",fetchMock);

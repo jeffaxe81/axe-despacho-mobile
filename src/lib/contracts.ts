@@ -28,7 +28,7 @@ export function isFieldUser(user:FieldUser|null, access:Access|null, orgId:numbe
   // unsafe identifiers must not unlock field controls or GPS.
   const safeId=(value:unknown):value is number=>
     typeof value==="number" && Number.isSafeInteger(value) && value>0;
-  return Boolean(user?.active && user.operationalRole==="agente" &&
+  return Boolean(user?.active === true && user.operationalRole==="agente" &&
     safeId(user.id) && safeId(user.teamId) && safeId(orgId) &&
     Array.isArray(access?.permissions) &&
     access.permissions.includes("occurrences.view") &&

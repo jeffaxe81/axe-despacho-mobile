@@ -51,3 +51,20 @@ describe("contrato RPC Central/Mobile para revogação e erros malformados",()=>
     expect(isAccessRevoked(failure)).toBe(false);
   });
 });
+
+describe("redação de mensagens RPC não relacionadas à autenticação",()=>{
+  it.each(["CONFLICT","BAD_REQUEST","PRECONDITION_FAILED","INTERNAL_SERVER_ERROR","RPC_ERROR"])(
+    "não exibe texto remoto sensível para %s",async(code)=>{
+      vi.stubGlobal("window",{location:{origin:"https://central.example"}});
+      vi.spyOn(Capacitor,"isNativePlatform").mockReturnValue(false);
+      const fetchMock=vi.fn().mockResolvedValue({ok:false,status:400,json:async()=>({
+        error:{json:{message:"SECRET tenant=99 SQL password=example",data:{code}}}
+      })});
+      vi.stubGlobal("fetch",fetchMock);
+      const failure=await api.respond(10,123,true).catch(error=>error);
+      expect(failure).toBeInstanceOf(ApiError);
+      expect(failure).toMatchObject({code});
+      expect((failure as Error).message).not.toMatch(/SECRET|tenant=99|SQL|password/);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+});

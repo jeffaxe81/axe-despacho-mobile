@@ -86,7 +86,8 @@ async function rpc<T>(method:"GET"|"POST",path:string,input?:unknown,organizatio
         : (nested!==undefined&&!validCode(nested))||(flat!==undefined&&!validCode(flat)) ? "INVALID_RESPONSE"
         : nested!==undefined&&flat!==undefined&&nested!==flat ? "INVALID_RESPONSE"
         : validCode(nested) ? nested : validCode(flat) ? flat : "RPC_ERROR";
-      const message:unknown=payload.error.json?.message ?? payload.error.message;
+      // Remote messages may contain database details or data from another tenant.
+      // Display only local, bounded messages, even for non-authentication errors.
       const safeMessage = ["401","UNAUTHORIZED","UNAUTHENTICATED","SESSION_EXPIRED"].includes(code)
         ? "Sessão expirada ou não autenticada. Faça login novamente."
         : ["403","FORBIDDEN","PERMISSION_DENIED"].includes(code)
@@ -95,7 +96,11 @@ async function rpc<T>(method:"GET"|"POST",path:string,input?:unknown,organizatio
             ? "A central apresentou uma falha temporária. Tente novamente."
             : code==="INVALID_RESPONSE"
               ? "Erro RPC incompatível com o contrato da central."
-              : typeof message==="string" ? message : "Falha na API.";
+              : code==="CONFLICT"
+                ? "A ocorrência foi alterada. Atualize os dados antes de tentar novamente."
+                : code==="BAD_REQUEST" || code==="PRECONDITION_FAILED"
+                  ? "A central recusou a operação. Verifique os dados e atualize a ocorrência."
+                  : "A central não confirmou a operação. Verifique os dados antes de tentar novamente.";
       throw new ApiError(safeMessage,code);
     }
     if(!response.ok||!payload.result||payload.result.data===undefined){
@@ -147,15 +152,17 @@ export const api = {
     rpc<AssignmentResult>("GET","incidents.list",{page:1,pageSize:50,...(status?{status}:{})},orgId,signal),
   respond:(orgId:number,incidentId:number,accepted:boolean)=>
     rpc<unknown>("POST","incidents.respondToAssignment",{incidentId,accepted},orgId),
-  transition:(orgId:number,incidentId:number,expectedStatus:IncidentStatus,nextStatus:IncidentStatus,note:string,revision?:number)=>
-    {
-      if (revision !== undefined && (!Number.isSafeInteger(revision) || revision <= 0)) {
-        throw new ApiError("Revisão da ocorrência inválida.", "INVALID_ASSIGNMENTS");
-      }
-      return rpc<unknown>("POST","incidents.transition",{
-        incidentId,expectedStatus,nextStatus,note,...(revision !== undefined?{expectedStatusRevision:revision}:{})
-      },orgId);
-    },
+  transition:async(orgId:number,incidentId:number,expectedStatus:IncidentStatus,nextStatus:IncidentStatus,note:string,revision?:number)=>{
+    // Central keeps a status-only fallback for legacy consumers. This field
+    // client must not use that fallback: it cannot detect an ABA transition.
+    assertNativeApiAuthenticationReady(Capacitor.isNativePlatform());
+    if (revision === undefined || !Number.isSafeInteger(revision) || revision <= 0) {
+      throw new ApiError("Revisão da ocorrência ausente ou inválida. Atualize os dados.", "INVALID_ASSIGNMENTS");
+    }
+    return rpc<unknown>("POST","incidents.transition",{
+      incidentId,expectedStatus,nextStatus,note,expectedStatusRevision:revision
+    },orgId);
+  },
   recordPosition:(orgId:number,teamId:number,position:{latitude:number;longitude:number;accuracyMeters?:number;capturedAt:Date})=>
     rpc<unknown>("POST","teams.recordLocation",{teamId,...position},orgId)
 };

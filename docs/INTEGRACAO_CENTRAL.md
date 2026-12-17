@@ -11,7 +11,7 @@ A API HTTP/tRPC e o MySQL ficam exclusivamente em `jeffaxe81/dispatch`. Este fro
 | Permissões | access.me | agente ativo, vinculado a equipe, permissões de consulta/transição |
 | Ocorrências | incidents.list | somente atribuídas ao agente e ao tenant |
 | Aceitar/recusar | incidents.respondToAssignment | API confirma equipe/atribuicão; nunca executar offline |
-| Mudança de estado | incidents.transition | status esperado, revisão quando disponível e justificativa |
+| Mudança de estado | incidents.transition | status e revisão positiva obrigatórios no Mobile, com justificativa; Central preserva compatibilidade legada |
 | Localização | teams.recordLocation | agente e equipe próprios, tenant validado, opt-in explícito |
 
 ## Política da sessão atual
@@ -25,7 +25,7 @@ No projeto Capacitor, o código web é servido de uma origem nativa (como `capac
 ## Invariantes
 
 1. Sem replay automático de aceite, recusa, conclusão, mudança de status, geolocalização ou anexos enquanto offline.
-2. Permissões e revisões são confirmadas no servidor a cada ação.
+2. Permissões são confirmadas no servidor a cada ação. Transições de status do Mobile exigem revisão positiva; se ausente, o cliente bloqueia o envio e requer atualização da ocorrência. Mensagens RPC exibidas ao agente são locais, sem reproduzir dados remotos.
 3. Após perda de rede, revalidar atribuições antes de liberar comandos.
 4. Não armazenar coordenadas, endereço, descrição, senha ou anexos em cache web persistente.
 5. Aplicativos de campo não ficam associados à central até obter consentimento do agente e confirmar a sessão.
