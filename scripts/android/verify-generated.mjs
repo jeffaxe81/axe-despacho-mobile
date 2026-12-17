@@ -22,7 +22,7 @@ check(/android\.permission\.FOREGROUND_SERVICE_LOCATION/.test(manifest), "Permis
 const javaPath = resolve(root,"android/app/src/main/java/com/axesistemas/axedespacho");
 check(existsSync(resolve(javaPath,"AxeLocationLabService.java")), "Serviço Java laboratório ausente.");
 check(existsSync(resolve(javaPath,"AxeLocationLabPlugin.java")), "Plugin Java laboratório ausente.");
-for (const nativeClass of ["AxeNativeAuthPolicy.java", "AxeNativeSessionVault.java", "AxeNativeAuthLabPlugin.java", "AxeNativeCallbackGuard.java", "AxeNativePkceAttempt.java"]) {
+for (const nativeClass of ["AxeNativeAuthPolicy.java", "AxeNativeSessionVault.java", "AxeNativeAuthLabPlugin.java", "AxeNativeCallbackGuard.java", "AxeNativePkceAttempt.java", "AxeNativeDeviceProof.java", "AxeNativeDeviceKey.java"]) {
   check(existsSync(resolve(javaPath,nativeClass)), "Classe nativa de autenticação laboratório ausente: "+nativeClass);
 }
 const nativeAuthPolicy=readFileSync(resolve(javaPath,"AxeNativeAuthPolicy.java"),"utf8");
@@ -32,6 +32,9 @@ check(callbackGuard.includes("validateAndConsume("), "Validação nativa do call
 check(callbackGuard.includes("PendingAttempt"), "Proteção antirreplay nativa ausente.");
 const pkceAttempt=readFileSync(resolve(javaPath,"AxeNativePkceAttempt.java"),"utf8");
 check(pkceAttempt.includes("consumeForExchange(")&&!pkceAttempt.includes("@PluginMethod"), "Handoff PKCE deve permanecer nativo e sem ponte JS.");
+const deviceKey=readFileSync(resolve(javaPath,"AxeNativeDeviceKey.java"),"utf8");
+check(deviceKey.includes('AndroidKeyStore')&&deviceKey.includes('secp256r1')&&deviceKey.includes('SHA256withECDSA'), "Prova de dispositivo AndroidKeyStore P-256 ausente.");
+check(!/@PluginMethod|JSObject|HttpURLConnection|OkHttpClient/.test(deviceKey), "Chave de dispositivo não pode ser exposta à WebView ou à rede.");
 const nativeLab=readFileSync(resolve(javaPath,"AxeNativeAuthLabPlugin.java"),"utf8");
 check(/@CapacitorPlugin\(name\s*=\s*"AxeNativeAuthLab"\)/.test(nativeLab), "Nome do plugin PKCE divergente.");
 check(!/response\.put\(\s*"(?:verifier|codeVerifier|token|accessToken|refreshToken|sessionHandle|secret)"/i.test(nativeLab), "PKCE e segredos não podem ser exportados à WebView.");

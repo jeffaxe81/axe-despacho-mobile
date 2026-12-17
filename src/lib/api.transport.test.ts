@@ -164,6 +164,25 @@ describe("authenticated field queries",()=>{
     expect(fetchMock).toHaveBeenCalledTimes(2);
     await api.recordPosition(8,9,{...point,capturedAt:new Date(point.capturedAt.getTime()+15000)});
     expect(fetchMock.mock.calls.map(([,options])=>options.method)).toEqual(["POST","GET","POST"]);
+    const first=superjson.deserialize<{captureId:string}>(JSON.parse(fetchMock.mock.calls[0][1].body));
+    const second=superjson.deserialize<{captureId:string}>(JSON.parse(fetchMock.mock.calls[2][1].body));
+    expect(first.captureId).toMatch(/^[0-9a-f-]{36}$/);
+    expect(second.captureId).not.toBe(first.captureId);
+  });
+  it("rejects malformed GPS capture IDs without an authenticated write",async()=>{
+    prepare();
+    const fetchMock=vi.fn();vi.stubGlobal("fetch",fetchMock);
+    await expect(api.recordPosition(8,9,{latitude:-27.1,longitude:-48.6,capturedAt:new Date(),captureId:"malformed"})).rejects.toMatchObject({code:"INVALID_GPS_CAPTURE"});
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+  it("passes an explicit capture ID unchanged, and never retries a lost response",async()=>{
+    prepare();
+    const captureId="b52453cb-98ca-44ca-8e7e-a6de1aa7c041";
+    const fetchMock=vi.fn().mockRejectedValue(new TypeError("response lost"));
+    vi.stubGlobal("fetch",fetchMock);
+    await expect(api.recordPosition(8,9,{latitude:-27.1,longitude:-48.6,capturedAt:new Date(),captureId})).rejects.toMatchObject({code:"NETWORK_ERROR"});
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(superjson.deserialize(JSON.parse(fetchMock.mock.calls[0][1].body))).toMatchObject({captureId});
   });
   it("treats HTTP conflict as authoritative without parsing or retrying the response",async()=>{
     prepare();

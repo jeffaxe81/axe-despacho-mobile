@@ -227,6 +227,25 @@ public final class AxeNativeCallbackGuardHarness {
         for(Thread contender:contenders)contender.join();
         ok(exchanges.get()==1,"32-way PKCE exchange handoff is single-use");
 
+        // A public-only fixture signed by Central-compatible Node crypto.
+        byte[] vectorSpki=java.util.Base64.getUrlDecoder().decode("MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAELxdy3wdgr70uR1Rtrgt3iPYm4hxJJ70glArTc7sIfKKom4TsTy0jx9wHo8rtPU1kiP4_SLFGkm5STuVu475S8w");
+        String vectorId=AxeNativeDeviceProof.fingerprint(vectorSpki);
+        ok(vectorId.equals("nJdCU6N6v0nAr3a02zOgNGVXoLUXvQDzq4GH9lYz_JQ"),"Central/Android fingerprint vector");
+        byte[] wire=AxeNativeDeviceProof.message("pkce-exchange","A".repeat(43),vectorId,31,44,55,"B".repeat(43));
+        ok(java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(wire))
+            .equals("c8440b7140a3deba8dd07b6117c06581123f5413cdf4c38df0d0e4fbb4dfa06b"),"Central/Android wire digest vector");
+        java.security.PublicKey vectorKey=java.security.KeyFactory.getInstance("EC")
+            .generatePublic(new java.security.spec.X509EncodedKeySpec(vectorSpki));
+        java.security.Signature vectorVerifier=java.security.Signature.getInstance("SHA256withECDSA");
+        vectorVerifier.initVerify(vectorKey);vectorVerifier.update(wire);
+        byte[] vectorSignature=java.util.Base64.getUrlDecoder().decode("MEUCIQDkE1LItO55Bxd4lnPRcPUVb6CRXu-ws1lWbqfxN7kMBgIgTJZn-LPCBPEFLroCMVPtSX7BVgDKOtcw4xPeAlzDA20");
+        ok(vectorVerifier.verify(vectorSignature),"Central signature vector accepted by Java");
+        vectorVerifier.initVerify(vectorKey);
+        vectorVerifier.update(AxeNativeDeviceProof.message("session-rotate","A".repeat(43),vectorId,31,44,55,"-"));
+        ok(!vectorVerifier.verify(vectorSignature),"signature cannot cross operations");
+        byte[] rfcVerifier="dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk".getBytes(StandardCharsets.US_ASCII);
+        ok(AxeNativeDeviceProof.challenge(rfcVerifier).equals("E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"),"RFC PKCE challenge vector");
+
         System.out.println("PASS: "+assertions+" native callback assertions; strict issuer/state/URL, expiry, one-shot and 32-way race.");
     }
 }

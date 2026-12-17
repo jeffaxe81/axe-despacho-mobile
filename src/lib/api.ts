@@ -192,6 +192,12 @@ export const api = {
       incidentId,expectedStatus,nextStatus,note,expectedStatusRevision:revision
     },orgId);
   },
-  recordPosition:(orgId:number,teamId:number,position:{latitude:number;longitude:number;accuracyMeters?:number;capturedAt:Date})=>
-    rpc<unknown>("POST","teams.recordLocation",{teamId,...position},orgId)
+  recordPosition:async(orgId:number,teamId:number,position:{latitude:number;longitude:number;accuracyMeters?:number;capturedAt:Date;captureId?:string})=>{
+    // Native operational API is still disabled. Never generate or ship a weak ID.
+    assertNativeApiAuthenticationReady(Capacitor.isNativePlatform());
+    const captureId=position.captureId??globalThis.crypto?.randomUUID?.();
+    if(typeof captureId!=="string"||captureId.length!==36||!(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/).test(captureId))
+      throw new ApiError("Identificador seguro da captura indisponível.","INVALID_GPS_CAPTURE");
+    return rpc<unknown>("POST","teams.recordLocation",{teamId,...position,captureId},orgId);
+  }
 };

@@ -67,6 +67,20 @@ describe("native OAuth callback bridge remains offline and fail-closed",()=>{
     expect(attempt).not.toMatch(/@PluginMethod|JSObject|HttpURLConnection|OkHttpClient/);
     expect(harness).toContain("32-way PKCE exchange handoff is single-use");
   });
+  it("packages a non-exportable AndroidKeyStore proof and isolated debug test",()=>{
+    const key=file("native/android/AxeNativeDeviceKey.java");
+    const wire=file("native/android/AxeNativeDeviceProof.java");
+    expect(installer).toContain('"AxeNativeDeviceKey.java"');
+    expect(verify).toContain("AxeNativeDeviceKey.java");
+    expect(key).toContain('KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_EC,PROVIDER)');
+    expect(key).toContain('new ECGenParameterSpec("secp256r1")');
+    expect(key).toContain('getPrivateKey().getEncoded()!=null');
+    expect(key).toContain("ApplicationInfo.FLAG_DEBUGGABLE");
+    expect(key).toContain("store().deleteEntry(alias)");
+    expect(key).not.toMatch(/@PluginMethod|JSObject|PluginCall|HttpURLConnection|OkHttpClient/);
+    expect(wire).toContain("AXE-DISPATCH-DEVICE-PROOF-V1");
+    expect(file("scripts/android/emulator-smoke.sh")).toContain("AXE_DEVICE_PROOF_SELFTEST_PASS");
+  });
   it("keeps native verifier and authorization code out of WebView responses",()=>{
     expect(lab).not.toMatch(/response\.put\(\s*"(?:code|verifier|codeVerifier|token|handle|refreshToken)"/i);
     expect(validator).not.toContain("JSObject");

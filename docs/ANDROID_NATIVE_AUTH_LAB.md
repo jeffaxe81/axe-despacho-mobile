@@ -63,3 +63,25 @@ Para a PWA operacional, uma transmissão GPS não confirmada interrompe o watche
 bloqueia o envio e exige revalidação das atribuições e consentimento explícito
 para nova captura. Não há fila ou repetição automática de posições; comandos de
 despacho e atualização manual também encerram o compartilhamento ativo.
+
+### Prova de posse do dispositivo e rotação (pré-produção)
+A identidade é o SHA-256 Base64url do SPKI EC P-256 canônico. A chave privada
+é gerada pelo provedor AndroidKeyStore e não exportável; a Central deve aprovar
+explicitamente o fingerprint antes do fluxo. O par código/verificador consumido
+pelo handoff PKCE pode alimentar `signPkceExchange` no canal nativo, que assina
+o hash do código, desafio S256, fingerprint e escopo do agente. A rotação tem
+domínio distinto e assina o hash do handle; a Central retira o anterior e cria
+o sucessor em transação, sem prolongar a validade absoluta. O logout de um
+handle antigo revoga a família, não outras sessões do mesmo dispositivo.
+Não há endpoint, integração WebView ou attestation de hardware; o login segue
+bloqueado até aprovação de App Link e autenticação de navegador/DB RBAC.
+
+O APK debug executa uma prova local com uma chave Keystore temporária quando
+iniciado; confirma assinatura íntegra, rejeita alteração de equipe, verifica a
+não exportabilidade e remove a chave de teste. A matriz API 34/35/36 deve
+encontrar seu marcador de sucesso, sem gravar valores criptográficos.
+
+GPS PWA: toda transmissão recebe um UUID v4 criptográfico, sem fila persistente
+ou repetição automática. A Central guarda o ID por organização/usuário/equipe, compara o
+payload original (inclusive milissegundos) e rejeita reutilização divergente.
+Clientes legados sem ID mantêm a deduplicação por tupla.
