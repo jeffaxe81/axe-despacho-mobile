@@ -51,7 +51,7 @@ export function AndroidFieldDemo() {
       setMessage("PDF fictício preparado. SHA-256 disponível abaixo. Nenhum dado foi enviado à central.");
     } catch (error) {
       if (error instanceof Error && error.message.startsWith("Nao foi possivel excluir o PDF temporario")) {
-        setMessage("O PDF foi compartilhado, mas a remoção do arquivo temporário falhou. Limpe o cache do aplicativo Android.");
+        setMessage("Não foi possível confirmar a remoção do arquivo temporário. Limpe o cache do aplicativo Android. O compartilhamento não foi confirmado pelo aplicativo.");
       } else {
         setMessage("Não foi possível gerar ou compartilhar o PDF de teste. Nenhuma ocorrência foi alterada.");
       }

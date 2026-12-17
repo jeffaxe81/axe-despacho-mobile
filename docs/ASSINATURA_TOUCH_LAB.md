@@ -72,8 +72,10 @@ A geração usa `pdf-lib` local. Em Android Capacitor o PDF passa por
 `Directory.Cache` temporariamente para abrir a folha nativa
 de compartilhamento, usando `@capacitor/filesystem` e
 `@capacitor/share`. Ao retornar, o app solicita a exclusão do arquivo
-temporário, mesmo quando o compartilhamento falha. Caso a exclusão
-falhe, o aplicativo informa o problema. **O sistema de destino
+temporário, mesmo quando a gravação, a obtenção da URI ou o
+compartilhamento falham. Caso a exclusão falhe (inclusive se o arquivo
+não chegou a existir), o aplicativo informa que a limpeza não pôde
+ser confirmada, sem afirmar que o compartilhamento foi concluído. **O sistema de destino
 escolhido pelo usuário pode manter uma cópia**. No navegador, o PDF
 é baixado via URL de objeto temporário.
 

@@ -79,12 +79,26 @@ describe("Homologacao sintetica do compartilhamento PDF Android", () => {
     expect(native.share).toHaveBeenCalledTimes(1);
   });
 
-  it("nao tenta compartilhar se a gravacao falhar", async () => {
+  it("tenta remover arquivo parcial e nao compartilha se a gravacao falhar", async () => {
     native.writeFile.mockRejectedValueOnce(new Error("write failure"));
     await expect(deliverDemoPdf(pdf)).rejects.toThrow("write failure");
     expect(native.getUri).not.toHaveBeenCalled();
     expect(native.share).not.toHaveBeenCalled();
+    const { path } = native.writeFile.mock.calls[0][0];
+    expect(native.deleteFile).toHaveBeenCalledWith({ path, directory: "CACHE" });
   });
+
+  it.each(["writeFile", "getUri", "share"] as const)(
+    "sinaliza limpeza incerta mesmo com falha anterior em %s",
+    async (step) => {
+      native[step].mockRejectedValueOnce(new Error("primary failure"));
+      native.deleteFile.mockRejectedValueOnce(new Error("cleanup failure"));
+      await expect(deliverDemoPdf(pdf)).rejects.toThrow("Nao foi possivel excluir o PDF temporario");
+      const { path } = native.writeFile.mock.calls[0][0];
+      expect(native.deleteFile).toHaveBeenCalledWith({ path, directory: "CACHE" });
+      if (step !== "share") expect(native.share).not.toHaveBeenCalled();
+    },
+  );
 
   it("gera nomes temporarios distintos em exportacoes sucessivas", async () => {
     await deliverDemoPdf(pdf);

@@ -21,11 +21,10 @@ export async function deliverDemoPdf(pdf: DemoPdfResult): Promise<void> {
       import("@capacitor/filesystem"), import("@capacitor/share"),
     ]);
     const path = `axe-demo-signature-${crypto.randomUUID()}.pdf`;
-    await Filesystem.writeFile({
-      path, directory: Directory.Cache, data: base64Bytes(pdf.bytes),
-    });
-    let deletionFailed = false;
+    const data = base64Bytes(pdf.bytes);
     try {
+      // A rejected write may still leave a partial file in the native cache.
+      await Filesystem.writeFile({ path, directory: Directory.Cache, data });
       const { uri } = await Filesystem.getUri({ path, directory: Directory.Cache });
       await Share.share({
         title: "AXE Despacho - relatorio de demonstracao",
@@ -35,11 +34,14 @@ export async function deliverDemoPdf(pdf: DemoPdfResult): Promise<void> {
       });
     } finally {
       try { await Filesystem.deleteFile({ path, directory: Directory.Cache }); }
-      catch { deletionFailed = true; }
+      catch {
+        // Surface uncertain cleanup even when the write or share also failed.
+        // A missing file can also cause deletion to reject; do not claim a leak.
+        throw new Error(
+          "Nao foi possivel excluir o PDF temporario do cache; limpe o cache do aplicativo.",
+        );
+      }
     }
-    if (deletionFailed) throw new Error(
-      "Nao foi possivel excluir o PDF temporario do cache; limpe os dados do aplicativo.",
-    );
     return;
   }
 
