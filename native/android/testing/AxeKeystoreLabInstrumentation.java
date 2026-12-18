@@ -77,18 +77,21 @@ public final class AxeKeystoreLabInstrumentation extends Instrumentation {
             AxeNativeSessionVault.storeExchangeSession(context,new AxeNativeHttpsExchange.Session(handle,wall+900_000L),wall);
             check(!AxeNativeAuthPolicy.isOperationalLoginReady());
             String expectedScope="31:44:55:"+(wall+900_000L)+":false";
-            // Exercise the exact lifecycle-bound facade used by the Android
-            // bridge. Even an active foreground ticket cannot bypass policy.
-            rejects(()->AxeNativeFieldOperations.identity(context,()->true));
-            rejects(()->AxeNativeFieldOperations.gps(context,null,expectedScope,()->true));
-            rejects(()->AxeNativeFieldOperations.snapshot(context,expectedScope,()->true));
-            rejects(()->AxeNativeFieldOperations.commandAndSnapshot(context,1,"accept",1,"",expectedScope,()->true));
-            // A stale ticket must reject all entry points, without consuming
-            // the stored synthetic session or attempting to open a connection.
-            rejects(()->AxeNativeFieldOperations.identity(context,()->false));
-            rejects(()->AxeNativeFieldOperations.gps(context,null,expectedScope,()->false));
-            rejects(()->AxeNativeFieldOperations.snapshot(context,expectedScope,()->false));
-            rejects(()->AxeNativeFieldOperations.commandAndSnapshot(context,1,"accept",1,"",expectedScope,()->false));
+            // Debug-only predicates exercise the same lifecycle-bound facade as the bridge.
+            java.util.function.BooleanSupplier foreground=()->true;
+            rejects(()->AxeNativeFieldOperations.identity(context,foreground));
+            rejects(()->AxeNativeFieldOperations.gps(context,null,expectedScope,foreground));
+            rejects(()->AxeNativeFieldOperations.snapshot(context,expectedScope,foreground));
+            rejects(()->AxeNativeFieldOperations.commandAndSnapshot(context,1,"accept",1,"",expectedScope,foreground));
+            // A stale lifecycle must be checked on every facade entry, before
+            // the policy or vault can authorize any I/O.
+            java.util.concurrent.atomic.AtomicInteger lifecycleChecks=new java.util.concurrent.atomic.AtomicInteger();
+            java.util.function.BooleanSupplier paused=()->{lifecycleChecks.incrementAndGet();return false;};
+            rejects(()->AxeNativeFieldOperations.identity(context,paused));
+            rejects(()->AxeNativeFieldOperations.gps(context,null,expectedScope,paused));
+            rejects(()->AxeNativeFieldOperations.snapshot(context,expectedScope,paused));
+            rejects(()->AxeNativeFieldOperations.commandAndSnapshot(context,1,"accept",1,"",expectedScope,paused));
+            check(lifecycleChecks.get()==4);
             check(handle.equals(AxeNativeSessionVault.readExchangeSession(context,wall+1L).handle));
             AxeNativeSessionVault.clear(context);
             phase="native-gps-fix";

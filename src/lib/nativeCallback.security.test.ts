@@ -64,6 +64,24 @@ describe("native OAuth callback bridge remains offline and fail-closed",()=>{
     expect(validator).not.toContain("PluginCall");
     expect(webApi).toContain("NATIVE_AUTH_PENDING");
   });
+  it("keeps debug instrumentation on lifecycle-bound native facade methods",()=>{
+    const instrumentation=file("native/android/testing/AxeKeystoreLabInstrumentation.java");
+    const operations=file("native/android/AxeNativeFieldOperations.java");
+    expect(instrumentation).not.toContain("AxeNativeFieldOperations.command(");
+    for(const [method,args] of [
+      ["identity","context"],
+      ["gps","context,null,expectedScope"],
+      ["snapshot","context,expectedScope"],
+      ["commandAndSnapshot",'context,1,"accept",1,"",expectedScope'],
+    ]){
+      expect(operations).toMatch(new RegExp("static (?:void|byte\\[\\]|AxeNativeFieldTransport\\.Identity) "+method+"\\([^)]*BooleanSupplier (?:active|foreground)\\)"));
+      for(const lifecycle of ["foreground","paused"]){
+        expect(instrumentation).toContain(`AxeNativeFieldOperations.${method}(${args},${lifecycle})`);
+      }
+    }
+    expect(instrumentation).toContain("check(lifecycleChecks.get()==4)");
+    expect(operations).not.toContain("()->true");
+  });
   it("marks encrypted native session data as excluded from APK backup",()=>{
     expect(installer).toContain('android:allowBackup="false"');
     expect(verify).toContain("allowBackup");
