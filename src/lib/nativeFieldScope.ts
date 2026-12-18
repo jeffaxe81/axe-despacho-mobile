@@ -23,3 +23,8 @@ export function nativeScopeKey(scope:NativeFieldScope):string{
 export function sameNativeScope(first:NativeFieldScope|null,second:NativeFieldScope|null):boolean{
   return first!==null&&second!==null&&nativeScopeKey(first)===nativeScopeKey(second);
 }
+/** Native GPS bridge acknowledges delivery, not location or credentials. */
+export function confirmedNativeGpsAck(ack:unknown):boolean{
+  return !!ack&&typeof ack==="object"&&!Array.isArray(ack)&&
+    Object.keys(ack).join(",")==="confirmed"&&(ack as {confirmed?:unknown}).confirmed===true;
+}

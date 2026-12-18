@@ -1,6 +1,14 @@
 package com.axesistemas.axedespacho;
 
 import android.app.Activity;
+import android.Manifest;
+import android.content.pm.PackageManager;
+import android.location.LocationManager;
+import android.os.Build;
+import android.os.CancellationSignal;
+import android.os.Handler;
+import android.os.Looper;
+import java.util.concurrent.atomic.AtomicLong;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -21,6 +29,9 @@ public final class AxeNativeFieldPlugin extends Plugin {
     private final ExecutorService executor=Executors.newSingleThreadExecutor();
     private final AtomicBoolean busy=new AtomicBoolean(false);
     private volatile boolean destroyed=false;
+    private final AtomicLong lifecycle=new AtomicLong();
+    private volatile CancellationSignal pendingCapture;
+    private final Handler main=new Handler(Looper.getMainLooper());
     private static boolean ready(){
         return FIELD_UI_APPROVED&&AxeNativeAuthPolicy.isOperationalLoginReady();
     }
@@ -94,7 +105,70 @@ public final class AxeNativeFieldPlugin extends Plugin {
         }
         run(call,()->AxeNativeFieldOperations.commandAndSnapshot(getContext(),id,action,revision,note,expectedScope));
     }
+    private boolean gpsAllowed(long ticket){
+        return ready()&&visible()&&lifecycle.get()==ticket&&
+            getContext().checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED;
+    }
+    private void rejectGps(PluginCall call){
+        busy.set(false);
+        call.reject("GPS não confirmado. Atualize a sessão antes de solicitar outra captura.");
+    }
+    /** Explicit foreground, one-shot GNSS capture. The WebView never supplies
+     * or receives coordinates; no watcher, persistence or background upload. */
+    @PluginMethod public void shareGps(PluginCall call){
+        String expectedScope=call.getString("expectedScope");
+        long ticket=lifecycle.get();
+        Activity activity=getActivity();
+        if(Build.VERSION.SDK_INT<Build.VERSION_CODES.R||activity==null||expectedScope==null||
+            expectedScope.length()>64||!gpsAllowed(ticket)||!busy.compareAndSet(false,true)){
+            call.reject("GPS operacional indisponível.");return;
+        }
+        activity.runOnUiThread(()->{
+            if(!gpsAllowed(ticket)){rejectGps(call);return;}
+            CancellationSignal signal=new CancellationSignal();
+            pendingCapture=signal;
+            AtomicBoolean completed=new AtomicBoolean(false);
+            Runnable timeout=()->{
+                if(completed.compareAndSet(false,true)){
+                    pendingCapture=null;signal.cancel();rejectGps(call);
+                }
+            };
+            main.postDelayed(timeout,20_000L);
+            try{
+                LocationManager manager=(LocationManager)activity.getSystemService(Activity.LOCATION_SERVICE);
+                if(manager==null||!manager.isProviderEnabled(LocationManager.GPS_PROVIDER))
+                    throw new IllegalStateException();
+                manager.getCurrentLocation(LocationManager.GPS_PROVIDER,signal,activity.getMainExecutor(),fix->{
+                    if(!completed.compareAndSet(false,true))return;
+                    main.removeCallbacks(timeout);pendingCapture=null;
+                    if(!gpsAllowed(ticket)||!AxeNativeGpsFix.isOperational(fix)){rejectGps(call);return;}
+                    try{
+                        executor.execute(()->{
+                            try{
+                                AxeNativeFieldOperations.gps(getContext(),fix,expectedScope,()->gpsAllowed(ticket));
+                                main.post(()->{
+                                    if(!gpsAllowed(ticket)){rejectGps(call);return;}
+                                    JSObject result=new JSObject();result.put("confirmed",true);
+                                    busy.set(false);call.resolve(result);
+                                });
+                            }catch(Exception ignored){main.post(()->rejectGps(call));}
+                        });
+                    }catch(Exception ignored){rejectGps(call);}
+                });
+            }catch(Exception ignored){
+                if(completed.compareAndSet(false,true)){
+                    main.removeCallbacks(timeout);pendingCapture=null;signal.cancel();rejectGps(call);
+                }
+            }
+        });
+    }
+    private void cancelGps(){
+        lifecycle.incrementAndGet();
+        CancellationSignal signal=pendingCapture;
+        if(signal!=null)signal.cancel();
+    }
+    @Override protected void handleOnPause(){cancelGps();super.handleOnPause();}
     @Override protected void handleOnDestroy(){
-        destroyed=true;executor.shutdownNow();super.handleOnDestroy();
+        destroyed=true;cancelGps();executor.shutdownNow();super.handleOnDestroy();
     }
 }

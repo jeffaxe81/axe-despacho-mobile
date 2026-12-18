@@ -1,17 +1,20 @@
 import {Capacitor,registerPlugin} from "@capacitor/core";
+import {Geolocation} from "@capacitor/geolocation";
 import {useCallback,useEffect,useRef,useState} from "react";
 import {validateCandidateFieldSnapshot} from "../lib/candidateFieldSnapshot";
 import {statusLabels,type Incident} from "../lib/contracts";
 import type {TeamSnapshot} from "../lib/teamSnapshot";
 import {FIELD_REFRESH_INTERVAL_MS,isFieldSnapshotFresh} from "../lib/clientFreshness";
-import {trustedNativeScope,nativeScopeKey,sameNativeScope,type NativeFieldScope} from "../lib/nativeFieldScope";
+import {trustedNativeScope,nativeScopeKey,sameNativeScope,confirmedNativeGpsAck,type NativeFieldScope} from "../lib/nativeFieldScope";
 
 type Action="accept"|"decline"|"start"|"pause"|"resume"|"close";
 type Command={incidentId:number;revision:number;action:Action;note:string;expectedScope:string};
+type Operation=Command|{kind:"gps";expectedScope:string};
 const Bridge=registerPlugin<{
   status():Promise<unknown>;
   refresh(input:{expectedScope:string}):Promise<unknown>;
   command(input:Command):Promise<unknown>;
+  shareGps(input:{expectedScope:string}):Promise<unknown>;
 }>("AxeNativeField");
 const labels:Record<Action,string>={accept:"Aceitar",decline:"Recusar",start:"Iniciar",pause:"Pausar",resume:"Retomar",close:"Concluir"};
 function actions(incident:Incident):Action[]{
@@ -35,12 +38,12 @@ export function AndroidNativeOperations(){
   const [verified,setVerified]=useState<number|null>(null);
   const [,setClock]=useState(Date.now);
   const epoch=useRef(0),lock=useRef(false),mounted=useRef(false),pendingRefresh=useRef(false);
-  const verifiedScope=useRef<NativeFieldScope|null>(null);
+  const verifiedScope=useRef<NativeFieldScope|null>(null),permissionPending=useRef(false);
   const invalidate=useCallback(()=>{
     epoch.current++;verifiedScope.current=null;setScope(null);setSnapshot(null);
     setVerified(null);setSelected(null);setNote("");
   },[]);
-  const read=useCallback(async(command?:Command):Promise<void>=>{
+  const read=useCallback(async(operation?:Operation):Promise<void>=>{
     if(!android||!mounted.current||!usable()||lock.current)return;
     const ticket=epoch.current;
     const current=()=>mounted.current&&ticket===epoch.current&&usable();
@@ -51,20 +54,28 @@ export function AndroidNativeOperations(){
       if(!current())return;
       if(before===null){invalidate();return;}
       const expectedScope=nativeScopeKey(before);
-      if(command&&(command.expectedScope!==expectedScope||
+      if(operation&&(operation.expectedScope!==expectedScope||
         !sameNativeScope(verifiedScope.current,before)||
-        (command.action==="close"&&!before.canClose)))throw Error("Escopo alterado.");
+        ("action" in operation&&operation.action==="close"&&!before.canClose)))throw Error("Escopo alterado.");
       if(!sameNativeScope(verifiedScope.current,before)){
         verifiedScope.current=null;setScope(null);setSnapshot(null);setSelected(null);setNote("");
       }
       if(!current())return;
-      const raw=command?await Bridge.command(command):await Bridge.refresh({expectedScope});
+      const gps=operation!==undefined&&"kind" in operation;
+      let raw:unknown;
+      if(gps){
+        const ack=await Bridge.shareGps({expectedScope});
+        if(!current())return;
+        if(!confirmedNativeGpsAck(ack))throw Error("GPS não confirmado.");
+        raw=await Bridge.refresh({expectedScope});
+      }else raw=operation&&"action" in operation?await Bridge.command(operation):await Bridge.refresh({expectedScope});
       if(!current())return;
       const after=trustedNativeScope(await Bridge.status(),Date.now());
       if(!current())return;
       if(!sameNativeScope(before,after)||after===null)throw Error("Escopo alterado.");
       const confirmed=validateCandidateFieldSnapshot(raw,after.teamId);
       verifiedScope.current=after;setScope(after);setSnapshot(confirmed);setVerified(Date.now());setNote("");
+      if(gps)setMessage("Posição confirmada pela Central.");
     }catch{
       if(current()){
         invalidate();
@@ -100,11 +111,35 @@ export function AndroidNativeOperations(){
   const visibleSnapshot=scope!==null&&scope.expiresAtMs>now&&usable()&&isFieldSnapshotFresh(verified,now)?snapshot:null;
   const incident=visibleSnapshot?.rows.find(row=>row.incident.id===selected)?.incident??visibleSnapshot?.rows[0]?.incident;
   const enabled=scope!==null&&!busy&&visibleSnapshot!==null&&visibleSnapshot.activeCount<=1;
+  async function requestGps(){
+    if(!enabled||!scope||permissionPending.current||lock.current)return;
+    if(!window.confirm("Enviar uma única posição GPS precisa à Central para a equipe autenticada?"))return;
+    permissionPending.current=true;
+    const ticket=epoch.current;
+    try{
+      const permission=await Geolocation.checkPermissions();
+      if(permission.location!=="granted"){
+        await Geolocation.requestPermissions();
+        // A permission dialogue can suspend the Activity. Never transmit as a
+        // side effect of granting permission: require a new explicit request.
+        if(mounted.current)setMessage("Após autorizar localização precisa, atualize as ocorrências e solicite novo envio.");
+        return;
+      }
+      if(!mounted.current||ticket!==epoch.current||!usable()||lock.current||
+        scope.expiresAtMs<=Date.now()||!isFieldSnapshotFresh(verified,Date.now())||
+        !sameNativeScope(verifiedScope.current,scope))return;
+      void read({kind:"gps",expectedScope:nativeScopeKey(scope)});
+    }catch{
+      if(mounted.current)setMessage("Permissão de localização precisa não confirmada.");
+    }finally{permissionPending.current=false;}
+  }
   return <section className="panel" aria-label="Operações nativas Android">
     <h2>Integração operacional Android</h2>
     <button className="secondary" type="button" disabled={busy||!usable()} onClick={()=>void read()}>Atualizar ocorrências</button>
     {!visibleSnapshot?<p className="notice warning" role="status">{busy?"Validando sessão e ocorrências...":"Operação bloqueada ou sem validação recente. Atualize a sessão e as permissões da Central."}</p>:<>
       <p>{visibleSnapshot.total} ocorrência(s) confirmada(s)</p>
+      <button className="secondary" type="button" disabled={!enabled} onClick={()=>void requestGps()}>Enviar posição GPS atual</button>
+      <p className="hint">Captura única, com sua confirmação. Sem envio em segundo plano.</p>
       {visibleSnapshot.rows.map(({incident:i})=><button type="button" className="incident-card" key={i.id} disabled={busy} onClick={()=>{setSelected(i.id);setNote("");}}>{i.code} · {statusLabels[i.status]}</button>)}
       {incident&&<><h3>{incident.code} · {incident.category}</h3><p>{incident.address}</p><p>{incident.description}</p>
         <label>Registro<textarea value={note} maxLength={1000} onChange={e=>setNote(e.target.value)}/></label>

@@ -168,6 +168,22 @@ final class AxeNativeHttpsExchangeHarness {
             "31:44:56:1800000060000:false","31:44:55:1800000060001:false","31:44:55:1800000060000:true"}){
             check(!identity.matchesExpectedScope(changed));
         }
+        AxeNativeFieldTransport.GpsAttempts attempts=new AxeNativeFieldTransport.GpsAttempts();
+        check(!attempts.book(clock+1,clock,50_000L));
+        check(!attempts.book(clock-30_001L,clock,50_000L));
+        check(attempts.book(clock-1000L,clock,50_000L));
+        check(!attempts.book(clock-1000L,clock+20_000L,70_000L));
+        check(!attempts.book(clock+1,clock+19_999L,70_000L));
+        check(!attempts.book(clock+1,clock+20_000L,69_999L));
+        check(!attempts.book(clock-100L,clock-1,70_000L));
+        check(attempts.book(clock+19_000L,clock+20_000L,70_000L));
+        check(!attempts.book(clock+39_000L,clock+40_000L,69_999L));
+        // Same timestamp/elapsed time is booked once even if ACK is ambiguous.
+        AxeNativeFieldTransport.GpsAttempts concurrent=new AxeNativeFieldTransport.GpsAttempts();
+        AtomicInteger acceptedAttempts=new AtomicInteger();
+        Thread a=new Thread(()->{if(concurrent.book(clock,clock,50_000L))acceptedAttempts.incrementAndGet();});
+        Thread b=new Thread(()->{if(concurrent.book(clock,clock,50_000L))acceptedAttempts.incrementAndGet();});
+        a.start();b.start();a.join();b.join();check(acceptedAttempts.get()==1);
         realTls(body);
         System.out.println("PASS: native HTTPS wire, loopback TLS trust, redirect denial, bounded response and disabled operational policy.");
     }

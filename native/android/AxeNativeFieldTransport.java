@@ -64,6 +64,17 @@ final class AxeNativeFieldTransport {
         return "{\"incidentId\":"+id+",\"status\":\""+expectedStatus(action)+
             "\",\"statusRevision\":"+(revision+1)+"}";
     }
+    /** Volatile, process-wide attempt gate. No coordinates or session handles
+     * retained. Even a lost ACK consumes the attempt; never retry a fix. */
+    static final class GpsAttempts {
+        private long lastWall,lastElapsed,lastFix;
+        synchronized boolean book(long fixAt,long wall,long elapsed){
+            if(wall<=0||elapsed<=0||fixAt<=0||fixAt>wall||wall-fixAt>30_000L)return false;
+            if(lastWall!=0&&(wall<lastWall||elapsed<lastElapsed||
+                wall-lastWall<20_000L||elapsed-lastElapsed<20_000L||fixAt<=lastFix))return false;
+            lastWall=wall;lastElapsed=elapsed;lastFix=fixAt;return true;
+        }
+    }
     private static boolean canonicalHandle(String handle){
         if(handle==null||!handle.matches("[A-Za-z0-9_-]{43}"))return false;
         byte[] decoded=Base64.getUrlDecoder().decode(handle);

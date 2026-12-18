@@ -5,6 +5,9 @@ import java.net.CookieHandler;
 import java.net.Proxy;
 import java.net.URL;
 import java.util.Arrays;
+import java.util.function.BooleanSupplier;
+import android.os.SystemClock;
+import android.location.Location;
 import javax.net.ssl.HttpsURLConnection;
 
 /** Native-only integration boundary. The bridge remains disabled in this release.
@@ -12,6 +15,7 @@ import javax.net.ssl.HttpsURLConnection;
  * after an ambiguous response; reconcile through a fresh authorized snapshot. */
 final class AxeNativeFieldOperations {
     private AxeNativeFieldOperations(){}
+    private static final AxeNativeFieldTransport.GpsAttempts GPS_ATTEMPTS=new AxeNativeFieldTransport.GpsAttempts();
     private static IllegalStateException denied(){return new IllegalStateException("Operação nativa não habilitada ou não confirmada.");}
     private static AxeNativeHttpsExchange.Session authorizedSession(Context context)throws Exception{
         if(!AxeNativeAuthPolicy.isOperationalLoginReady()||CookieHandler.getDefault()!=null)throw denied();
@@ -65,17 +69,25 @@ final class AxeNativeFieldOperations {
             return boundSnapshot(context,session,expectedScope);
         }finally{Arrays.fill(body,(byte)0);if(reply!=null)Arrays.fill(reply,(byte)0);}
     }
-    static void gps(Context context,android.location.Location fix)throws Exception{
-        if(!AxeNativeGpsFix.isUsable(fix))throw denied();
-        gps(context,fix.getLatitude(),fix.getLongitude(),fix.getAccuracy(),fix.getTime());
-    }
-    static void gps(Context context,double latitude,double longitude,double accuracy,long capturedAtMs)throws Exception{
-        long now=System.currentTimeMillis();
-        if(capturedAtMs>now||capturedAtMs<=0||now-capturedAtMs>30_000L)throw denied();
-        byte[] body=AxeNativeFieldTransport.gpsBody(latitude,longitude,accuracy,capturedAtMs),reply=null;
+    /** Only the native Location callback may supply a fix. The UI supplies
+     * a non-secret expectation, never geographic data or a session handle. */
+    static void gps(Context context,Location fix,String expectedScope,BooleanSupplier foreground)throws Exception{
+        AxeNativeHttpsExchange.Session session=authorizedSession(context);
+        if(!foreground.getAsBoolean()||!AxeNativeGpsFix.isOperational(fix))throw denied();
+        AxeNativeFieldTransport.Identity scope=identity(context,session);
+        if(!scope.matchesExpectedScope(expectedScope))throw denied();
+        // Identity lookup may take time, so re-check the actual fix and consent
+        // immediately before booking a non-retriable transmission attempt.
+        long wall=System.currentTimeMillis(),elapsed=SystemClock.elapsedRealtimeNanos();
+        if(!foreground.getAsBoolean()||!AxeNativeGpsFix.isOperational(fix,wall,elapsed)||
+            fix.getTime()<session.expiresAtMs-900_000L||
+            !GPS_ATTEMPTS.book(fix.getTime(),wall,elapsed/1_000_000L))throw denied();
+        byte[] body=AxeNativeFieldTransport.gpsBody(fix.getLatitude(),fix.getLongitude(),fix.getAccuracy(),fix.getTime()),reply=null;
         try{
-            reply=request(context,AxeNativeFieldTransport.GPS,body);
+            if(!foreground.getAsBoolean())throw denied();
+            reply=request(context,AxeNativeFieldTransport.GPS,body,session);
             AxeNativeFieldTransport.requireAck(reply,"{\"success\":true}");
+            if(!foreground.getAsBoolean()||!identity(context,session).matchesExpectedScope(expectedScope))throw denied();
         }finally{Arrays.fill(body,(byte)0);if(reply!=null)Arrays.fill(reply,(byte)0);}
     }
     /** The expectation from the UI is only a consistency assertion, never

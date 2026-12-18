@@ -1,5 +1,5 @@
 import {describe,it,expect} from "vitest";
-import {trustedNativeScope,nativeScopeKey,sameNativeScope} from "../lib/nativeFieldScope";
+import {trustedNativeScope,nativeScopeKey,sameNativeScope,confirmedNativeGpsAck} from "../lib/nativeFieldScope";
 const now=1_800_000_000_000;
 const complete={ready:true,userId:31,organizationId:44,teamId:55,canClose:false,expiresAtMs:now+60_000};
 
@@ -28,4 +28,13 @@ describe("native field UI scope gate",()=>{
     expect(trustedNativeScope(complete,NaN)).toBeNull();
     expect(trustedNativeScope(complete,0)).toBeNull();
   });
+});
+
+describe("GPS candidate acknowledgement",()=>{
+  it("accepts only the explicit native acknowledgement",()=>{
+    expect(confirmedNativeGpsAck({confirmed:true})).toBe(true);
+  });
+  it.each([null,false,{},[],{confirmed:false},{confirmed:1},{confirmed:"true"},
+    {confirmed:true,latitude:1},{confirmed:true,handle:"synthetic"},{success:true}])(
+    "does not accept missing, ambiguous or overbroad ACK %j",ack=>expect(confirmedNativeGpsAck(ack)).toBe(false));
 });

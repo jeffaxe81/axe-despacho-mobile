@@ -38,6 +38,9 @@ check(fieldOperations.includes("AxeNativeAuthPolicy.isOperationalLoginReady()") 
 const fieldPlugin=readFileSync(resolve(javaPath,"AxeNativeFieldPlugin.java"),"utf8");
 check(/FIELD_UI_APPROVED\s*=\s*false\s*;/.test(fieldPlugin)&&fieldPlugin.includes("AxeNativeAuthPolicy.isOperationalLoginReady()"),"Native field bridge must remain disabled.");
 check(readFileSync(resolve(javaPath,"MainActivity.java"),"utf8").includes("registerPlugin(AxeNativeFieldPlugin.class)"),"Field bridge missing.");
+check(fieldPlugin.includes("getCurrentLocation(LocationManager.GPS_PROVIDER")&&fieldPlugin.includes("ACCESS_FINE_LOCATION")&&
+  fieldPlugin.includes("handleOnPause()")&&!/call\.get(?:Double|Float|Long)\(\s*"(?:latitude|longitude|accuracy)/i.test(fieldPlugin),
+  "Foreground GPS must remain native-only and bound to precise permission and lifecycle.");
 const proofSigner=readFileSync(resolve(javaPath,"AxeDeviceProofSigner.java"),"utf8");
 check(proofSigner.includes("ApplicationInfo.FLAG_DEBUGGABLE"), "Assinatura de laboratório deve exigir APK debug.");
 check(!/@PluginMethod|@CapacitorPlugin|public class/.test(proofSigner), "Assinatura nativa não deve ser exposta como plugin.");

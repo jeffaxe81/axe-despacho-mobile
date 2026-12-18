@@ -76,8 +76,8 @@ public final class AxeKeystoreLabInstrumentation extends Instrumentation {
             long wall=System.currentTimeMillis();
             AxeNativeSessionVault.storeExchangeSession(context,new AxeNativeHttpsExchange.Session(handle,wall+900_000L),wall);
             rejects(()->AxeNativeFieldOperations.command(context,1,"accept",1,""));
-            rejects(()->AxeNativeFieldOperations.gps(context,-27.6,-48.6,12,wall));
             String expectedScope="31:44:55:"+(wall+900_000L)+":false";
+            rejects(()->AxeNativeFieldOperations.gps(context,null,expectedScope,()->true));
             rejects(()->AxeNativeFieldOperations.snapshot(context,expectedScope));
             rejects(()->AxeNativeFieldOperations.commandAndSnapshot(context,1,"accept",1,"",expectedScope));
             check(handle.equals(AxeNativeSessionVault.readExchangeSession(context,wall+1L).handle));
@@ -88,6 +88,16 @@ public final class AxeKeystoreLabInstrumentation extends Instrumentation {
             fix.setLatitude(-27.6);fix.setLongitude(-48.6);fix.setAccuracy(12f);
             fix.setTime(gpsWall-1000);fix.setElapsedRealtimeNanos(gpsElapsed-1_000_000_000L);
             check(AxeNativeGpsFix.isUsable(fix,gpsWall,gpsElapsed));
+            check(AxeNativeGpsFix.isOperational(fix,gpsWall,gpsElapsed));
+            fix.setProvider("network");
+            check(!AxeNativeGpsFix.isOperational(fix,gpsWall,gpsElapsed));
+            fix.setProvider("gps");
+            fix.setMock(true);
+            check(!AxeNativeGpsFix.isOperational(fix,gpsWall,gpsElapsed));
+            fix.setMock(false);
+            fix.setElapsedRealtimeNanos(gpsElapsed-10_000_000_000L);
+            check(!AxeNativeGpsFix.isOperational(fix,gpsWall,gpsElapsed));
+            fix.setElapsedRealtimeNanos(gpsElapsed-1_000_000_000L);
             fix.setAccuracy(251f);
             check(!AxeNativeGpsFix.isUsable(fix,gpsWall,gpsElapsed));
             fix.setAccuracy(250f);

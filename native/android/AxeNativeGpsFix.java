@@ -17,6 +17,18 @@ final class AxeNativeGpsFix {
             Double.isFinite(lat)&&Math.abs(lat)<=90&&Double.isFinite(lon)&&Math.abs(lon)<=180&&
             Float.isFinite(accuracy)&&accuracy>=0&&accuracy<=250;
     }
+    /** Physical GNSS candidate only; synthetic/network fixes may be measured
+     * by the offline lab but must never be sent as operational GPS. */
+    static boolean isOperational(Location fix,long wallNow,long elapsedNow){
+        if(!isUsable(fix,wallNow,elapsedNow)||!"gps".equals(fix.getProvider())||fix.isFromMockProvider())return false;
+        // Compare the two ages; a wall-clock jump must not create a fresh fix.
+        long wallAge=wallNow-fix.getTime();
+        long elapsedAge=(elapsedNow-fix.getElapsedRealtimeNanos())/1_000_000L;
+        return Math.abs(wallAge-elapsedAge)<=5_000L;
+    }
+    static boolean isOperational(Location fix){
+        return isOperational(fix,System.currentTimeMillis(),SystemClock.elapsedRealtimeNanos());
+    }
     static boolean isUsable(Location fix){
         return isUsable(fix,System.currentTimeMillis(),SystemClock.elapsedRealtimeNanos());
     }
