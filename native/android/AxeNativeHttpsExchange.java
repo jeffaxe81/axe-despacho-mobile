@@ -5,6 +5,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.CookieHandler;
 import java.net.URL;
+import java.net.Proxy;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.regex.Matcher;
@@ -100,8 +101,27 @@ final class AxeNativeHttpsExchange {
         byte[] body=request(code,verifier,AxeNativeAuthPolicy.REGISTERED_CLIENT_ID,
             AxeNativeAuthPolicy.VERIFIED_APP_LINK,nonce,signature,issuer);
         try {
-            HttpsURLConnection connection=(HttpsURLConnection)new URL(issuer+PATH).openConnection();
+            HttpsURLConnection connection=(HttpsURLConnection)new URL(issuer+PATH).openConnection(Proxy.NO_PROXY);
             return exchangeConnection(connection,body,System.currentTimeMillis());
         } finally {java.util.Arrays.fill(body,(byte)0);}
+    }
+    /** Native authorization grant boundary; no caller-supplied endpoint or raw verifier.
+     * Always burn the grant, including when the operational policy denies the attempt.
+     */
+    static Session exchangeGrant(AxeNativeAuthorizationAttempt.Grant grant,
+        AxeNativeAuthorizationAttempt.Proof proof,AxeNativeAuthorizationAttempt.Signer signer,
+        long now,long elapsed)throws Exception{
+        byte[] body=null;
+        try{
+            if(grant==null||!AxeNativeAuthPolicy.isOperationalLoginReady()||CookieHandler.getDefault()!=null)throw denied();
+            String issuer=AxeNativeAuthPolicy.REGISTERED_ISSUER;
+            if(!grant.matchesConfiguration(AxeNativeAuthPolicy.VERIFIED_APP_LINK,issuer))throw denied();
+            body=grant.exchangeBody(proof,signer,AxeNativeAuthPolicy.REGISTERED_CLIENT_ID,now,elapsed);
+            HttpsURLConnection connection=(HttpsURLConnection)new URL(issuer+PATH).openConnection(Proxy.NO_PROXY);
+            return exchangeConnection(connection,body,System.currentTimeMillis());
+        }finally{
+            if(grant!=null)grant.clear();
+            if(body!=null)java.util.Arrays.fill(body,(byte)0);
+        }
     }
 }

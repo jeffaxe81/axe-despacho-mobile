@@ -81,6 +81,9 @@ final class AxeNativeAuthorizationAttempt {
         private Grant(AxeNativeAuthorizationAttempt origin,String code,String redirect,String issuer,byte[] verifier){
             this.origin=origin;this.code=code;this.redirect=redirect;this.issuer=issuer;this.verifier=verifier;
         }
+        synchronized boolean matchesConfiguration(String expectedRedirect,String expectedIssuer){
+            return verifier!=null&&redirect.equals(expectedRedirect)&&issuer.equals(expectedIssuer);
+        }
         synchronized String codeHash(){if(code==null)throw denied();return hashAuthorizationCode(code);}
         synchronized void clear(){
             if(verifier!=null)Arrays.fill(verifier,(byte)0);

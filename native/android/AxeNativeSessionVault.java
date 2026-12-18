@@ -142,6 +142,17 @@ final class AxeNativeSessionVault {
         storeExchangeSession(context,session,System.currentTimeMillis());
     }
 
+    /** Candidate native authorization path, without exposing raw credentials to the caller.
+     * Synchronized with clear(), so a concurrent logout cannot be followed by a late vault write.
+     * The compiled production gate is still enforced before signing or any network request.
+     */
+    static synchronized void exchangeGrantAndStore(Context context,AxeNativeAuthorizationAttempt.Grant grant,
+        AxeNativeAuthorizationAttempt.Proof proof,AxeNativeAuthorizationAttempt.Signer signer)throws Exception{
+        AxeNativeHttpsExchange.Session session=AxeNativeHttpsExchange.exchangeGrant(grant,proof,signer,
+            System.currentTimeMillis(),android.os.SystemClock.elapsedRealtime());
+        storeExchangeSession(context,session,System.currentTimeMillis());
+    }
+
     /**
      * Returns plaintext bytes ONLY to trusted native code. Do not expose
      * this method or its return value from a Capacitor PluginMethod.

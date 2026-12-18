@@ -143,6 +143,26 @@ public final class AxeKeystoreLabInstrumentation extends Instrumentation {
                 check(verifier.verify(Base64.getUrlDecoder().decode(wire.getString("signature"))));
             } finally { Arrays.fill(body,(byte)0); }
             rejects(()->grant.codeHash());
+            phase="native-grant-vault-gate";
+            var gatedAttempt=new AxeNativeAuthorizationAttempt(now,100);
+            var gatedGrant=gatedAttempt.consume(redirect+"?code="+nonce+"&state="+gatedAttempt.state+"&iss="+issuer,redirect,issuer,now+1,101);
+            var gatedProof=new AxeNativeAuthorizationAttempt.Proof(nonce,device,31,44,55,gatedGrant.codeHash(),now+1,now+60_001);
+            java.util.concurrent.atomic.AtomicBoolean signerInvoked=new java.util.concurrent.atomic.AtomicBoolean(false);
+            rejects(()->AxeNativeSessionVault.exchangeGrantAndStore(context,gatedGrant,gatedProof,p->{
+                signerInvoked.set(true);return "AQ";
+            }));
+            check(!signerInvoked.get());
+            rejects(()->gatedGrant.codeHash());
+            check(!AxeNativeSessionVault.hasEncryptedData(context));
+            // Strict synthetic exchange response flows into the real encrypted vault.
+            byte[] reply=("{\"handle\":\""+nonce+"\",\"expiresAtMs\":"+(now+900_000L)+"}").getBytes(StandardCharsets.US_ASCII);
+            try {
+                var confirmed=AxeNativeHttpsExchange.response(reply,now,now+2);
+                AxeNativeSessionVault.storeExchangeSession(context,confirmed,now+2);
+                var read=AxeNativeSessionVault.readExchangeSession(context,now+3);
+                check(confirmed.handle.equals(read.handle)&&confirmed.expiresAtMs==read.expiresAtMs);
+                AxeNativeSessionVault.clear(context);
+            }finally{Arrays.fill(reply,(byte)0);}
             phase="delete";
             AxeDeviceProofSigner.clearLabKey(context);
             rejects(()->AxeDeviceProofSigner.signLabChallenge(context,nonce,device,31,44,55,code,now,now+60_000,now));

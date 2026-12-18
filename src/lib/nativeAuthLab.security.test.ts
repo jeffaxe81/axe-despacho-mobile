@@ -72,6 +72,15 @@ describe("Android native auth offline lab safety contract",()=>{
     expect(vault).not.toContain("public class");
     expect(vault).toContain("Arrays.fill(copy, (byte) 0)");
   });
+  it("binds authorization grants to the gated native exchange and encrypted session vault",()=>{
+    const https=native("AxeNativeHttpsExchange.java");
+    expect(https).toContain("grant.matchesConfiguration(AxeNativeAuthPolicy.VERIFIED_APP_LINK,issuer)");
+    expect(https).toContain("grant.clear()");
+    expect(https).toContain("openConnection(Proxy.NO_PROXY)");
+    expect(vault).toContain("AxeNativeHttpsExchange.exchangeGrant(grant,proof,signer,");
+    expect(vault).toContain("static synchronized void exchangeGrantAndStore");
+    expect(java).not.toContain("exchangeGrantAndStore");
+  });
   it("deletes ciphertext and Android Keystore key on local clear",()=>{
     expect(vault).toContain("preferences(context).edit().clear().commit()");
     expect(vault).toContain("store.deleteEntry(KEY_ALIAS)");

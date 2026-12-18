@@ -52,6 +52,15 @@ final class AxeNativeAuthorizationAttemptHarness {
         var failedProof=proof(failed.codeHash(),NOW+1);
         reject(()->failed.exchangeBody(failedProof,x->{throw new IllegalArgumentException("Signing failed");},"axe-despacho-android",NOW+2,102));
         reject(()->failed.exchangeBody(failedProof,x->"AQ","axe-despacho-android",NOW+2,102));
+        var blocked=grant(new AxeNativeAuthorizationAttempt(NOW,100));
+        var blockedProof=proof(blocked.codeHash(),NOW+1);
+        java.util.concurrent.atomic.AtomicBoolean signing=new java.util.concurrent.atomic.AtomicBoolean(false);
+        try{
+            AxeNativeHttpsExchange.exchangeGrant(blocked,blockedProof,x->{signing.set(true);return "AQ";},NOW+2,102);
+            throw new AssertionError("Production gate failed");
+        }catch(IllegalStateException expected){}
+        check(!signing.get());
+        reject(()->blocked.codeHash());
         System.out.println("PASS: native-generated PKCE, one-shot callback, proof binding, clocks and replay denial");
     }
 }
