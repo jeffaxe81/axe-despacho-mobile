@@ -4,7 +4,7 @@ import { api, ApiError } from "../lib/api";
 import { isAccessRevoked } from "../lib/sessionAccess";
 import type { SessionEpoch } from "../lib/sessionEpoch";
 import { GpsAttemptLedger, GpsTransmissionGate, isRecentLocationSample, validLocation } from "../lib/gpsAttemptLedger";
-import { GpsRecoveryBuffer,sameGpsRecoveryScope,type GpsRecoveryScope,type GpsRecoveryCapture } from "../lib/gpsRecoveryBuffer";
+import { GpsRecoveryBuffer,isGpsCaptureId,sameGpsRecoveryScope,type GpsRecoveryScope,type GpsRecoveryCapture } from "../lib/gpsRecoveryBuffer";
 import { assessGpsPrecision } from "../lib/gpsPrecision";
 import {appendGpsQualitySample,type GpsQualitySample} from "../lib/gpsQualityIntelligence";
 export { shouldTransmitLocation, validLocation, shouldAttemptFreshLocation } from "../lib/gpsAttemptLedger";
@@ -167,7 +167,7 @@ export function useFieldLocation({enabled,teamId,organizationId,sessionEpoch,inc
       try{captureId=scopeCurrent()?globalThis.crypto?.randomUUID?.():undefined;}catch{/* fail closed below */}
       // In the verified field scope, never fall back to legacy tuple writes.
       // A missing UUID would make a lost acknowledgement unrecoverable.
-      if(incidentId!=null&&(!captureId||!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(captureId))){
+      if(incidentId!=null&&!isGpsCaptureId(captureId)){
         transmissionGate.release(ticket);
         setStatus("error");setMessage("Identificador seguro da captura indisponível. Nenhuma posição enviada.");
         return;

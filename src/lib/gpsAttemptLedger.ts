@@ -12,6 +12,10 @@ import {assessGpsPrecision} from "./gpsPrecision";
 const INTERVAL_MS = 20_000;
 const MAX_AGE_MS = 30_000;
 const MAX_SCOPES = 16;
+const MAX_DATE_MS = 8_640_000_000_000_000;
+export function isGpsTimestamp(value:number):boolean {
+  return Number.isSafeInteger(value)&&value>=0&&value<=MAX_DATE_MS;
+}
 
 type LocationFix = {
   latitude: number;
@@ -30,10 +34,10 @@ export function shouldTransmitLocation(lastSentAt:number, now:number) {
  * without accidentally treating it as a position authorized for transmission.
  */
 export function isRecentLocationSample(position:LocationFix, now:number):boolean {
-  return Number.isFinite(now) && now>=0 &&
+  return isGpsTimestamp(now) &&
     Number.isFinite(position.latitude) && Math.abs(position.latitude)<=90 &&
     Number.isFinite(position.longitude) && Math.abs(position.longitude)<=180 &&
-    Number.isFinite(position.timestamp) && position.timestamp>=0 &&
+    isGpsTimestamp(position.timestamp) &&
     position.timestamp<=now && now-position.timestamp<=MAX_AGE_MS;
 }
 

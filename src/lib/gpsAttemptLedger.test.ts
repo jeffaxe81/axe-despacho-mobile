@@ -48,6 +48,14 @@ describe("GPS: no replay after reconnect, app pause, or consent toggle",()=>{
     expect(validLocation(fix(0),Number.NaN)).toBe(false);
     expect(validLocation(fix(0),-1)).toBe(false);
   });
+  it("rejects fractional or out-of-Date-range timestamps before a write",()=>{
+    const ledger=new GpsAttemptLedger();
+    expect(validLocation(fix(100_000.5),100_001)).toBe(false);
+    expect(validLocation(fix(100_000),100_000.5)).toBe(false);
+    expect(validLocation(fix(8_640_000_000_000_001),8_640_000_000_000_001)).toBe(false);
+    expect(ledger.beginAttempt(1,9,fix(100_000.5),100_001)).toBe(false);
+    expect(ledger.beginAttempt(1,9,fix(100_001),100_001)).toBe(true);
+  });
   it("rejects replay from another effect after an uncertain timeout",()=>{
     const ledger=new GpsAttemptLedger();
     expect(ledger.beginAttempt(3,27,fix(1_000_000),1_000_000)).toBe(true);

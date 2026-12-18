@@ -77,6 +77,15 @@ describe("GPS recovery only after fresh consent in the same work scope",()=>{
     mock.watch.mock.calls[0][1](sample());
     expect(mock.record).not.toHaveBeenCalled();
   });
+  it("does not transmit malformed capture UUIDs",async()=>{
+    const epoch=new SessionEpoch();epoch.grant(epoch.beginAuthentication());
+    mock.record.mockResolvedValue({success:true});
+    render(epoch,true,11);await Promise.resolve();
+    vi.stubGlobal("navigator",{onLine:true});
+    vi.stubGlobal("crypto",{randomUUID:()=>"b65f1ca9-b22c-4fac-94b9-73291cee8ba1\n"});
+    mock.watch.mock.calls[0][1]({timestamp:Date.now(),coords:{latitude:-27.1,longitude:-48.6,accuracy:10}});
+    expect(mock.record).not.toHaveBeenCalled();
+  });
   it("never offers a late capture to a different occurrence, even after returning to the original",async()=>{
     const epoch=new SessionEpoch();epoch.grant(epoch.beginAuthentication());
     let reject!:(cause:unknown)=>void;

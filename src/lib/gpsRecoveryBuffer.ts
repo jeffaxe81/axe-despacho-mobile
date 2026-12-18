@@ -1,9 +1,12 @@
-import {validLocation} from "./gpsAttemptLedger";
+import {isGpsTimestamp,validLocation} from "./gpsAttemptLedger";
 
 export type GpsRecoveryScope={authorization:symbol;contextVersion:symbol;organizationId:number;teamId:number;incidentId:number};
 export type GpsRecoveryCapture={latitude:number;longitude:number;accuracyMeters:number;capturedAtMs:number;captureId:string};
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const MAX_AGE=30_000;
+export function isGpsCaptureId(value:unknown):value is string {
+  return typeof value==="string"&&value.length===36&&UUID.test(value);
+}
 export function sameGpsRecoveryScope(a:GpsRecoveryScope|null,b:GpsRecoveryScope|null){
   return !!a&&!!b&&a.authorization===b.authorization&&a.contextVersion===b.contextVersion&&a.organizationId===b.organizationId&&
     a.teamId===b.teamId&&a.incidentId===b.incidentId;
@@ -12,7 +15,7 @@ function validScope(scope:GpsRecoveryScope){
   return typeof scope.authorization==="symbol"&&typeof scope.contextVersion==="symbol"&&[scope.organizationId,scope.teamId,scope.incidentId].every(n=>Number.isSafeInteger(n)&&n>0);
 }
 function validCapture(c: GpsRecoveryCapture, now:number){
-  return typeof c.captureId==="string"&&c.captureId.length===36&&UUID.test(c.captureId)&&
+  return isGpsCaptureId(c.captureId)&&
     Number.isSafeInteger(c.capturedAtMs)&&validLocation({latitude:c.latitude,longitude:c.longitude,
     accuracy:c.accuracyMeters,timestamp:c.capturedAtMs},now)&&now-c.capturedAtMs<MAX_AGE;
 }
@@ -30,7 +33,7 @@ export class GpsRecoveryBuffer {
   // bounds retention after offer, even if wall time freezes or is corrected.
   private observeClock(now:number):number|null{
     const monotonic=this.monotonicNow();
-    if(!Number.isSafeInteger(now)||now<0||(this.latestNow!==null&&now<this.latestNow)||
+    if(!isGpsTimestamp(now)||(this.latestNow!==null&&now<this.latestNow)||
       !Number.isFinite(monotonic)||monotonic<0||(this.latestMonotonic!==null&&monotonic<this.latestMonotonic)){
       this.clear();return null;
     }
