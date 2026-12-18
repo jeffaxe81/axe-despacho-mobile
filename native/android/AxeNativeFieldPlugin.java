@@ -29,7 +29,7 @@ public final class AxeNativeFieldPlugin extends Plugin {
     private static final boolean FIELD_UI_APPROVED=false;
     private final ExecutorService executor=Executors.newSingleThreadExecutor();
     private final AtomicBoolean busy=new AtomicBoolean(false);
-    private volatile boolean destroyed=false;
+    private volatile boolean destroyed=false,paused=false;
     private final AtomicLong lifecycle=new AtomicLong();
     private volatile Runnable pendingCaptureCancel;
     private final Handler main=new Handler(Looper.getMainLooper());
@@ -38,7 +38,7 @@ public final class AxeNativeFieldPlugin extends Plugin {
     }
     private boolean visible(){
         Activity activity=getActivity();
-        return !destroyed&&activity!=null&&!activity.isFinishing()&&activity.hasWindowFocus();
+        return !destroyed&&!paused&&activity!=null&&!activity.isFinishing()&&activity.hasWindowFocus();
     }
     private boolean operationAllowed(long ticket){
         return ready()&&visible()&&lifecycle.get()==ticket;
@@ -177,8 +177,9 @@ public final class AxeNativeFieldPlugin extends Plugin {
         Runnable cancel=pendingCaptureCancel;
         if(cancel!=null)cancel.run();
     }
-    @Override protected void handleOnPause(){invalidateForeground();super.handleOnPause();}
+    @Override protected void handleOnPause(){paused=true;invalidateForeground();super.handleOnPause();}
+    @Override protected void handleOnResume(){super.handleOnResume();paused=false;}
     @Override protected void handleOnDestroy(){
-        destroyed=true;invalidateForeground();executor.shutdownNow();super.handleOnDestroy();
+        destroyed=true;paused=true;invalidateForeground();executor.shutdownNow();super.handleOnDestroy();
     }
 }

@@ -28,9 +28,6 @@ final class AxeNativeFieldOperations {
     private static void requireActive(BooleanSupplier active){
         if(active==null||!active.getAsBoolean())throw denied();
     }
-    private static byte[] request(Context context,String path,byte[] body)throws Exception{
-        return request(context,path,body,authorizedSession(context),()->true);
-    }
     private static byte[] request(Context context,String path,byte[] body,AxeNativeHttpsExchange.Session session,BooleanSupplier active)throws Exception{
         requireActive(active);
         requireSameSession(context,session);
@@ -51,25 +48,12 @@ final class AxeNativeFieldOperations {
         try{return AxeNativeFieldTransport.identity(reply,session.expiresAtMs,System.currentTimeMillis());}
         finally{Arrays.fill(reply,(byte)0);}
     }
-    static AxeNativeFieldTransport.Identity identity(Context context)throws Exception{
-        return identity(context,()->true);
-    }
     static AxeNativeFieldTransport.Identity identity(Context context,BooleanSupplier active)throws Exception{
         requireActive(active);
         return identity(context,authorizedSession(context),active);
     }
-    static void command(Context context,long id,String action,long revision,String note)throws Exception{
-        byte[] body=AxeNativeFieldTransport.commandBody(id,action,revision,note),reply=null;
-        try{
-            reply=request(context,AxeNativeFieldTransport.COMMAND,body);
-            AxeNativeFieldTransport.requireAck(reply,AxeNativeFieldTransport.commandAck(id,action,revision));
-        }finally{Arrays.fill(body,(byte)0);if(reply!=null)Arrays.fill(reply,(byte)0);}
-    }
     /** A command is never retried. Its follow-up snapshot is bound to the
      * same session, including when logout happens between the two requests. */
-    static byte[] commandAndSnapshot(Context context,long id,String action,long revision,String note,String expectedScope)throws Exception{
-        return commandAndSnapshot(context,id,action,revision,note,expectedScope,()->true);
-    }
     static byte[] commandAndSnapshot(Context context,long id,String action,long revision,String note,String expectedScope,BooleanSupplier active)throws Exception{
         requireActive(active);
         AxeNativeHttpsExchange.Session session=authorizedSession(context);
@@ -114,11 +98,9 @@ final class AxeNativeFieldOperations {
         boolean success=false;
         try{
             if(!identity(context,session,active).matchesExpectedScope(expectedScope))throw denied();
+            requireActive(active);
             success=true;return reply;
         }finally{if(!success)Arrays.fill(reply,(byte)0);}
-    }
-    static byte[] snapshot(Context context,String expectedScope)throws Exception{
-        return snapshot(context,expectedScope,()->true);
     }
     static byte[] snapshot(Context context,String expectedScope,BooleanSupplier active)throws Exception{
         requireActive(active);

@@ -43,6 +43,9 @@ check(fieldPlugin.includes("lifecycle.get()==ticket")&&fieldPlugin.includes("rea
 check(fieldPlugin.includes("getCurrentLocation(LocationManager.GPS_PROVIDER")&&fieldPlugin.includes("ACCESS_FINE_LOCATION")&&
   fieldPlugin.includes("handleOnPause()")&&!/call\.get(?:Double|Float|Long)\(\s*"(?:latitude|longitude|accuracy)/i.test(fieldPlugin),
   "Foreground GPS must remain native-only and bound to precise permission and lifecycle.");
+check(fieldPlugin.includes("!paused&&activity")&&fieldPlugin.includes("handleOnPause(){paused=true;invalidateForeground()")&&
+  fieldPlugin.includes("handleOnResume(){super.handleOnResume();paused=false;")&&!fieldOperations.includes("()->true"),
+  "Field facade must have no unconditional lifecycle bypass and must reject calls while paused.");
 const proofSigner=readFileSync(resolve(javaPath,"AxeDeviceProofSigner.java"),"utf8");
 check(proofSigner.includes("ApplicationInfo.FLAG_DEBUGGABLE"), "Assinatura de laboratório deve exigir APK debug.");
 check(!/@PluginMethod|@CapacitorPlugin|public class/.test(proofSigner), "Assinatura nativa não deve ser exposta como plugin.");

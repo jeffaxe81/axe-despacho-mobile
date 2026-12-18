@@ -45,7 +45,8 @@ final class AxeNativeHttpsExchangeHarness {
         @Override public String getCipherSuite(){return "synthetic";}
         @Override public Certificate[] getLocalCertificates(){return null;}
         @Override public Certificate[] getServerCertificates(){return null;}
-        @Override public OutputStream getOutputStream(){return sent;}
+        Runnable onOpen=()->{};
+        @Override public OutputStream getOutputStream(){onOpen.run();return sent;}
         @Override public InputStream getInputStream(){read=true;return new ByteArrayInputStream(reply);}
         @Override public int getResponseCode(){return status;}
         @Override public String getContentType(){return media;}
@@ -190,6 +191,13 @@ final class AxeNativeHttpsExchangeHarness {
         Fake stopped=new Fake(ack,AxeNativeFieldTransport.COMMAND);
         denies(()->AxeNativeFieldTransport.request(stopped,AxeNativeFieldTransport.COMMAND,TOKEN,command,()->false));
         check(stopped.disconnected&&!stopped.read&&stopped.sent.size()==0);
+        // TLS/stream open may block; an actual lifecycle transition at that
+        // boundary must prevent writing any command bytes.
+        java.util.concurrent.atomic.AtomicBoolean foreground=new java.util.concurrent.atomic.AtomicBoolean(true);
+        Fake pausedDuringOpen=new Fake(ack,AxeNativeFieldTransport.COMMAND);
+        pausedDuringOpen.onOpen=()->foreground.set(false);
+        denies(()->AxeNativeFieldTransport.request(pausedDuringOpen,AxeNativeFieldTransport.COMMAND,TOKEN,command,foreground::get));
+        check(pausedDuringOpen.disconnected&&!pausedDuringOpen.read&&pausedDuringOpen.sent.size()==0);
         AtomicInteger checks=new AtomicInteger();
         Fake interrupted=new Fake(ack,AxeNativeFieldTransport.COMMAND);
         denies(()->AxeNativeFieldTransport.request(interrupted,AxeNativeFieldTransport.COMMAND,TOKEN,command,()->checks.incrementAndGet()<4));
