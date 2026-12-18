@@ -34,6 +34,14 @@ describe("bounded GPS recovery",()=>{
     expect(b.take(other,now)).toBeNull();
     expect(b.take(scope,now)).toBeNull();
   });
+  it("discards pending recovery on clock rollback and fences late responses",()=>{
+    const b=new GpsRecoveryBuffer(),ticket=b.snapshot();
+    expect(b.offer(ticket,scope,capture,now)).toBe(true);
+    expect(b.has(scope,now+500)).toBe(true);
+    expect(b.take(scope,now)).toBeNull();
+    expect(b.offer(ticket,scope,capture,now+500)).toBe(false);
+    expect(b.has(scope,now+500)).toBe(false);
+  });
   it("explicit discard fences late ambiguous responses",()=>{
     const b=new GpsRecoveryBuffer(),old=b.snapshot();
     b.clear();
