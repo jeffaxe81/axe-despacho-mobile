@@ -25,7 +25,7 @@ final class AxeNativeAuthorizationAttempt {
         try { return MessageDigest.getInstance("SHA-256").digest(value); }
         catch (Exception failure) { throw new IllegalStateException("PKCE indisponível."); }
     }
-    private static String hashCode(String code) {
+    private static String hashAuthorizationCode(String code) {
         byte[] hash=digest(code.getBytes(StandardCharsets.US_ASCII));
         StringBuilder result=new StringBuilder(64);
         for(byte b:hash) { result.append(Character.forDigit((b >>> 4)&15,16)); result.append(Character.forDigit(b&15,16)); }
@@ -81,7 +81,7 @@ final class AxeNativeAuthorizationAttempt {
         private Grant(AxeNativeAuthorizationAttempt origin,String code,String redirect,String issuer,byte[] verifier){
             this.origin=origin;this.code=code;this.redirect=redirect;this.issuer=issuer;this.verifier=verifier;
         }
-        synchronized String codeHash(){if(code==null)throw denied();return hashCode(code);}
+        synchronized String codeHash(){if(code==null)throw denied();return hashAuthorizationCode(code);}
         synchronized void clear(){
             if(verifier!=null)Arrays.fill(verifier,(byte)0);
             verifier=null;code=null;
@@ -95,7 +95,7 @@ final class AxeNativeAuthorizationAttempt {
             try{
                 if(!origin.validClock(now,elapsed)||proof==null||signer==null||
                     proof.issued<origin.issued||now<proof.issued||now>=proof.expires||
-                    !hashCode(localCode).equals(proof.codeHash))throw denied();
+                    !hashAuthorizationCode(localCode).equals(proof.codeHash))throw denied();
                 proof.message(); // Enforce exact canonical proof shape and lifetime.
                 String signature=signer.sign(proof);
                 return AxeNativeHttpsExchange.request(localCode,new String(local,StandardCharsets.US_ASCII),
