@@ -94,7 +94,10 @@ jobs:
           printf '\nretries=5\nretryBackOffMs=1500\nnetworkTimeout=120000\n' >> "$WRAPPER"
           chmod +x gradlew
           tasks=(assembleDebug)
-          if [[ "$GITHUB_REF" == refs/heads/integration/master-30-frentes ]]; then tasks+=(assembleDebugAndroidTest); fi
+          # Only the application owns our instrumentation source. Root-level
+          # assembleDebugAndroidTest also builds Cordova library test APKs,
+          # whose independent Kotlin classpaths contain duplicate stdlib classes.
+          if [[ "$GITHUB_REF" == refs/heads/integration/master-30-frentes ]]; then tasks+=(:app:assembleDebugAndroidTest); fi
           if ./gradlew --no-daemon --stacktrace "${tasks[@]}"; then
             echo "Android built through the verified 8.14.3 Gradle wrapper."
           else
