@@ -187,7 +187,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: jeffaxe81/dispatch
-          ref: 81131e0c49e5aa7bfbc428492ed23546ae426565
+          ref: cadbb6ef365d4d59129e07dbc54017668e8a9e96
           path: .ci-central
           persist-credentials: false
       - name: Prepare Node 24 for Central
@@ -223,7 +223,7 @@ jobs:
         if: github.ref == 'refs/heads/integration/master-30-frentes'
         env:
           EXPECTED_API: ${{ matrix.api-level }}
-          EXPECTED_CENTRAL_SHA: 81131e0c49e5aa7bfbc428492ed23546ae426565
+          EXPECTED_CENTRAL_SHA: cadbb6ef365d4d59129e07dbc54017668e8a9e96
         run: |
           test -s artifacts/android-emulator-smoke/central-e2e.json
           node --input-type=module -e '

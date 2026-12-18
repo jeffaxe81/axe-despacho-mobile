@@ -42,6 +42,28 @@ describe("bounded GPS recovery",()=>{
     expect(b.offer(ticket,scope,capture,now+500)).toBe(false);
     expect(b.has(scope,now+500)).toBe(false);
   });
+  it("expires against monotonic elapsed time even if wall time freezes and the timer has not fired",()=>{
+    let elapsed=1000;
+    const changed=vi.fn(),b=new GpsRecoveryBuffer(changed,()=>elapsed),ticket=b.snapshot();
+    expect(b.offer(ticket,scope,capture,now)).toBe(true);
+    elapsed+=28_999;
+    expect(b.has(scope,now)).toBe(true);
+    elapsed++;
+    expect(b.take(scope,now)).toBeNull();
+    expect(b.offer(ticket,scope,capture,now)).toBe(false);
+    expect(changed.mock.calls).toEqual([[true],[false]]);
+  });
+  it("rejects a monotonic clock rollback and invalidates its outstanding ticket",()=>{
+    let elapsed=1000;
+    const b=new GpsRecoveryBuffer(()=>{},()=>elapsed),old=b.snapshot();
+    expect(b.offer(old,scope,capture,now)).toBe(true);
+    elapsed+=500;
+    expect(b.has(scope,now+500)).toBe(true);
+    elapsed-=1;
+    expect(b.take(scope,now+500)).toBeNull();
+    elapsed+=1;
+    expect(b.offer(old,scope,capture,now+500)).toBe(false);
+  });
   it("explicit discard fences late ambiguous responses",()=>{
     const b=new GpsRecoveryBuffer(),old=b.snapshot();
     b.clear();
@@ -52,6 +74,7 @@ describe("bounded GPS recovery",()=>{
     {...capture,capturedAtMs:now-30_000}, {...capture,capturedAtMs:now+1},
     {...capture,accuracyMeters:251}, {...capture,latitude:91},
     {...capture,longitude:NaN}, {...capture,captureId:"invalid"},
+    {...capture,captureId:capture.captureId+"\n"}, {...capture,capturedAtMs:now-0.5},
   ])("never queues invalid or stale data",bad=>{
     const b=new GpsRecoveryBuffer();
     expect(b.offer(b.snapshot(),scope,bad,now)).toBe(false);

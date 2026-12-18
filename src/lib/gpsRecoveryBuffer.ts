@@ -12,7 +12,8 @@ function validScope(scope:GpsRecoveryScope){
   return typeof scope.authorization==="symbol"&&typeof scope.contextVersion==="symbol"&&[scope.organizationId,scope.teamId,scope.incidentId].every(n=>Number.isSafeInteger(n)&&n>0);
 }
 function validCapture(c: GpsRecoveryCapture, now:number){
-  return UUID.test(c.captureId)&&validLocation({latitude:c.latitude,longitude:c.longitude,
+  return typeof c.captureId==="string"&&c.captureId.length===36&&UUID.test(c.captureId)&&
+    Number.isSafeInteger(c.capturedAtMs)&&validLocation({latitude:c.latitude,longitude:c.longitude,
     accuracy:c.accuracyMeters,timestamp:c.capturedAtMs},now)&&now-c.capturedAtMs<MAX_AGE;
 }
 
@@ -21,16 +22,22 @@ function validCapture(c: GpsRecoveryCapture, now:number){
  * Consume once before I/O: an uncertain retry requires a fresh GNSS sample. */
 export class GpsRecoveryBuffer {
   private generation=Symbol("gps-recovery");
-  private entry:{scope:GpsRecoveryScope;capture:GpsRecoveryCapture}|null=null;
+  private entry:{scope:GpsRecoveryScope;capture:GpsRecoveryCapture;expiresAtMonotonic:number}|null=null;
   private timer:ReturnType<typeof setTimeout>|undefined;
   private latestNow:number|null=null;
-  private acceptClock(now:number):boolean{
-    if(!Number.isFinite(now)||now<0||(this.latestNow!==null&&now<this.latestNow)){
-      this.clear();return false;
+  private latestMonotonic:number|null=null;
+  // The wall clock establishes capture freshness; a monotonic deadline also
+  // bounds retention after offer, even if wall time freezes or is corrected.
+  private observeClock(now:number):number|null{
+    const monotonic=this.monotonicNow();
+    if(!Number.isSafeInteger(now)||now<0||(this.latestNow!==null&&now<this.latestNow)||
+      !Number.isFinite(monotonic)||monotonic<0||(this.latestMonotonic!==null&&monotonic<this.latestMonotonic)){
+      this.clear();return null;
     }
-    this.latestNow=now;return true;
+    this.latestNow=now;this.latestMonotonic=monotonic;return monotonic;
   }
-  constructor(private readonly changed:(pending:boolean)=>void=()=>{}){}
+  constructor(private readonly changed:(pending:boolean)=>void=()=>{},
+    private readonly monotonicNow:()=>number=()=>globalThis.performance?.now()??NaN){}
   snapshot(){return this.generation;}
   clear(){
     this.generation=Symbol("gps-recovery");
@@ -39,14 +46,19 @@ export class GpsRecoveryBuffer {
     if(this.entry){this.entry=null;this.changed(false);}
   }
   offer(ticket:symbol,scope:GpsRecoveryScope,capture:GpsRecoveryCapture,now:number):boolean{
-    if(!this.acceptClock(now)||ticket!==this.generation||this.entry||!validScope(scope)||!validCapture(capture,now))return false;
-    this.entry={scope:{...scope},capture:{...capture}};
-    this.timer=setTimeout(()=>this.clear(),Math.max(0,capture.capturedAtMs+MAX_AGE-now));
+    const monotonic=this.observeClock(now);
+    if(monotonic===null||ticket!==this.generation||this.entry||!validScope(scope)||!validCapture(capture,now))return false;
+    const remaining=MAX_AGE-(now-capture.capturedAtMs);
+    const expiresAtMonotonic=monotonic+remaining;
+    if(!Number.isFinite(expiresAtMonotonic)||expiresAtMonotonic<=monotonic)return false;
+    this.entry={scope:{...scope},capture:{...capture},expiresAtMonotonic};
+    this.timer=setTimeout(()=>this.clear(),remaining);
     this.changed(true);return true;
   }
   has(scope:GpsRecoveryScope|null,now:number):boolean{
-    if(!this.acceptClock(now)||!this.entry)return false;
-    if(!sameGpsRecoveryScope(scope,this.entry.scope)||!validCapture(this.entry.capture,now)){
+    const monotonic=this.observeClock(now);
+    if(monotonic===null||!this.entry)return false;
+    if(monotonic>=this.entry.expiresAtMonotonic||!sameGpsRecoveryScope(scope,this.entry.scope)||!validCapture(this.entry.capture,now)){
       this.clear();return false;
     }
     return true;
