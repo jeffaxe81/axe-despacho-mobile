@@ -23,6 +23,13 @@ export class GpsRecoveryBuffer {
   private generation=Symbol("gps-recovery");
   private entry:{scope:GpsRecoveryScope;capture:GpsRecoveryCapture}|null=null;
   private timer:ReturnType<typeof setTimeout>|undefined;
+  private latestNow:number|null=null;
+  private acceptClock(now:number):boolean{
+    if(!Number.isFinite(now)||now<0||(this.latestNow!==null&&now<this.latestNow)){
+      this.clear();return false;
+    }
+    this.latestNow=now;return true;
+  }
   constructor(private readonly changed:(pending:boolean)=>void=()=>{}){}
   snapshot(){return this.generation;}
   clear(){
@@ -32,13 +39,13 @@ export class GpsRecoveryBuffer {
     if(this.entry){this.entry=null;this.changed(false);}
   }
   offer(ticket:symbol,scope:GpsRecoveryScope,capture:GpsRecoveryCapture,now:number):boolean{
-    if(ticket!==this.generation||this.entry||!validScope(scope)||!validCapture(capture,now))return false;
+    if(!this.acceptClock(now)||ticket!==this.generation||this.entry||!validScope(scope)||!validCapture(capture,now))return false;
     this.entry={scope:{...scope},capture:{...capture}};
     this.timer=setTimeout(()=>this.clear(),Math.max(0,capture.capturedAtMs+MAX_AGE-now));
     this.changed(true);return true;
   }
   has(scope:GpsRecoveryScope|null,now:number):boolean{
-    if(!this.entry)return false;
+    if(!this.acceptClock(now)||!this.entry)return false;
     if(!sameGpsRecoveryScope(scope,this.entry.scope)||!validCapture(this.entry.capture,now)){
       this.clear();return false;
     }
