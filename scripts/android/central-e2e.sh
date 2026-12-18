@@ -3,7 +3,7 @@
 set -Eeuo pipefail
 [[ "${GITHUB_REF:-}" == refs/heads/integration/master-30-frentes && "${CI:-}" == true ]]
 [[ "${DATABASE_URL:-}" == mysql://mobile_auth_ci:ci-only-mobile-auth@127.0.0.1:3306/dispatch_mobile_auth_ci ]]
-[[ "$(git -C .ci-central rev-parse HEAD)" == "41a983912bd974b95e728572f3792a8aa7196880" ]]
+[[ "$(git -C .ci-central rev-parse HEAD)" == "81131e0c49e5aa7bfbc428492ed23546ae426565" ]]
 API="$(adb shell getprop ro.build.version.sdk | tr -d '\r[:space:]')"
 case "$API" in 34|35|36) ;; *) exit 1 ;; esac
 export AXE_ANDROID_E2E=1

@@ -1,0 +1,51 @@
+import {afterEach,beforeEach,describe,expect,it,vi} from "vitest";
+import {GpsRecoveryBuffer,type GpsRecoveryScope,type GpsRecoveryCapture} from "./gpsRecoveryBuffer";
+
+describe("bounded GPS recovery",()=>{
+  const now=1_000_000;
+  const scope:GpsRecoveryScope={authorization:Symbol(),contextVersion:Symbol(),organizationId:7,teamId:9,incidentId:11};
+  const capture:GpsRecoveryCapture={latitude:-27.1,longitude:-48.6,accuracyMeters:18,capturedAtMs:now-1000,
+    captureId:"b65f1ca9-b22c-4fac-94b9-73291cee8ba1"};
+  beforeEach(()=>{vi.useFakeTimers();});
+  afterEach(()=>{vi.useRealTimers();});
+  it("retains an immutable exact payload and consumes it once before the retry",()=>{
+    const changed=vi.fn(),b=new GpsRecoveryBuffer(changed),ticket=b.snapshot(),original={...capture};
+    expect(b.offer(ticket,{...scope},original,now)).toBe(true);
+    original.latitude=0;original.captureId="different";
+    expect(b.offer(ticket,scope,capture,now)).toBe(false);
+    expect(b.take(scope,now+1000)).toEqual(capture);
+    expect(b.take(scope,now+1000)).toBeNull();
+    expect(b.offer(ticket,scope,capture,now+1000)).toBe(false);
+    expect(changed.mock.calls).toEqual([[true],[false]]);
+  });
+  it("expires from GNSS capture time, not from the time the write failed",()=>{
+    const changed=vi.fn(),b=new GpsRecoveryBuffer(changed);
+    expect(b.offer(b.snapshot(),scope,capture,now)).toBe(true);
+    vi.advanceTimersByTime(29_000);
+    expect(changed.mock.calls).toEqual([[true],[false]]);
+    expect(b.take(scope,now+29_000)).toBeNull();
+  });
+  it.each([
+    {...scope,authorization:Symbol()}, {...scope,contextVersion:Symbol()},
+    {...scope,organizationId:8}, {...scope,teamId:10}, {...scope,incidentId:12}, null
+  ])("rejects a different or absent scope (including round trips)",other=>{
+    const b=new GpsRecoveryBuffer();
+    b.offer(b.snapshot(),scope,capture,now);
+    expect(b.take(other,now)).toBeNull();
+    expect(b.take(scope,now)).toBeNull();
+  });
+  it("explicit discard fences late ambiguous responses",()=>{
+    const b=new GpsRecoveryBuffer(),old=b.snapshot();
+    b.clear();
+    expect(b.offer(old,scope,capture,now)).toBe(false);
+    expect(b.has(scope,now)).toBe(false);
+  });
+  it.each([
+    {...capture,capturedAtMs:now-30_000}, {...capture,capturedAtMs:now+1},
+    {...capture,accuracyMeters:251}, {...capture,latitude:91},
+    {...capture,longitude:NaN}, {...capture,captureId:"invalid"},
+  ])("never queues invalid or stale data",bad=>{
+    const b=new GpsRecoveryBuffer();
+    expect(b.offer(b.snapshot(),scope,bad,now)).toBe(false);
+  });
+});

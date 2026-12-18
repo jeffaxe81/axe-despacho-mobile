@@ -56,7 +56,11 @@ export default function App() {
   const [activeCount,setActiveCount]=useState(0);
   const [sharing,setSharing]=useState(false);
   const sessionEpoch=useRef(new SessionEpoch()).current;
+  // Only a numeric binding from the last verified snapshot survives a transient
+  // network interruption; actual assignment rows are still erased offline.
+  const gpsIncidentBinding=useRef<{authorization:symbol;organizationId:number;teamId:number;incidentId:number}|null>(null);
   const foreground=useForegroundLifecycle(()=>{
+    gpsIncidentBinding.current=null;
     sessionEpoch.invalidateSnapshot();
     setSharing(false);
     setMustValidate(true);
@@ -110,6 +114,7 @@ export default function App() {
   // not merely disable command buttons. No automatic write/retry is attempted.
   const revokeLocalAccess=useCallback((reason:string)=>{
     // Fence in-flight auth, incident reads and mutations before React renders.
+    gpsIncidentBinding.current=null;
     sessionEpoch.revoke();
     commandOwner.current=null;
     setLoading(false);setLoaded(true);
@@ -133,14 +138,20 @@ export default function App() {
     // A suspicious acknowledgement cannot leave a potentially mismatched
     // incident snapshot or its offline summary visible.
     if(shouldDiscardAssignmentSnapshot(cause)){
+      gpsIncidentBinding.current=null;
       setRows([]);setTotalOccurrences(0);setActiveCount(0);setSelectedId(null);
       discardOfflineSummary();setNote("");
     }
     setRefreshSequence(current=>current+1);
     setMessage("Envio GPS não confirmado. Valide a central e reative o compartilhamento.");
   },[sessionEpoch,discardOfflineSummary]);
+  const gpsBinding=gpsIncidentBinding.current;
+  const recoveryIncidentId=foreground&&canField&&!logoutPending&&gpsBinding&&
+    gpsBinding.organizationId===orgId&&gpsBinding.teamId===user?.teamId&&
+    sessionEpoch.isAuthorizedScope(gpsBinding.authorization)?gpsBinding.incidentId:null;
   const location=useFieldLocation({
-    enabled:canSendGPS,teamId:user?.teamId,organizationId:orgId,sessionEpoch,
+    enabled:canSendGPS&&recoveryIncidentId!==null,teamId:user?.teamId,organizationId:orgId,sessionEpoch,
+    incidentId:recoveryIncidentId,
     onAccessRevoked:onLocationAccessRevoked,onUnconfirmedTransmission:onLocationUnconfirmed
   });
 
@@ -275,6 +286,12 @@ export default function App() {
           nextController.signal
         );
         if(cancelled || nextController.signal.aborted || !sessionEpoch.isOperational(ticket))return;
+        const verifiedActive=activeAssigned(result.rows);
+        const previousBinding=gpsIncidentBinding.current;
+        const nextIncidentId=result.activeCount===1&&verifiedActive.length===1?verifiedActive[0].incident.id:null;
+        if(previousBinding&&previousBinding.incidentId!==nextIncidentId)setSharing(false);
+        gpsIncidentBinding.current=nextIncidentId&&user?.teamId&&orgId
+          ?{authorization:authorizationTicket,organizationId:orgId,teamId:user.teamId,incidentId:nextIncidentId}:null;
         setRows(result.rows);
         setTotalOccurrences(result.total);
         setActiveCount(result.activeCount);
@@ -293,6 +310,7 @@ export default function App() {
         if(cancelled || nextController.signal.aborted || !sessionEpoch.isOperational(ticket))return;
         setMustValidate(true);setLastVerifiedAt(null);setSharing(false);
         if(shouldDiscardAssignmentSnapshot(cause)) {
+          gpsIncidentBinding.current=null;
           setRows([]);setTotalOccurrences(0);setActiveCount(0);setSelectedId(null);
           discardOfflineSummary();setNote("");
         }
@@ -392,6 +410,8 @@ export default function App() {
     commandOwner.current=owner;
     // Fence an already in-flight poll synchronously, before React effect cleanup.
     // The command must own a new epoch; a late pre-write read cannot restore controls.
+    gpsIncidentBinding.current=null;
+    location.discardPending();
     const ticket=sessionEpoch.invalidateSnapshot();
     const authorizationTicket=sessionEpoch.authorizationSnapshot();
     setWorking(true);setSharing(false);setMustValidate(true);setLastVerifiedAt(null);setMessage("");
@@ -580,7 +600,12 @@ export default function App() {
           <section className="panel">
             <div className="section-head"><h2>Localização da equipe</h2><span className="pill">GPS</span></div>
             <p className="hint">O GPS é compartilhado somente quando houver exatamente uma ocorrência ativa, após seu comando. O mapa da central marca posições desatualizadas.</p>
-            <label className="toggle"><input type="checkbox" checked={sharing&&controlsEnabled} disabled={!controlsEnabled||active.length!==1} onChange={e=>setSharing(e.target.checked)}/>Compartilhar localização enquanto o aplicativo estiver ativo</label>
+            <label className="toggle"><input type="checkbox" checked={sharing&&controlsEnabled} disabled={!controlsEnabled||active.length!==1} onChange={e=>{if(!e.target.checked)location.discardPending();setSharing(e.target.checked);}}/>Compartilhar localização enquanto o aplicativo estiver ativo</label>
+            {location.pendingRecovery&&<div role="status" className="location-message">
+              <p>Há um envio GPS sem confirmação, válido por até 30 segundos. Valide a central e reative o compartilhamento antes de tentar novamente.</p>
+              <button type="button" disabled={!canSendGPS} onClick={location.retryPending}>Confirmar nova tentativa</button>{" "}
+              <button type="button" onClick={location.discardPending}>Descartar</button>
+            </div>}
             <Suspense fallback={<p role="status">Carregando…</p>}><GpsPrecisionMonitor active={canSendGPS} accuracyMeters={location.accuracyMeters}
               measuredAt={location.measuredAt} now={clock}/></Suspense>
             <Suspense fallback={<p role="status">Carregando…</p>}><GpsQualityAssistant active={canSendGPS} history={location.qualityHistory} now={clock}/></Suspense>

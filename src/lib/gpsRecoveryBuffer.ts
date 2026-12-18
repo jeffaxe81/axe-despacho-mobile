@@ -1,0 +1,51 @@
+import {validLocation} from "./gpsAttemptLedger";
+
+export type GpsRecoveryScope={authorization:symbol;contextVersion:symbol;organizationId:number;teamId:number;incidentId:number};
+export type GpsRecoveryCapture={latitude:number;longitude:number;accuracyMeters:number;capturedAtMs:number;captureId:string};
+const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const MAX_AGE=30_000;
+export function sameGpsRecoveryScope(a:GpsRecoveryScope|null,b:GpsRecoveryScope|null){
+  return !!a&&!!b&&a.authorization===b.authorization&&a.contextVersion===b.contextVersion&&a.organizationId===b.organizationId&&
+    a.teamId===b.teamId&&a.incidentId===b.incidentId;
+}
+function validScope(scope:GpsRecoveryScope){
+  return typeof scope.authorization==="symbol"&&typeof scope.contextVersion==="symbol"&&[scope.organizationId,scope.teamId,scope.incidentId].every(n=>Number.isSafeInteger(n)&&n>0);
+}
+function validCapture(c: GpsRecoveryCapture, now:number){
+  return UUID.test(c.captureId)&&validLocation({latitude:c.latitude,longitude:c.longitude,
+    accuracy:c.accuracyMeters,timestamp:c.capturedAtMs},now)&&now-c.capturedAtMs<MAX_AGE;
+}
+
+/** At most ONE ambiguous attempted write, never a persistent location queue.
+ * No new capture during an outage; no automatic replay even after reconnect.
+ * Consume once before I/O: an uncertain retry requires a fresh GNSS sample. */
+export class GpsRecoveryBuffer {
+  private generation=Symbol("gps-recovery");
+  private entry:{scope:GpsRecoveryScope;capture:GpsRecoveryCapture}|null=null;
+  private timer:ReturnType<typeof setTimeout>|undefined;
+  constructor(private readonly changed:(pending:boolean)=>void=()=>{}){}
+  snapshot(){return this.generation;}
+  clear(){
+    this.generation=Symbol("gps-recovery");
+    if(this.timer!==undefined)clearTimeout(this.timer);
+    this.timer=undefined;
+    if(this.entry){this.entry=null;this.changed(false);}
+  }
+  offer(ticket:symbol,scope:GpsRecoveryScope,capture:GpsRecoveryCapture,now:number):boolean{
+    if(ticket!==this.generation||this.entry||!validScope(scope)||!validCapture(capture,now))return false;
+    this.entry={scope:{...scope},capture:{...capture}};
+    this.timer=setTimeout(()=>this.clear(),Math.max(0,capture.capturedAtMs+MAX_AGE-now));
+    this.changed(true);return true;
+  }
+  has(scope:GpsRecoveryScope|null,now:number):boolean{
+    if(!this.entry)return false;
+    if(!sameGpsRecoveryScope(scope,this.entry.scope)||!validCapture(this.entry.capture,now)){
+      this.clear();return false;
+    }
+    return true;
+  }
+  take(scope:GpsRecoveryScope|null,now:number):GpsRecoveryCapture|null{
+    if(!this.has(scope,now)||!this.entry)return null;
+    const capture=this.entry.capture;this.clear();return capture;
+  }
+}

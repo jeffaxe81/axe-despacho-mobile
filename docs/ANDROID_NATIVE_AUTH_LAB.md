@@ -141,3 +141,7 @@ emulator may be synchronized with a small conservative forward lead. ADB is
 returned to the normal shell UID before instrumentation. The app's 15-minute
 session and 60-second nonce maximums remain unchanged; the test fails if the
 clock cannot be aligned. No device clock adjustment is installed in the app.
+
+### Macrolote: revalidação administrativa e recuperação GPS
+
+A matriz agora fixa o commit Central `81131e0c49e5aa7bfbc428492ed23546ae426565`, com regressões transacionais de cadastro, aprovação, revogação administrativa e logout concorrente em MySQL. O GPS sintético do APK de teste continua separado do cliente web: a UI web pode recuperar manualmente uma única gravação ambígua, em RAM, por até 30 segundos, após nova validação e consentimento. Nenhum dado é persistido; não há fila nativa operacional. Consulte GPS_E_PERSISTENCIA.md.

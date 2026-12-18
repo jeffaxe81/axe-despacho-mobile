@@ -1,0 +1,75 @@
+import {afterEach,beforeEach,describe,expect,it,vi} from "vitest";
+const mock=vi.hoisted(()=>({
+  refs:[] as {current:unknown}[], states:[] as unknown[],refIndex:0,stateIndex:0,
+  cleanup:undefined as undefined|(()=>void),
+  watch:vi.fn(),clear:vi.fn(),record:vi.fn(),
+}));
+vi.mock("react",()=>({
+  useRef:(initial:unknown)=>{
+    const index=mock.refIndex++;
+    return mock.refs[index]??(mock.refs[index]={current:initial});
+  },
+  useState:(initial:unknown)=>{
+    const index=mock.stateIndex++;
+    if(!(index in mock.states))mock.states[index]=initial;
+    return [mock.states[index],(value:unknown)=>{mock.states[index]=typeof value==="function"?(value as (old:unknown)=>unknown)(mock.states[index]):value;}];
+  },
+  useEffect:(run:()=>undefined|void|(()=>void))=>{mock.cleanup?.();mock.cleanup=run()||undefined;},
+}));
+vi.mock("@capacitor/geolocation",()=>({Geolocation:{watchPosition:mock.watch,clearWatch:mock.clear}}));
+vi.mock("../lib/api",async(original)=>({...await original<typeof import("../lib/api")>(),api:{recordPosition:mock.record}}));
+import {ApiError} from "../lib/api";
+import {SessionEpoch} from "../lib/sessionEpoch";
+import {useFieldLocation} from "./useFieldLocation";
+
+describe("GPS recovery only after fresh consent in the same work scope",()=>{
+  beforeEach(()=>{
+    vi.clearAllMocks();mock.refs=[];mock.states=[];mock.cleanup=undefined;
+    mock.watch.mockResolvedValue("watch");mock.clear.mockResolvedValue(undefined);
+  });
+  afterEach(()=>{mock.cleanup?.();mock.cleanup=undefined;});
+  const render=(epoch:SessionEpoch,enabled:boolean,incidentId:number)=>{
+    mock.refIndex=0;mock.stateIndex=0;
+    return useFieldLocation({enabled,teamId:9,organizationId:8,sessionEpoch:epoch,incidentId});
+  };
+  it("holds an ambiguous capture across loss of connectivity; retries exact UUID/payload only once",async()=>{
+    const epoch=new SessionEpoch();epoch.grant(epoch.beginAuthentication());
+    let reject!:(cause:unknown)=>void;
+    mock.record.mockReturnValueOnce(new Promise((_resolve,r)=>{reject=r;})).mockResolvedValueOnce({success:true});
+    render(epoch,true,11);
+    await Promise.resolve();
+    mock.watch.mock.calls[0][1]({timestamp:Date.now(),coords:{latitude:-27.1,longitude:-48.6,accuracy:10}});
+    expect(mock.record).toHaveBeenCalledTimes(1);
+    const args=mock.record.mock.calls[0];
+    expect(args[2].captureId).toMatch(/^[0-9a-f-]{36}$/);
+    epoch.invalidateSnapshot();render(epoch,false,11);
+    reject(new ApiError("Network lost","NETWORK_ERROR"));
+    await vi.waitFor(()=>expect(render(epoch,false,11).pendingRecovery).toBe(true));
+    render(epoch,false,11).retryPending();
+    expect(mock.record).toHaveBeenCalledTimes(1);
+    epoch.invalidateSnapshot();
+    const online=render(epoch,true,11);
+    expect(online.pendingRecovery).toBe(true);
+    expect(mock.record).toHaveBeenCalledTimes(1);
+    online.retryPending();
+    expect(mock.record).toHaveBeenCalledTimes(2);
+    expect(mock.record.mock.calls[1]).toEqual(args);
+    online.retryPending();
+    expect(mock.record).toHaveBeenCalledTimes(2);
+    await Promise.resolve();
+  });
+  it("never offers a late capture to a different occurrence, even after returning to the original",async()=>{
+    const epoch=new SessionEpoch();epoch.grant(epoch.beginAuthentication());
+    let reject!:(cause:unknown)=>void;
+    mock.record.mockReturnValueOnce(new Promise((_resolve,r)=>{reject=r;}));
+    render(epoch,true,11);await Promise.resolve();
+    mock.watch.mock.calls[0][1]({timestamp:Date.now(),coords:{latitude:-27.1,longitude:-48.6,accuracy:10}});
+    epoch.invalidateSnapshot();render(epoch,false,12);render(epoch,false,11);
+    reject(new ApiError("Network lost","TIMEOUT"));
+    await Promise.resolve();await Promise.resolve();await Promise.resolve();
+    const online=render(epoch,true,11);
+    expect(online.pendingRecovery).toBe(false);
+    online.retryPending();
+    expect(mock.record).toHaveBeenCalledTimes(1);
+  });
+});
