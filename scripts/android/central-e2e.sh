@@ -42,6 +42,8 @@ fi
 if ! grep -Eq 'OK \(1 test\)' "$instrument_log" || ! grep -Eq 'INSTRUMENTATION_CODE: -1' "$instrument_log" ||
   grep -Eq 'FAILURES!!!|INSTRUMENTATION_FAILED|INSTRUMENTATION_STATUS_CODE: -2' "$instrument_log"; then
   echo "ANDROID_CENTRAL_ASSERTION_FAILED"
+  # Only fixed diagnostic categories; never print arbitrary exception text.
+  grep -Eo 'AXE_E2E_DIAG stage=(NOT_DISPATCHED|DISPATCHED|HTTP_RESPONSE) http=[0-9]{1,3} expiry=(NONE|EXPIRED|EXCESSIVE|VALID|MALFORMED) vault=(PRESENT|EMPTY) exception=(ARGUMENT|STATE|IO|LINKAGE|ASSERTION|OTHER)' "$instrument_log" | head -n 3 || true
   # Only class/line, no exception messages, request bodies, handles or cookies.
   grep -E '^[[:space:]]*at com\.axesistemas\.axedespacho\.AxeCentralLoopbackTest\.' "$instrument_log" | head -n 6 || true
   exit 1

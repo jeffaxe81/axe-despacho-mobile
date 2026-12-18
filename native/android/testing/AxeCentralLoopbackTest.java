@@ -27,6 +27,26 @@ public final class AxeCentralLoopbackTest {
         NATIVE+"/exchange",NATIVE+"/session/challenge",NATIVE+"/session/probe",NATIVE+"/session/rotate"));
     private String capability;
     private byte[] exchangeRequest,probeRequest;
+    private String exchangeStage="NOT_DISPATCHED";
+    private int exchangeStatus=0;
+    private String expiryClass="NONE";
+    private static String exceptionKind(Throwable t) {
+        // Fixed classes only; no message, callback, key or response logged.
+        if(t instanceof IllegalArgumentException)return "ARGUMENT";
+        if(t instanceof IllegalStateException)return "STATE";
+        if(t instanceof java.io.IOException)return "IO";
+        if(t instanceof LinkageError)return "LINKAGE";
+        if(t instanceof AssertionError)return "ASSERTION";
+        return "OTHER";
+    }
+    private void noteExchangeReply(Reply reply){
+        exchangeStatus=reply.status;exchangeStage="HTTP_RESPONSE";
+        if(reply.status!=200)return;
+        try{
+            long remaining=reply.json().getLong("expiresAtMs")-System.currentTimeMillis();
+            expiryClass=remaining<=0?"EXPIRED":remaining>900_000L?"EXCESSIVE":"VALID";
+        }catch(Exception malformed){expiryClass="MALFORMED";}
+    }
     private static JSONObject obj(String k,Object v) throws Exception {return new JSONObject().put(k,v);}
     private static JSONObject proof(AxeNativeDeviceKey.Proof p) throws Exception {
         return obj("publicKeySpki",p.publicKeySpki).put("signature",p.signature);
@@ -109,9 +129,11 @@ public final class AxeCentralLoopbackTest {
                 proof(AxeNativeDeviceKey.signEnrollmentChallenge(nonce,user,org,team)))).getBoolean("pendingApproval"));
             assertTrue(ok("/fixture/approve",obj("deviceId",device)).getBoolean("approved"));
             AxeNativeLabTransport transport=new AxeNativeLabTransport(context,(path,body)->{
-                if(path.equals(NATIVE+"/exchange")&&exchangeRequest==null)exchangeRequest=body.clone();
+                boolean firstExchange=path.equals(NATIVE+"/exchange")&&exchangeRequest==null;
+                if(firstExchange){exchangeRequest=body.clone();exchangeStage="DISPATCHED";}
                 if(path.equals(NATIVE+"/session/probe")&&probeRequest==null)probeRequest=body.clone();
                 Reply reply=wire(path,body);
+                if(firstExchange)noteExchangeReply(reply);
                 if(reply.status!=200)throw new IOException("Native operation rejected");
                 return reply.body;
             });
@@ -120,7 +142,13 @@ public final class AxeCentralLoopbackTest {
                 assertTrue("Grant contract mismatch",grant.getBoolean("labOnly")&&ISSUER.equals(grant.getString("issuer"))&&attempt.state().equals(grant.getString("state")));
                 String callback=REDIRECT+"?code="+grant.getString("code")+"&state="+grant.getString("state")+
                     "&iss="+URLEncoder.encode(ISSUER,"UTF-8");
-                AxeNativeBoundSession.complete(context,attempt,callback,SystemClock.elapsedRealtime(),device,user,org,team,transport);
+                try{
+                    AxeNativeBoundSession.complete(context,attempt,callback,SystemClock.elapsedRealtime(),device,user,org,team,transport);
+                }catch(Exception|LinkageError failure){
+                    throw new AssertionError("AXE_E2E_DIAG stage="+exchangeStage+" http="+exchangeStatus+
+                        " expiry="+expiryClass+" vault="+(AxeNativeSessionVault.hasEncryptedData(context)?"PRESENT":"EMPTY")+
+                        " exception="+exceptionKind(failure));
+                }
                 fails(()->AxeNativeBoundSession.complete(context,attempt,callback,SystemClock.elapsedRealtime(),device,user,org,team,transport));
             }
             assertNotNull(exchangeRequest);denied(wire(NATIVE+"/exchange",exchangeRequest));
