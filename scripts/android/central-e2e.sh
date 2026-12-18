@@ -29,6 +29,46 @@ done
 [[ "$ready" == true ]] || { echo "ANDROID_CENTRAL_FIXTURE_NOT_READY"; grep -E '^ANDROID_CENTRAL_FIXTURE_(START_FAIL|LISTEN_FAIL)$' "$fixture_log" || true; exit 1; }
 # The same server must refuse callers without the ephemeral capability.
 [[ "$(curl --silent -o /dev/null -w '%{http_code}' http://127.0.0.1:18765/fixture/health)" == 404 ]]
+# Central issues an exact 15-minute lifetime; native intentionally refuses
+# a response that appears longer than that. An emulator wall clock behind
+# its runner made the real exchange return HTTP 200 but fail closed.
+# Align only this disposable Google APIs emulator, never relax native TTL.
+[[ "${GITHUB_ACTIONS:-}" == true ]]
+[[ "$(adb shell getprop ro.kernel.qemu | tr -d '\r[:space:]')" == 1 ]]
+clock_offset() {
+  local remote local_now
+  remote="$(adb shell date -u +%s | tr -d '\r[:space:]')"
+  local_now="$(date -u +%s)"
+  [[ "$remote" =~ ^[0-9]+$ && "$local_now" =~ ^[0-9]+$ ]]
+  printf '%s' "$((remote-local_now))"
+}
+offset="$(clock_offset)"
+echo "ANDROID_CENTRAL_CLOCK_OFFSET_BEFORE_SECONDS: $offset"
+if (( offset < 1 || offset > 12 )); then
+  # Google APIs emulator is userdebug; adbd briefly needs root to set time.
+  # Return adbd to the normal shell UID before installing/running tests.
+  case "$(adb shell getprop ro.build.type | tr -d '\r[:space:]')" in
+    userdebug|eng) ;;
+    *) echo "ANDROID_CENTRAL_CLOCK_UNSUPPORTED_DEVICE"; exit 1 ;;
+  esac
+  adb root >/dev/null
+  adb wait-for-device
+  [[ "$(adb shell id -u | tr -d '\r[:space:]')" == 0 ]]
+  adb shell settings put global auto_time 0 >/dev/null
+  target="$(( $(date -u +%s) + 7 ))"
+  if ! adb shell date -u "@$target" >/dev/null 2>&1; then
+    # POSIX-format fallback for Android toybox builds without @epoch input.
+    adb shell date -u "$(date -u -d "@$target" +%m%d%H%M%Y.%S)" >/dev/null
+  fi
+  adb unroot >/dev/null
+  adb wait-for-device
+  [[ "$(adb shell id -u | tr -d '\r[:space:]')" == 2000 ]]
+fi
+offset="$(clock_offset)"
+echo "ANDROID_CENTRAL_CLOCK_OFFSET_AFTER_SECONDS: $offset"
+# A small forward-only lead is conservative for expiry and within the
+# Central's existing 30s synthetic GPS future-skew boundary.
+(( offset >= 1 && offset <= 12 )) || { echo "ANDROID_CENTRAL_CLOCK_ALIGNMENT_FAILED"; exit 1; }
 adb reverse tcp:18765 tcp:18765 >/dev/null
 adb install -r -t artifacts/android-test/app-debug-androidTest.apk >/dev/null
 adb shell am force-stop com.axesistemas.axedespacho

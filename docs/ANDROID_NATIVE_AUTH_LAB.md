@@ -130,3 +130,14 @@ API or the product's GPS capture queue. No public App Link or production native
 login is enabled. The separate browser fixture simulates authorization rather
 than launching a production identity provider. No operational readiness is
 implied. Evidence is emitted only after the instrumented test passes.
+
+### Emulator clock preflight
+
+The real instrumented exchange exposed a clock mismatch: Central responds HTTP
+200 with an exact 15-minute absolute expiry, while an emulator behind its host
+sees a validity beyond the native maximum and correctly refuses it. The CI
+runner now measures the emulator clock; only a disposable Google APIs userdebug
+emulator may be synchronized with a small conservative forward lead. ADB is
+returned to the normal shell UID before instrumentation. The app's 15-minute
+session and 60-second nonce maximums remain unchanged; the test fails if the
+clock cannot be aligned. No device clock adjustment is installed in the app.
