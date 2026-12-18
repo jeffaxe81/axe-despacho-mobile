@@ -15,9 +15,11 @@ export class NativeFieldRecovery {
     if(this.locked)return null;
     this.locked=true;
     this.mutationStarted=false;
-    return this.epoch;
+    // Every fresh read or write supersedes an older asynchronous UI intent
+    // (e.g. GPS permission check). A lifecycle change is not required.
+    return ++this.epoch;
   }
-  current(ticket:number){return ticket===this.epoch;}
+  current(ticket:number){return this.locked&&ticket===this.epoch;}
   markMutation(ticket:number){
     if(!this.locked||!this.current(ticket)||this.ambiguous)throw Error("Operação não autorizada.");
     this.mutationStarted=true;
