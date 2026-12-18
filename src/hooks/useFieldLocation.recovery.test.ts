@@ -6,6 +6,7 @@ const mock=vi.hoisted(()=>({
 vi.mock("react",()=>({
   useState:(initial:unknown)=>[initial,vi.fn()],
   useRef:(current:unknown)=>({current}),
+  useLayoutEffect:(run:()=>undefined|void|(()=>void))=>{run();},
   useEffect:(run:()=>undefined|(()=>void))=>{mock.cleanup=run()||undefined;},
 }));
 vi.mock("@capacitor/geolocation",()=>({Geolocation:{watchPosition:mock.watch,clearWatch:mock.clear}}));

@@ -2,6 +2,7 @@ import {afterEach,beforeEach,describe,expect,it,vi} from "vitest";
 const mock=vi.hoisted(()=>({
   refs:[] as {current:unknown}[], states:[] as unknown[],refIndex:0,stateIndex:0,
   cleanup:undefined as undefined|(()=>void),
+  layoutCleanup:undefined as undefined|(()=>void),
   watch:vi.fn(),clear:vi.fn(),record:vi.fn(),
 }));
 vi.mock("react",()=>({
@@ -14,6 +15,7 @@ vi.mock("react",()=>({
     if(!(index in mock.states))mock.states[index]=initial;
     return [mock.states[index],(value:unknown)=>{mock.states[index]=typeof value==="function"?(value as (old:unknown)=>unknown)(mock.states[index]):value;}];
   },
+  useLayoutEffect:(run:()=>undefined|void|(()=>void))=>{if(!mock.layoutCleanup)mock.layoutCleanup=run()||undefined;},
   useEffect:(run:()=>undefined|void|(()=>void))=>{mock.cleanup?.();mock.cleanup=run()||undefined;},
 }));
 vi.mock("@capacitor/geolocation",()=>({Geolocation:{watchPosition:mock.watch,clearWatch:mock.clear}}));
@@ -24,10 +26,10 @@ import {useFieldLocation} from "./useFieldLocation";
 
 describe("GPS recovery only after fresh consent in the same work scope",()=>{
   beforeEach(()=>{
-    vi.clearAllMocks();mock.refs=[];mock.states=[];mock.cleanup=undefined;
+    vi.clearAllMocks();mock.refs=[];mock.states=[];mock.cleanup=undefined;mock.layoutCleanup=undefined;
     mock.watch.mockResolvedValue("watch");mock.clear.mockResolvedValue(undefined);
   });
-  afterEach(()=>{mock.cleanup?.();mock.cleanup=undefined;vi.unstubAllGlobals();});
+  afterEach(()=>{mock.layoutCleanup?.();mock.cleanup?.();mock.cleanup=undefined;mock.layoutCleanup=undefined;vi.unstubAllGlobals();});
   const render=(epoch:SessionEpoch,enabled:boolean,incidentId:number)=>{
     mock.refIndex=0;mock.stateIndex=0;
     return useFieldLocation({enabled,teamId:9,organizationId:8,sessionEpoch:epoch,incidentId});
@@ -85,6 +87,33 @@ describe("GPS recovery only after fresh consent in the same work scope",()=>{
     vi.stubGlobal("crypto",{randomUUID:()=>"b65f1ca9-b22c-4fac-94b9-73291cee8ba1\n"});
     mock.watch.mock.calls[0][1]({timestamp:Date.now(),coords:{latitude:-27.1,longitude:-48.6,accuracy:10}});
     expect(mock.record).not.toHaveBeenCalled();
+  });
+  it("discards a late ambiguous response when the field screen unmounts",async()=>{
+    const epoch=new SessionEpoch();epoch.grant(epoch.beginAuthentication());
+    let reject!:(cause:unknown)=>void;
+    mock.record.mockReturnValueOnce(new Promise((_resolve,r)=>{reject=r;}));
+    const original=render(epoch,true,11);await Promise.resolve();
+    mock.watch.mock.calls[0][1]({timestamp:Date.now(),coords:{latitude:-27.1,longitude:-48.6,accuracy:10}});
+    expect(mock.record).toHaveBeenCalledTimes(1);
+    // Layout cleanup precedes watcher cleanup on unmount.
+    mock.layoutCleanup?.();mock.layoutCleanup=undefined;
+    reject(new ApiError("Network lost","TIMEOUT"));
+    await Promise.resolve();await Promise.resolve();await Promise.resolve();
+    expect(mock.states).not.toContain(true);
+    original.retryPending();
+    expect(mock.record).toHaveBeenCalledTimes(1);
+    mock.cleanup?.();mock.cleanup=undefined;
+  });
+  it("clears an already pending GPS capture immediately on screen unmount",async()=>{
+    const epoch=new SessionEpoch();epoch.grant(epoch.beginAuthentication());
+    mock.record.mockRejectedValueOnce(new ApiError("Network lost","TIMEOUT"));
+    const original=render(epoch,true,11);await Promise.resolve();
+    mock.watch.mock.calls[0][1]({timestamp:Date.now(),coords:{latitude:-27.1,longitude:-48.6,accuracy:10}});
+    await vi.waitFor(()=>expect(render(epoch,false,11).pendingRecovery).toBe(true));
+    mock.layoutCleanup?.();mock.layoutCleanup=undefined;
+    expect(mock.states).not.toContain(true);
+    original.retryPending();
+    expect(mock.record).toHaveBeenCalledTimes(1);
   });
   it("never offers a late capture to a different occurrence, even after returning to the original",async()=>{
     const epoch=new SessionEpoch();epoch.grant(epoch.beginAuthentication());

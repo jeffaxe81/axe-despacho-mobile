@@ -1,5 +1,5 @@
 import { Geolocation } from "@capacitor/geolocation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, ApiError } from "../lib/api";
 import { isAccessRevoked } from "../lib/sessionAccess";
 import type { SessionEpoch } from "../lib/sessionEpoch";
@@ -34,7 +34,20 @@ export function useFieldLocation({enabled,teamId,organizationId,sessionEpoch,inc
   // Volatile across GPS toggle, reconnection and foreground effect restarts.
   const attemptLedger=useRef(new GpsAttemptLedger()).current;
   const transmissionGate=useRef(new GpsTransmissionGate()).current;
+  // Recovery survives watcher restarts, not the lifetime of the field screen.
+  // Layout cleanup fences a late transport rejection before passive cleanup.
+  const lifetime=useRef<symbol|null>(null);
+  useLayoutEffect(()=>{
+    lifetime.current=Symbol("gps-screen");
+    return ()=>{
+      lifetime.current=null;
+      retryRef.current=()=>{};
+      recovery.clear();
+    };
+  },[recovery]);
   useEffect(()=>{
+    const screen=lifetime.current;
+    const screenCurrent=()=>screen!==null&&lifetime.current===screen;
     const generation=++requestRef.current;
     retryRef.current=()=>{};
     const recoveryScope=currentScope.current;
@@ -57,13 +70,13 @@ export function useFieldLocation({enabled,teamId,organizationId,sessionEpoch,inc
     // An offline/previous watcher fix is not eligible for the new consent.
     // Start fresh after the authorization and connectivity fence.
     const watcherStartedAt=Date.now();
-    const scopeCurrent=()=>!!recoveryScope&&sameGpsRecoveryScope(recoveryScope,currentScope.current)&&
+    const scopeCurrent=()=>screenCurrent()&&!!recoveryScope&&sameGpsRecoveryScope(recoveryScope,currentScope.current)&&
       !!sessionEpoch?.isAuthorizedScope(recoveryScope.authorization);
     // navigator.onLine can change before the parent offline event/React
     // cleanup. Never consume an idempotent retry or start a new capture
     // during this gap. A connected flag is not authorization on its own.
     const networkAvailable=()=>globalThis.navigator?.onLine!==false;
-    const stop=()=>stopped || requestRef.current!==generation || !authCurrent() || (incidentId!=null&&!scopeCurrent());
+    const stop=()=>!screenCurrent() || stopped || requestRef.current!==generation || !authCurrent() || (incidentId!=null&&!scopeCurrent());
     const submit=(capture:GpsRecoveryCapture|null,point:{latitude:number;longitude:number;accuracy:number;timestamp:number},
       ticket:symbol,recoveryTicket:symbol,allowRecovery:boolean)=>{
       void api.recordPosition(organizationId,teamId,{
