@@ -2,7 +2,6 @@ package com.axesistemas.axedespacho;
 
 import android.app.Activity;
 import android.content.pm.ApplicationInfo;
-import android.util.Base64;
 import android.os.SystemClock;
 
 import com.getcapacitor.JSObject;
@@ -11,10 +10,6 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.SecureRandom;
-import java.util.Arrays;
 
 /**
  * Debug-only offline PKCE demonstrator. NO LOGIN, CALLBACK, TOKEN EXCHANGE,
@@ -25,32 +20,15 @@ import java.util.Arrays;
  */
 @CapacitorPlugin(name = "AxeNativeAuthLab")
 public final class AxeNativeAuthLabPlugin extends Plugin {
-    private static final int ENTROPY_BYTES = 32;
-    private static final long LAB_TTL_MS = 5 * 60 * 1000L;
-    private static final int BASE64_FLAGS = Base64.NO_WRAP | Base64.NO_PADDING | Base64.URL_SAFE;
-    private byte[] pendingVerifier;
-    private long pendingUntil;
-    private long pendingElapsedDeadline;
+    private AxeNativeAuthorizationAttempt pending;
 
     private boolean debugApp() {
         return (getContext().getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
     }
 
     private synchronized void erasePending() {
-        if (pendingVerifier != null) Arrays.fill(pendingVerifier, (byte) 0);
-        pendingVerifier = null;
-        pendingUntil = 0L;
-        pendingElapsedDeadline = 0L;
-    }
-
-    private static String randomBase64Url() {
-        byte[] random = new byte[ENTROPY_BYTES];
-        new SecureRandom().nextBytes(random);
-        try {
-            return Base64.encodeToString(random, BASE64_FLAGS);
-        } finally {
-            Arrays.fill(random, (byte) 0);
-        }
+        if (pending != null) pending.clear();
+        pending = null;
     }
 
     @PluginMethod
@@ -68,20 +46,13 @@ public final class AxeNativeAuthLabPlugin extends Plugin {
         }
         erasePending();
         try {
-            String verifier = randomBase64Url();
-            pendingVerifier = verifier.getBytes(StandardCharsets.US_ASCII);
-            String challenge = Base64.encodeToString(
-                MessageDigest.getInstance("SHA-256").digest(pendingVerifier),
-                BASE64_FLAGS);
-            String state = randomBase64Url();
-            pendingUntil = System.currentTimeMillis() + LAB_TTL_MS;
-            pendingElapsedDeadline = SystemClock.elapsedRealtime() + LAB_TTL_MS;
+            pending = new AxeNativeAuthorizationAttempt(System.currentTimeMillis(), SystemClock.elapsedRealtime());
             JSObject response = new JSObject();
             response.put("mode", "offline-lab");
             response.put("codeChallengeMethod", "S256");
-            response.put("codeChallenge", challenge);
-            response.put("state", state);
-            response.put("expiresAtMs", pendingUntil);
+            response.put("codeChallenge", pending.challenge);
+            response.put("state", pending.state);
+            response.put("expiresAtMs", pending.expiresAtMs());
             response.put("nativeLoginEnabled", false);
             // The verifier remains only in memory. It cannot be recovered
             // through this Plugin. No remote endpoint is contacted.
@@ -94,15 +65,13 @@ public final class AxeNativeAuthLabPlugin extends Plugin {
 
     @PluginMethod
     public synchronized void status(PluginCall call) {
-        if (pendingVerifier != null && (System.currentTimeMillis() >= pendingUntil ||
-                SystemClock.elapsedRealtime() >= pendingElapsedDeadline))
-            erasePending();
+        if (pending != null && !pending.isPending(System.currentTimeMillis(), SystemClock.elapsedRealtime())) erasePending();
         JSObject result=new JSObject();
         result.put("nativeLoginEnabled", AxeNativeAuthPolicy.isOperationalLoginReady());
         result.put("authorizationEndpointEnabled", false);
         result.put("tokenExchangeEnabled", false);
         result.put("labOnly", true);
-        result.put("hasPendingLabChallenge", debugApp() && pendingVerifier != null);
+        result.put("hasPendingLabChallenge", debugApp() && pending != null);
         result.put("hasEncryptedVaultData", AxeNativeSessionVault.hasEncryptedData(getContext()));
         call.resolve(result);
     }

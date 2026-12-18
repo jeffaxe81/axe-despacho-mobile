@@ -124,6 +124,25 @@ public final class AxeKeystoreLabInstrumentation extends Instrumentation {
             verifier.update(AxeDeviceProofMessage.encode(nonce,device,31,44,55,code,now,now+60_000));
             check(verifier.verify(Base64.getUrlDecoder().decode(signature)));
             rejects(()->AxeDeviceProofSigner.signLabChallenge(context,nonce,device,31,44,55,code,now,now+60_000,now+60_000));
+            phase="native-pkce-keystore";
+            var attempt=new AxeNativeAuthorizationAttempt(now,100);
+            String redirect="https://app.axe.example/mobile/oauth/callback";
+            String issuer="https://identity.axe.example";
+            var grant=attempt.consume(redirect+"?code="+nonce+"&state="+attempt.state+"&iss="+issuer,redirect,issuer,now+1,101);
+            var proof=new AxeNativeAuthorizationAttempt.Proof(nonce,device,31,44,55,grant.codeHash(),now+1,now+60_001);
+            byte[] body=grant.exchangeBody(proof,p->AxeDeviceProofSigner.signLabChallenge(context,
+                p.nonce,p.deviceHash,p.user,p.organization,p.team,p.codeHash,p.issued,p.expires,now+2),
+                "axe-despacho-android",now+2,102);
+            try {
+                org.json.JSONObject wire=new org.json.JSONObject(new String(body,StandardCharsets.US_ASCII));
+                String actualChallenge=Base64.getUrlEncoder().withoutPadding().encodeToString(
+                    java.security.MessageDigest.getInstance("SHA-256").digest(wire.getString("codeVerifier").getBytes(StandardCharsets.US_ASCII)));
+                check(attempt.challenge.equals(actualChallenge));
+                verifier.initVerify(KeyFactory.getInstance("EC").generatePublic(new X509EncodedKeySpec(Base64.getUrlDecoder().decode(publicKey))));
+                verifier.update(proof.message());
+                check(verifier.verify(Base64.getUrlDecoder().decode(wire.getString("signature"))));
+            } finally { Arrays.fill(body,(byte)0); }
+            rejects(()->grant.codeHash());
             phase="delete";
             AxeDeviceProofSigner.clearLabKey(context);
             rejects(()->AxeDeviceProofSigner.signLabChallenge(context,nonce,device,31,44,55,code,now,now+60_000,now));

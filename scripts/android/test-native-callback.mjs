@@ -23,9 +23,12 @@ const snapshotClient=resolve(root,"native/android/testing/AxeNativeSnapshotLabCl
 const identityClient=resolve(root,"native/android/testing/AxeNativeIdentityLabClient.java");
 const incidentClient=resolve(root,"native/android/testing/AxeNativeIncidentLabClient.java");
 const fieldTransport=resolve(root,"native/android/AxeNativeFieldTransport.java");
+const attempt=resolve(root,"native/android/AxeNativeAuthorizationAttempt.java");
+const attemptHarness=resolve(root,"native/android/testing/AxeNativeAuthorizationAttemptHarness.java");
+const flowClient=resolve(root,"native/android/testing/AxeNativeAuthFlowLabClient.java");
 const tmp=mkdtempSync(join(tmpdir(),"axe-callback-security-"));
 try {
-  const javac=spawnSync("javac",["-encoding","UTF-8","-d",tmp,code,harness,proof,proofHarness,https,policy,httpsHarness,gpsClient,centralClient,snapshotClient,identityClient,incidentClient,fieldTransport],{
+  const javac=spawnSync("javac",["-encoding","UTF-8","-d",tmp,code,harness,proof,proofHarness,https,policy,httpsHarness,gpsClient,centralClient,snapshotClient,identityClient,incidentClient,fieldTransport,attempt,attemptHarness,flowClient],{
     stdio:"inherit",shell:false,timeout:30_000,
   });
   if(javac.error || javac.status!==0)throw Error("Compilação Java do contrato callback falhou.");
@@ -39,6 +42,8 @@ try {
   if(proofRun.error || proofRun.status!==0)throw Error("Validação Java da prova de posse falhou.");
   const httpsRun=spawnSync("java",["-cp",tmp,"com.axesistemas.axedespacho.AxeNativeHttpsExchangeHarness"],{stdio:"inherit",shell:false,timeout:30_000});
   if(httpsRun.error || httpsRun.status!==0)throw Error("Validação Java HTTPS falhou.");
+  const flowRun=spawnSync("java",["-cp",tmp,"com.axesistemas.axedespacho.AxeNativeAuthorizationAttemptHarness"],{stdio:"inherit",shell:false,timeout:30_000});
+  if(flowRun.error || flowRun.status!==0)throw Error("Validação do fluxo PKCE/prova falhou.");
 } finally {
   rmSync(tmp,{recursive:true,force:true});
 }

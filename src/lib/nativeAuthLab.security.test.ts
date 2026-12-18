@@ -10,6 +10,7 @@ function native(name:string):string {
 
 describe("Android native auth offline lab safety contract",()=>{
   const java=native("AxeNativeAuthLabPlugin.java");
+  const attempt=native("AxeNativeAuthorizationAttempt.java");
   const policy=native("AxeNativeAuthPolicy.java");
   const vault=native("AxeNativeSessionVault.java");
   const androidInstaller=readFileSync(resolve(process.cwd(),"scripts/android/install-location-lab.mjs"),"utf8");
@@ -29,18 +30,18 @@ describe("Android native auth offline lab safety contract",()=>{
     expect(policy).not.toMatch(/https:\/\/[A-Za-z0-9.-]+/);
   });
   it("generates unpredictable native verifier/state and PKCE S256",()=>{
-    expect(java).toContain("new SecureRandom().nextBytes(random)");
-    expect(java).toContain('MessageDigest.getInstance("SHA-256")');
-    expect(java).toContain("Base64.URL_SAFE");
-    expect(java).toContain("Base64.NO_PADDING");
-    expect(java).toContain("ENTROPY_BYTES = 32");
-    expect(java).toContain("LAB_TTL_MS = 5 * 60 * 1000L");
+    expect(attempt).toContain("new SecureRandom().nextBytes(random)");
+    expect(attempt).toContain('MessageDigest.getInstance("SHA-256")');
+    expect(attempt).toContain("Base64.getUrlEncoder()");
+    expect(attempt).toContain("withoutPadding()");
+    expect(attempt).toContain("ENTROPY_BYTES = 32");
+    expect(attempt).toContain("LAB_TTL_MS = 5 * 60 * 1000L");
   });
   it("never returns PKCE verifier, session handles, tokens or passwords to WebView",()=>{
     expect(java).not.toMatch(/response\.put\(\s*"(?:verifier|codeVerifier|token|accessToken|refreshToken|secret|password|handle)"/i);
     expect(java).not.toMatch(/call\.getString\(\s*"(?:token|refreshToken|password|verifier|codeVerifier|handle|secret)"/i);
-    expect(java).toContain("private byte[] pendingVerifier;");
-    expect(java).toContain("Arrays.fill(pendingVerifier, (byte) 0)");
+    expect(attempt).toContain("private byte[] pendingVerifier;");
+    expect(attempt).toContain("Arrays.fill(pendingVerifier, (byte) 0)");
     expect(java).not.toContain("addJavascriptInterface");
   });
   it("contains no network, token exchange, browser redirects or deep-link handlers",()=>{
@@ -87,9 +88,11 @@ describe("Android native auth offline lab safety contract",()=>{
     expect(java).toContain('call.reject("Não foi possível confirmar a limpeza da sessão nativa.")');
   });
   it("expires the lab challenge even if the wall clock rolls back",()=>{
-    expect(java).toContain("SystemClock.elapsedRealtime() + LAB_TTL_MS");
-    expect(java).toContain("SystemClock.elapsedRealtime() >= pendingElapsedDeadline");
-    expect(java).toContain("pendingElapsedDeadline = 0L");
+    expect(attempt).toContain("elapsedDeadline=elapsed+LAB_TTL_MS");
+    expect(attempt).toContain("elapsed<elapsedDeadline");
+    expect(attempt).toContain("pendingVerifier=null");
+    expect(java).toContain("pending.isPending(System.currentTimeMillis(), SystemClock.elapsedRealtime())");
+    expect(attempt).not.toMatch(/@PluginMethod|@CapacitorPlugin|public class/);
   });
   it("keeps candidate device proof signing native-only and debug-only",()=>{
     const signer=native("AxeDeviceProofSigner.java");

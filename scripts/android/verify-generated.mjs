@@ -22,7 +22,7 @@ check(/android\.permission\.FOREGROUND_SERVICE_LOCATION/.test(manifest), "Permis
 const javaPath = resolve(root,"android/app/src/main/java/com/axesistemas/axedespacho");
 check(existsSync(resolve(javaPath,"AxeLocationLabService.java")), "Serviço Java laboratório ausente.");
 check(existsSync(resolve(javaPath,"AxeLocationLabPlugin.java")), "Plugin Java laboratório ausente.");
-for (const nativeClass of ["AxeNativeAuthPolicy.java", "AxeNativeSessionVault.java", "AxeNativeAuthLabPlugin.java", "AxeNativeCallbackGuard.java", "AxeDeviceProofMessage.java", "AxeDeviceProofSigner.java","AxeNativeHttpsExchange.java","AxeNativeFieldTransport.java","AxeNativeFieldOperations.java","AxeNativeGpsFix.java","AxeNativeFieldPlugin.java"]) {
+for (const nativeClass of ["AxeNativeAuthPolicy.java", "AxeNativeSessionVault.java", "AxeNativeAuthLabPlugin.java", "AxeNativeCallbackGuard.java", "AxeNativeAuthorizationAttempt.java", "AxeDeviceProofMessage.java", "AxeDeviceProofSigner.java","AxeNativeHttpsExchange.java","AxeNativeFieldTransport.java","AxeNativeFieldOperations.java","AxeNativeGpsFix.java","AxeNativeFieldPlugin.java"]) {
   check(existsSync(resolve(javaPath,nativeClass)), "Classe nativa de autenticação laboratório ausente: "+nativeClass);
 }
 const transport=readFileSync(resolve(javaPath,"AxeNativeHttpsExchange.java"),"utf8");
@@ -71,3 +71,6 @@ check(existsSync(apkConfig), "Projeto Gradle Android não encontrado.");
 const build = readFileSync(apkConfig, "utf8");
 check(build.includes("com.axesistemas.axedespacho"), "ID do pacote nativo não coincide com AXE Despacho.");
 console.log("Android debug: GPS/PKCE apenas laboratório; login nativo e App Links bloqueados; nenhum segredo exportado.");
+
+const authAttempt=readFileSync(resolve(javaPath,"AxeNativeAuthorizationAttempt.java"),"utf8");
+check(!/@PluginMethod|@CapacitorPlugin|public class/.test(authAttempt)&&authAttempt.includes("AxeNativeCallbackGuard.validateAndConsume")&&authAttempt.includes("Arrays.fill(local,(byte)0)"),"Native authorization attempt must be private and one-shot.");
