@@ -77,7 +77,9 @@ public final class AxeKeystoreLabInstrumentation extends Instrumentation {
             AxeNativeSessionVault.storeExchangeSession(context,new AxeNativeHttpsExchange.Session(handle,wall+900_000L),wall);
             rejects(()->AxeNativeFieldOperations.command(context,1,"accept",1,""));
             rejects(()->AxeNativeFieldOperations.gps(context,-27.6,-48.6,12,wall));
-            rejects(()->AxeNativeFieldOperations.snapshot(context));
+            String expectedScope="31:44:55:"+(wall+900_000L)+":false";
+            rejects(()->AxeNativeFieldOperations.snapshot(context,expectedScope));
+            rejects(()->AxeNativeFieldOperations.commandAndSnapshot(context,1,"accept",1,"",expectedScope));
             check(handle.equals(AxeNativeSessionVault.readExchangeSession(context,wall+1L).handle));
             AxeNativeSessionVault.clear(context);
             phase="native-gps-fix";
