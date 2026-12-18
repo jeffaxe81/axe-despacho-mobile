@@ -75,11 +75,20 @@ public final class AxeKeystoreLabInstrumentation extends Instrumentation {
             phase="field-policy";
             long wall=System.currentTimeMillis();
             AxeNativeSessionVault.storeExchangeSession(context,new AxeNativeHttpsExchange.Session(handle,wall+900_000L),wall);
-            rejects(()->AxeNativeFieldOperations.command(context,1,"accept",1,""));
+            check(!AxeNativeAuthPolicy.isOperationalLoginReady());
             String expectedScope="31:44:55:"+(wall+900_000L)+":false";
+            // Exercise the exact lifecycle-bound facade used by the Android
+            // bridge. Even an active foreground ticket cannot bypass policy.
+            rejects(()->AxeNativeFieldOperations.identity(context,()->true));
             rejects(()->AxeNativeFieldOperations.gps(context,null,expectedScope,()->true));
-            rejects(()->AxeNativeFieldOperations.snapshot(context,expectedScope));
-            rejects(()->AxeNativeFieldOperations.commandAndSnapshot(context,1,"accept",1,"",expectedScope));
+            rejects(()->AxeNativeFieldOperations.snapshot(context,expectedScope,()->true));
+            rejects(()->AxeNativeFieldOperations.commandAndSnapshot(context,1,"accept",1,"",expectedScope,()->true));
+            // A stale ticket must reject all entry points, without consuming
+            // the stored synthetic session or attempting to open a connection.
+            rejects(()->AxeNativeFieldOperations.identity(context,()->false));
+            rejects(()->AxeNativeFieldOperations.gps(context,null,expectedScope,()->false));
+            rejects(()->AxeNativeFieldOperations.snapshot(context,expectedScope,()->false));
+            rejects(()->AxeNativeFieldOperations.commandAndSnapshot(context,1,"accept",1,"",expectedScope,()->false));
             check(handle.equals(AxeNativeSessionVault.readExchangeSession(context,wall+1L).handle));
             AxeNativeSessionVault.clear(context);
             phase="native-gps-fix";
