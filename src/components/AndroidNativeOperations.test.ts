@@ -1,5 +1,5 @@
 import {describe,it,expect} from "vitest";
-import {trustedNativeScope,nativeScopeKey,sameNativeScope,confirmedNativeGpsAck} from "../lib/nativeFieldScope";
+import {trustedNativeScope,nativeScopeKey,sameNativeScope,confirmedNativeGpsAck,isNativeWireId,isNativeCommandRevision} from "../lib/nativeFieldScope";
 const now=1_800_000_000_000;
 const complete={ready:true,userId:31,organizationId:44,teamId:55,canClose:false,expiresAtMs:now+60_000};
 
@@ -27,6 +27,19 @@ describe("native field UI scope gate",()=>{
     expect(sameNativeScope(null,null)).toBe(false);
     expect(trustedNativeScope(complete,NaN)).toBeNull();
     expect(trustedNativeScope(complete,0)).toBeNull();
+  });
+});
+
+describe("native incident wire boundaries",()=>{
+  it.each([null,undefined,"1",true,0,-1,1.5,NaN,Infinity,2147483648,4294967297])("rejects invalid wire number %j",value=>{
+    expect(isNativeWireId(value)).toBe(false);
+    expect(isNativeCommandRevision(value)).toBe(false);
+  });
+  it("allows terminal revision only for reading, never a mutation",()=>{
+    expect(isNativeWireId(2147483647)).toBe(true);
+    expect(isNativeCommandRevision(2147483647)).toBe(false);
+    expect(isNativeCommandRevision(2147483646)).toBe(true);
+    expect(isNativeCommandRevision(1)).toBe(true);
   });
 });
 

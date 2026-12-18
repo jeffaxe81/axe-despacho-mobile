@@ -3,12 +3,13 @@
  */
 import {ApiError} from "./api";
 import {validateAssignmentResult} from "./assignmentValidation";
+import {isNativeWireId} from "./nativeFieldScope";
 import {FIELD_ACTIVE_STATUSES,type TeamSnapshot} from "./teamSnapshot";
 
 function deny():never{throw new ApiError("Resumo de ocorrências inconsistente.","INCONSISTENT_TEAM_SNAPSHOT");}
 function active(status:string){return FIELD_ACTIVE_STATUSES.some(value=>value===status);}
 export function validateCandidateFieldSnapshot(payload:unknown,teamId:number):TeamSnapshot{
-  if(!payload||typeof payload!=="object"||Array.isArray(payload)||
+  if(!isNativeWireId(teamId)||!payload||typeof payload!=="object"||Array.isArray(payload)||
     Object.keys(payload).sort().join(",")!=="activeCount,rows,total")deny();
   const verified=validateAssignmentResult(payload,teamId);
   const activeCount=(payload as {activeCount?:unknown}).activeCount;
@@ -19,7 +20,7 @@ export function validateCandidateFieldSnapshot(payload:unknown,teamId:number):Te
   for(const [index,row] of verified.rows.entries()){
     if(Object.keys(row).join(",")!=="incident"||
       Object.keys(row.incident).sort().join(",")!=="address,assignedTeamId,category,code,description,id,priority,status,statusRevision"||
-      (row.incident.statusRevision===undefined||row.incident.statusRevision<=0)||
+      !isNativeWireId(row.incident.id)||!isNativeWireId(row.incident.statusRevision)||
       active(row.incident.status)!==(index<expectedVisible))deny();
   }
   return {rows:verified.rows,total:verified.total,activeCount};

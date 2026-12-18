@@ -37,6 +37,9 @@ check(fieldOperations.includes("AxeNativeAuthPolicy.isOperationalLoginReady()") 
   fieldOperations.includes("AxeNativeSessionVault.readExchangeSession"),"Field operations require hard gate and native vault.");
 const fieldPlugin=readFileSync(resolve(javaPath,"AxeNativeFieldPlugin.java"),"utf8");
 check(/FIELD_UI_APPROVED\s*=\s*false\s*;/.test(fieldPlugin)&&fieldPlugin.includes("AxeNativeAuthPolicy.isOperationalLoginReady()"),"Native field bridge must remain disabled.");
+check(fieldPlugin.includes('exactCommandInteger(call.getData().opt("incidentId"),false)')&&
+  fieldPlugin.includes('exactCommandInteger(call.getData().opt("revision"),true)')&&!fieldPlugin.includes("call.getInt("),
+  "Native field commands must reject coercion before reaching the transport.");
 check(readFileSync(resolve(javaPath,"MainActivity.java"),"utf8").includes("registerPlugin(AxeNativeFieldPlugin.class)"),"Field bridge missing.");
 check(fieldPlugin.includes("lifecycle.get()==ticket")&&fieldPlugin.includes("read.run(()->operationAllowed(ticket))")&&
   fieldPlugin.includes("pendingCaptureCancel=timeout")&&fieldOperations.includes("session.handle,body,active"), "Native operations must revalidate foreground lifecycle at transport and bridge boundaries.");

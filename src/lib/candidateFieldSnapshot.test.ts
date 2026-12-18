@@ -13,10 +13,19 @@ describe("candidate single-statement mobile snapshot",()=>{
     const rows=Array.from({length:50},(_,i)=>row(i+1,"aceita"));
     expect(validateCandidateFieldSnapshot({rows,total:61,activeCount:61},9).activeCount).toBe(61);
   });
+  it("accepts terminal signed-int revision for display only",()=>{
+    const rows=[{incident:{...row(2147483647).incident,statusRevision:2147483647}}];
+    expect(validateCandidateFieldSnapshot({rows,total:1,activeCount:0},9).rows).toEqual(rows);
+  });
+  it("rejects an out-of-range team even if the page is empty",()=>{
+    expect(()=>validateCandidateFieldSnapshot({rows:[],total:0,activeCount:0},2147483648)).toThrow();
+  });
   it("accepts empty snapshot",()=>{
     expect(validateCandidateFieldSnapshot({rows:[],total:0,activeCount:0},9)).toEqual({rows:[],total:0,activeCount:0});
   });
   it.each([
+    {rows:[row(2147483648)],total:1,activeCount:0},
+    {rows:[{incident:{...row(1).incident,statusRevision:2147483648}}],total:1,activeCount:0},
     {rows:[row(1)],total:1,activeCount:1},
     {rows:[row(1),row(2,"aceita")],total:2,activeCount:1},
     {rows:[row(1)],total:2,activeCount:0},

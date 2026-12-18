@@ -4,13 +4,19 @@
 export type NativeFieldScope={
   userId:number;organizationId:number;teamId:number;canClose:boolean;expiresAtMs:number;
 };
-function validId(value:unknown):value is number{
-  return typeof value==="number"&&Number.isInteger(value)&&value>0&&value<=2147483647;
+/** Signed 32-bit Central/Android wire contract. */
+export const NATIVE_WIRE_MAX_ID=2147483647;
+export function isNativeWireId(value:unknown):value is number{
+  return typeof value==="number"&&Number.isInteger(value)&&value>0&&value<=NATIVE_WIRE_MAX_ID;
+}
+/** A terminal revision can be displayed, but must not be incremented. */
+export function isNativeCommandRevision(value:unknown):value is number{
+  return isNativeWireId(value)&&value<NATIVE_WIRE_MAX_ID;
 }
 export function trustedNativeScope(state:unknown,now:number):NativeFieldScope|null{
   if(!state||typeof state!=="object"||Array.isArray(state)||!Number.isSafeInteger(now)||now<=0)return null;
   const value=state as Record<string,unknown>;
-  if(Object.keys(value).sort().join(",")!=="canClose,expiresAtMs,organizationId,ready,teamId,userId"||value.ready!==true||!validId(value.userId)||!validId(value.organizationId)||!validId(value.teamId)||
+  if(Object.keys(value).sort().join(",")!=="canClose,expiresAtMs,organizationId,ready,teamId,userId"||value.ready!==true||!isNativeWireId(value.userId)||!isNativeWireId(value.organizationId)||!isNativeWireId(value.teamId)||
     typeof value.canClose!=="boolean"||typeof value.expiresAtMs!=="number"||
     !Number.isSafeInteger(value.expiresAtMs)||value.expiresAtMs<=now||
     value.expiresAtMs-now>900_000)return null;

@@ -105,9 +105,13 @@ public final class AxeNativeFieldPlugin extends Plugin {
     }
     @PluginMethod public void command(PluginCall call){
         if(!ready()||!visible()){call.reject("Operação Android indisponível.");return;}
-        Integer id=call.getInt("incidentId"),revision=call.getInt("revision");
+        final int id,revision;
+        try{
+            id=AxeNativeFieldTransport.exactCommandInteger(call.getData().opt("incidentId"),false);
+            revision=AxeNativeFieldTransport.exactCommandInteger(call.getData().opt("revision"),true);
+        }catch(IllegalStateException invalid){call.reject("Comando inválido.");return;}
         String action=call.getString("action"),note=call.getString("note"),expectedScope=call.getString("expectedScope");
-        if(id==null||revision==null||action==null||note==null||expectedScope==null||expectedScope.length()>64){
+        if(action==null||note==null||expectedScope==null||expectedScope.length()>64){
             call.reject("Comando inválido.");return;
         }
         run(call,active->AxeNativeFieldOperations.commandAndSnapshot(getContext(),id,action,revision,note,expectedScope,active));

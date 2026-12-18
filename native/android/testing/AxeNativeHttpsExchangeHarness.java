@@ -186,6 +186,16 @@ final class AxeNativeHttpsExchangeHarness {
         Thread a=new Thread(()->{if(concurrent.book(clock,clock,50_000L))acceptedAttempts.incrementAndGet();});
         Thread b=new Thread(()->{if(concurrent.book(clock,clock,50_000L))acceptedAttempts.incrementAndGet();});
         a.start();b.start();a.join();b.join();check(acceptedAttempts.get()==1);
+        // JSON bridge rejects numeric strings, fractions and signed-int wrap.
+        for(Object invalid:new Object[]{null,"1",true,0,-1,1.5,Double.NaN,
+            Double.POSITIVE_INFINITY,2147483648L,4294967297L}){
+            denies(()->AxeNativeFieldTransport.exactCommandInteger(invalid,false));
+            denies(()->AxeNativeFieldTransport.exactCommandInteger(invalid,true));
+        }
+        check(AxeNativeFieldTransport.exactCommandInteger(1.0,false)==1);
+        check(AxeNativeFieldTransport.exactCommandInteger(Integer.MAX_VALUE,false)==Integer.MAX_VALUE);
+        check(AxeNativeFieldTransport.exactCommandInteger(Integer.MAX_VALUE-1,true)==Integer.MAX_VALUE-1);
+        denies(()->AxeNativeFieldTransport.exactCommandInteger(Integer.MAX_VALUE,true));
         byte[] command=AxeNativeFieldTransport.commandBody(1,"accept",1,"");
         byte[] ack=wire(AxeNativeFieldTransport.commandAck(1,"accept",1));
         Fake stopped=new Fake(ack,AxeNativeFieldTransport.COMMAND);

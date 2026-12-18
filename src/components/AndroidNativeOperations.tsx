@@ -6,7 +6,7 @@ import {statusLabels,type Incident} from "../lib/contracts";
 import type {TeamSnapshot} from "../lib/teamSnapshot";
 import {FIELD_REFRESH_INTERVAL_MS,isFieldSnapshotFresh} from "../lib/clientFreshness";
 import {NativeFieldRecovery} from "../lib/nativeFieldRecovery";
-import {trustedNativeScope,nativeScopeKey,sameNativeScope,confirmedNativeGpsAck,type NativeFieldScope} from "../lib/nativeFieldScope";
+import {trustedNativeScope,nativeScopeKey,sameNativeScope,confirmedNativeGpsAck,isNativeWireId,isNativeCommandRevision,type NativeFieldScope} from "../lib/nativeFieldScope";
 
 type Action="accept"|"decline"|"start"|"pause"|"resume"|"close";
 type Command={incidentId:number;revision:number;action:Action;note:string;expectedScope:string};
@@ -150,9 +150,9 @@ export function AndroidNativeOperations(){
       {incident&&<><h3>{incident.code} · {incident.category}</h3><p>{incident.address}</p><p>{incident.description}</p>
         <label>Registro<textarea value={note} maxLength={1000} onChange={e=>setNote(e.target.value)}/></label>
         <div className="button-grid">{actions(incident).filter(action=>action!=="close"||scope?.canClose===true).map(action=><button key={action} type="button" className="secondary"
-          disabled={!enabled||!incident.statusRevision||(!["accept","decline"].includes(action)&&note.trim().length<3)}
+          disabled={!enabled||!isNativeWireId(incident.id)||!isNativeCommandRevision(incident.statusRevision)||(!["accept","decline"].includes(action)&&note.trim().length<3)}
           onClick={()=>{
-            if(!enabled||!scope||!incident.statusRevision)return;
+            if(!enabled||!scope||!isNativeWireId(incident.id)||!isNativeCommandRevision(incident.statusRevision))return;
             if((action==="decline"||action==="close")&&!window.confirm("Confirma a operação?"))return;
             const now=Date.now();
             if(!usable()||recovery.busy||scope.expiresAtMs<=now||!isFieldSnapshotFresh(verified,now)||

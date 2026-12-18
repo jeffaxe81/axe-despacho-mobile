@@ -44,6 +44,15 @@ final class AxeNativeFieldTransport {
         }
         return out.append('"').toString();
     }
+    /** Reject coercion/truncation at the JSON bridge, before any network I/O.
+     * The terminal revision is readable but cannot be incremented. */
+    static int exactCommandInteger(Object raw,boolean revision){
+        if(!(raw instanceof Number))throw denied();
+        double value=((Number)raw).doubleValue();
+        double max=revision?Integer.MAX_VALUE-1L:Integer.MAX_VALUE;
+        if(!Double.isFinite(value)||value<1||value>max||value!=Math.floor(value))throw denied();
+        return (int)value;
+    }
     static byte[] commandBody(long id,String action,long revision,String note){
         expectedStatus(action);
         if(id<=0||id>Integer.MAX_VALUE||revision<=0||revision>=Integer.MAX_VALUE||
