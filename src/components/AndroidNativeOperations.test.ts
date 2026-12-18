@@ -42,6 +42,21 @@ describe("GPS candidate acknowledgement",()=>{
 import {NativeFieldRecovery} from "../lib/nativeFieldRecovery";
 
 describe("native reconnect and ambiguous mutation reconciliation",()=>{
+  it("supersedes a pending GPS permission intent on every fresh read, even in the same scope",()=>{
+    const gate=new NativeFieldRecovery();
+    const initial=gate.begin()!;
+    gate.confirm(initial);
+    expect(gate.finish(true)).toBe(false);
+    expect(gate.current(initial)).toBe(false);
+    const permissionIntent=gate.generation;
+    const refresh=gate.begin()!;
+    expect(refresh).not.toBe(permissionIntent);
+    expect(gate.current(initial)).toBe(false);
+    gate.confirm(refresh);
+    gate.finish(true);
+    expect(gate.generation).not.toBe(permissionIntent);
+    expect(gate.current(refresh)).toBe(false);
+  });
   it("invalidates an in-flight command and coalesces reconnect to exactly one read",()=>{
     const gate=new NativeFieldRecovery();
     const ticket=gate.begin()!;
