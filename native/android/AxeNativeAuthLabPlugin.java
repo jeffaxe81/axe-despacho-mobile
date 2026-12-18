@@ -91,6 +91,13 @@ public final class AxeNativeAuthLabPlugin extends Plugin {
     }
 
     @Override
+    protected void handleOnPause() {
+        // Offline lab has no browser round trip: never retain PKCE after pause.
+        erasePending();
+        super.handleOnPause();
+    }
+
+    @Override
     protected void handleOnDestroy() {
         erasePending();
         super.handleOnDestroy();

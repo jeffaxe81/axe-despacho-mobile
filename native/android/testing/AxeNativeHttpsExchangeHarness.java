@@ -37,7 +37,8 @@ final class AxeNativeHttpsExchangeHarness {
         Long declaredLength;
         boolean disconnected=false,read=false;
         ByteArrayOutputStream sent=new ByteArrayOutputStream();
-        Fake(byte[] reply)throws Exception{super(new URL(ISSUER+AxeNativeHttpsExchange.PATH));this.reply=reply;}
+        Fake(byte[] reply)throws Exception{this(reply,AxeNativeHttpsExchange.PATH);}
+        Fake(byte[] reply,String path)throws Exception{super(new URL(ISSUER+path));this.reply=reply;}
         @Override public void connect(){}
         @Override public void disconnect(){disconnected=true;}
         @Override public boolean usingProxy(){return false;}
@@ -184,6 +185,24 @@ final class AxeNativeHttpsExchangeHarness {
         Thread a=new Thread(()->{if(concurrent.book(clock,clock,50_000L))acceptedAttempts.incrementAndGet();});
         Thread b=new Thread(()->{if(concurrent.book(clock,clock,50_000L))acceptedAttempts.incrementAndGet();});
         a.start();b.start();a.join();b.join();check(acceptedAttempts.get()==1);
+        byte[] command=AxeNativeFieldTransport.commandBody(1,"accept",1,"");
+        byte[] ack=wire(AxeNativeFieldTransport.commandAck(1,"accept",1));
+        Fake stopped=new Fake(ack,AxeNativeFieldTransport.COMMAND);
+        denies(()->AxeNativeFieldTransport.request(stopped,AxeNativeFieldTransport.COMMAND,TOKEN,command,()->false));
+        check(stopped.disconnected&&!stopped.read&&stopped.sent.size()==0);
+        AtomicInteger checks=new AtomicInteger();
+        Fake interrupted=new Fake(ack,AxeNativeFieldTransport.COMMAND);
+        denies(()->AxeNativeFieldTransport.request(interrupted,AxeNativeFieldTransport.COMMAND,TOKEN,command,()->checks.incrementAndGet()<4));
+        check(interrupted.disconnected&&!interrupted.read&&java.util.Arrays.equals(interrupted.sent.toByteArray(),command));
+        AtomicInteger readChecks=new AtomicInteger();
+        Fake stale=new Fake(wire("{}"),AxeNativeFieldTransport.SNAPSHOT);
+        denies(()->AxeNativeFieldTransport.request(stale,AxeNativeFieldTransport.SNAPSHOT,TOKEN,null,()->readChecks.incrementAndGet()<5));
+        check(stale.disconnected&&stale.read);
+        Fake resumed=new Fake(wire("{}"),AxeNativeFieldTransport.SNAPSHOT);
+        check(java.util.Arrays.equals(wire("{}"),AxeNativeFieldTransport.request(resumed,AxeNativeFieldTransport.SNAPSHOT,TOKEN,null,()->true)));
+        check(resumed.disconnected&&resumed.read&&resumed.sent.size()==0);
+        java.util.Arrays.fill(command,(byte)0);java.util.Arrays.fill(ack,(byte)0);
+        System.out.println("PASS: foreground cancellation before write, after ambiguous POST, and during snapshot; fresh read only.");
         realTls(body);
         System.out.println("PASS: native HTTPS wire, loopback TLS trust, redirect denial, bounded response and disabled operational policy.");
     }

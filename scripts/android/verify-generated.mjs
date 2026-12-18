@@ -38,6 +38,8 @@ check(fieldOperations.includes("AxeNativeAuthPolicy.isOperationalLoginReady()") 
 const fieldPlugin=readFileSync(resolve(javaPath,"AxeNativeFieldPlugin.java"),"utf8");
 check(/FIELD_UI_APPROVED\s*=\s*false\s*;/.test(fieldPlugin)&&fieldPlugin.includes("AxeNativeAuthPolicy.isOperationalLoginReady()"),"Native field bridge must remain disabled.");
 check(readFileSync(resolve(javaPath,"MainActivity.java"),"utf8").includes("registerPlugin(AxeNativeFieldPlugin.class)"),"Field bridge missing.");
+check(fieldPlugin.includes("lifecycle.get()==ticket")&&fieldPlugin.includes("read.run(()->operationAllowed(ticket))")&&
+  fieldPlugin.includes("pendingCaptureCancel=timeout")&&fieldOperations.includes("session.handle,body,active"), "Native operations must revalidate foreground lifecycle at transport and bridge boundaries.");
 check(fieldPlugin.includes("getCurrentLocation(LocationManager.GPS_PROVIDER")&&fieldPlugin.includes("ACCESS_FINE_LOCATION")&&
   fieldPlugin.includes("handleOnPause()")&&!/call\.get(?:Double|Float|Long)\(\s*"(?:latitude|longitude|accuracy)/i.test(fieldPlugin),
   "Foreground GPS must remain native-only and bound to precise permission and lifecycle.");

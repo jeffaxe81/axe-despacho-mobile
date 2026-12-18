@@ -56,6 +56,8 @@ describe("Android native auth offline lab safety contract",()=>{
     expect(java).toContain("if (!debugApp())");
     expect(java).toContain("activity.hasWindowFocus()");
     expect(java).toContain("handleOnDestroy()");
+    expect(java).toContain("protected void handleOnPause()");
+    expect(java).toContain("super.handleOnPause()");
   });
   it("never writes a plaintext credential to SharedPreferences or WebView",()=>{
     expect(vault).toContain('KeyStore.getInstance(KEYSTORE)');

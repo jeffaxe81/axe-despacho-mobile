@@ -9,6 +9,7 @@ import android.os.CancellationSignal;
 import android.os.Handler;
 import android.os.Looper;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.BooleanSupplier;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -30,7 +31,7 @@ public final class AxeNativeFieldPlugin extends Plugin {
     private final AtomicBoolean busy=new AtomicBoolean(false);
     private volatile boolean destroyed=false;
     private final AtomicLong lifecycle=new AtomicLong();
-    private volatile CancellationSignal pendingCapture;
+    private volatile Runnable pendingCaptureCancel;
     private final Handler main=new Handler(Looper.getMainLooper());
     private static boolean ready(){
         return FIELD_UI_APPROVED&&AxeNativeAuthPolicy.isOperationalLoginReady();
@@ -39,16 +40,20 @@ public final class AxeNativeFieldPlugin extends Plugin {
         Activity activity=getActivity();
         return !destroyed&&activity!=null&&!activity.isFinishing()&&activity.hasWindowFocus();
     }
+    private boolean operationAllowed(long ticket){
+        return ready()&&visible()&&lifecycle.get()==ticket;
+    }
     @PluginMethod public void status(PluginCall call){
-        if(!ready()||!visible()){
+        final long ticket=lifecycle.get();
+        if(!operationAllowed(ticket)){
             JSObject result=new JSObject();result.put("ready",false);call.resolve(result);return;
         }
         if(!busy.compareAndSet(false,true)){call.reject("Operação Android ocupada.");return;}
         try{
             executor.execute(()->{
                 try{
-                    if(!ready()||destroyed)throw new IllegalStateException();
-                    AxeNativeFieldTransport.Identity scope=AxeNativeFieldOperations.identity(getContext());
+                    if(!operationAllowed(ticket))throw new IllegalStateException();
+                    AxeNativeFieldTransport.Identity scope=AxeNativeFieldOperations.identity(getContext(),()->operationAllowed(ticket));
                     JSObject result=new JSObject();
                     result.put("ready",true);result.put("userId",scope.userId);
                     result.put("organizationId",scope.organizationId);result.put("teamId",scope.teamId);
@@ -57,31 +62,33 @@ public final class AxeNativeFieldPlugin extends Plugin {
                     if(activity==null)throw new IllegalStateException();
                     activity.runOnUiThread(()->{
                         busy.set(false);
-                        if(ready()&&visible())call.resolve(result);
+                        if(operationAllowed(ticket))call.resolve(result);
                         else call.reject("Sessão não confirmada.");
                     });
                 }catch(Exception ignored){busy.set(false);call.reject("Sessão não confirmada.");}
             });
         }catch(Exception ignored){busy.set(false);call.reject("Sessão não confirmada.");}
     }
-    private interface Read { byte[] run() throws Exception; }
+    private interface Read { byte[] run(BooleanSupplier active) throws Exception; }
     private void run(PluginCall call,Read read){
-        if(!ready()||!visible()||!busy.compareAndSet(false,true)){
+        final long ticket=lifecycle.get();
+        if(!operationAllowed(ticket)||!busy.compareAndSet(false,true)){
             call.reject("Operação Android indisponível.");return;
         }
         try{
             executor.execute(()->{
                 byte[] bytes=null;
                 try{
-                    if(!ready()||destroyed)throw new IllegalStateException();
-                    bytes=read.run();
+                    if(!operationAllowed(ticket))throw new IllegalStateException();
+                    bytes=read.run(()->operationAllowed(ticket));
+                    if(!operationAllowed(ticket))throw new IllegalStateException();
                     // Return only the established snapshot DTO, never credentials.
                     JSObject snapshot=new JSObject(new String(bytes,StandardCharsets.UTF_8));
                     Activity activity=getActivity();
                     if(activity==null)throw new IllegalStateException();
                     activity.runOnUiThread(()->{
                         busy.set(false);
-                        if(ready()&&visible())call.resolve(snapshot);
+                        if(operationAllowed(ticket))call.resolve(snapshot);
                         else call.reject("Consulta interrompida. Atualize a sessão.");
                     });
                 }catch(Exception ignored){
@@ -94,7 +101,7 @@ public final class AxeNativeFieldPlugin extends Plugin {
     @PluginMethod public void refresh(PluginCall call){
         String expectedScope=call.getString("expectedScope");
         if(expectedScope==null||expectedScope.length()>64){call.reject("Escopo inválido.");return;}
-        run(call,()->AxeNativeFieldOperations.snapshot(getContext(),expectedScope));
+        run(call,active->AxeNativeFieldOperations.snapshot(getContext(),expectedScope,active));
     }
     @PluginMethod public void command(PluginCall call){
         if(!ready()||!visible()){call.reject("Operação Android indisponível.");return;}
@@ -103,10 +110,10 @@ public final class AxeNativeFieldPlugin extends Plugin {
         if(id==null||revision==null||action==null||note==null||expectedScope==null||expectedScope.length()>64){
             call.reject("Comando inválido.");return;
         }
-        run(call,()->AxeNativeFieldOperations.commandAndSnapshot(getContext(),id,action,revision,note,expectedScope));
+        run(call,active->AxeNativeFieldOperations.commandAndSnapshot(getContext(),id,action,revision,note,expectedScope,active));
     }
     private boolean gpsAllowed(long ticket){
-        return ready()&&visible()&&lifecycle.get()==ticket&&
+        return operationAllowed(ticket)&&
             getContext().checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED;
     }
     private void rejectGps(PluginCall call){
@@ -126,13 +133,16 @@ public final class AxeNativeFieldPlugin extends Plugin {
         activity.runOnUiThread(()->{
             if(!gpsAllowed(ticket)){rejectGps(call);return;}
             CancellationSignal signal=new CancellationSignal();
-            pendingCapture=signal;
             AtomicBoolean completed=new AtomicBoolean(false);
-            Runnable timeout=()->{
-                if(completed.compareAndSet(false,true)){
-                    pendingCapture=null;signal.cancel();rejectGps(call);
+            Runnable timeout=new Runnable(){
+                @Override public void run(){
+                    if(completed.compareAndSet(false,true)){
+                        main.removeCallbacks(this);pendingCaptureCancel=null;signal.cancel();rejectGps(call);
+                    }
                 }
             };
+            // LocationManager owns the signal's listener; keep our completion independently.
+            pendingCaptureCancel=timeout;
             main.postDelayed(timeout,20_000L);
             try{
                 LocationManager manager=(LocationManager)activity.getSystemService(Activity.LOCATION_SERVICE);
@@ -140,7 +150,7 @@ public final class AxeNativeFieldPlugin extends Plugin {
                     throw new IllegalStateException();
                 manager.getCurrentLocation(LocationManager.GPS_PROVIDER,signal,activity.getMainExecutor(),fix->{
                     if(!completed.compareAndSet(false,true))return;
-                    main.removeCallbacks(timeout);pendingCapture=null;
+                    main.removeCallbacks(timeout);pendingCaptureCancel=null;
                     if(!gpsAllowed(ticket)||!AxeNativeGpsFix.isOperational(fix)){rejectGps(call);return;}
                     try{
                         executor.execute(()->{
@@ -157,18 +167,18 @@ public final class AxeNativeFieldPlugin extends Plugin {
                 });
             }catch(Exception ignored){
                 if(completed.compareAndSet(false,true)){
-                    main.removeCallbacks(timeout);pendingCapture=null;signal.cancel();rejectGps(call);
+                    main.removeCallbacks(timeout);pendingCaptureCancel=null;signal.cancel();rejectGps(call);
                 }
             }
         });
     }
-    private void cancelGps(){
+    private void invalidateForeground(){
         lifecycle.incrementAndGet();
-        CancellationSignal signal=pendingCapture;
-        if(signal!=null)signal.cancel();
+        Runnable cancel=pendingCaptureCancel;
+        if(cancel!=null)cancel.run();
     }
-    @Override protected void handleOnPause(){cancelGps();super.handleOnPause();}
+    @Override protected void handleOnPause(){invalidateForeground();super.handleOnPause();}
     @Override protected void handleOnDestroy(){
-        destroyed=true;cancelGps();executor.shutdownNow();super.handleOnDestroy();
+        destroyed=true;invalidateForeground();executor.shutdownNow();super.handleOnDestroy();
     }
 }

@@ -31,7 +31,8 @@ final class AxeNativeIncidentLabClient {
         }
     }
     public static void main(String[] args)throws Exception{
-        if(args.length!=2)throw new IllegalArgumentException("Lab arguments");
+        if(args.length!=2&&!(args.length==3&&"cancel-after-response".equals(args[2])))throw new IllegalArgumentException("Lab arguments");
+        final boolean cancelAfterResponse=args.length==3;
         URL endpoint=new URL(args[0]);
         if(!"https".equals(endpoint.getProtocol())||!"127.0.0.1".equals(endpoint.getHost())||
             endpoint.getPort()<=0||!PATH.equals(endpoint.getFile())||
@@ -55,7 +56,10 @@ final class AxeNativeIncidentLabClient {
             tm.init(trust);SSLContext tls=SSLContext.getInstance("TLS");tls.init(null,tm.getTrustManagers(),null);
             connection=(HttpsURLConnection)endpoint.openConnection(Proxy.NO_PROXY);
             connection.setSSLSocketFactory(tls.getSocketFactory());
-            byte[] reply=AxeNativeFieldTransport.request(connection,AxeNativeFieldTransport.COMMAND,f[0],body);
+            // CI-only interruption after HTTP status: committed mutation, no exposed ACK.
+            java.util.concurrent.atomic.AtomicInteger boundaries=new java.util.concurrent.atomic.AtomicInteger();
+            byte[] reply=AxeNativeFieldTransport.request(connection,AxeNativeFieldTransport.COMMAND,f[0],body,
+                ()->!cancelAfterResponse||boundaries.incrementAndGet()<5);
             try{AxeNativeFieldTransport.requireAck(reply,expected);}
             finally{java.util.Arrays.fill(reply,(byte)0);}
             System.out.print("PASS");

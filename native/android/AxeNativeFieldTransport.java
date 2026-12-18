@@ -6,6 +6,7 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.function.BooleanSupplier;
 import javax.net.ssl.HttpsURLConnection;
 
 /** Native-only field wire implementation. No bridge, credentials or origin
@@ -83,9 +84,17 @@ final class AxeNativeFieldTransport {
     }
     /** Caller owns TLS connection creation. No retry or redirect; bounded response. */
     static byte[] request(HttpsURLConnection connection,String path,String handle,byte[] body)throws Exception{
+        return request(connection,path,handle,body,()->true);
+    }
+    private static void requireActive(BooleanSupplier active){
+        if(active==null||!active.getAsBoolean())throw denied();
+    }
+    /** A cancelled POST may have committed; never retry. */
+    static byte[] request(HttpsURLConnection connection,String path,String handle,byte[] body,BooleanSupplier active)throws Exception{
         byte[] reply=null;boolean success=false;
         long start=System.nanoTime();
         try{
+            requireActive(active);
             if(!canonicalHandle(handle))throw denied();
             URL url=connection.getURL();
             boolean snapshot=SNAPSHOT.equals(path);
@@ -104,9 +113,15 @@ final class AxeNativeFieldTransport {
                 connection.setDoOutput(true);
                 connection.setRequestProperty("Content-Type",AxeNativeHttpsExchange.MEDIA);
                 connection.setFixedLengthStreamingMode(body.length);
-                try(OutputStream out=connection.getOutputStream()){out.write(body);}
+                requireActive(active);
+                try(OutputStream out=connection.getOutputStream()){
+                    requireActive(active);
+                    out.write(body);
+                }
             }
+            requireActive(active);
             int status=connection.getResponseCode();
+            requireActive(active);
             if(status!=200||!AxeNativeHttpsExchange.MEDIA.equals(connection.getContentType())||
                 !"no-store".equals(connection.getHeaderField("Cache-Control"))||
                 connection.getHeaderField("Content-Encoding")!=null)throw denied();
@@ -116,12 +131,14 @@ final class AxeNativeFieldTransport {
             try(InputStream in=connection.getInputStream()){
                 int offset=0;
                 while(offset<reply.length){
+                    requireActive(active);
                     int n=in.read(reply,offset,reply.length-offset);
                     if(n<=0||System.nanoTime()-start>30_000_000_000L)throw denied();
                     offset+=n;
                 }
                 if(in.read()!=-1||System.nanoTime()-start>30_000_000_000L)throw denied();
             }
+            requireActive(active);
             success=true;return reply;
         }catch(Exception failure){throw denied();}
         finally{if(!success&&reply!=null)Arrays.fill(reply,(byte)0);connection.disconnect();}
