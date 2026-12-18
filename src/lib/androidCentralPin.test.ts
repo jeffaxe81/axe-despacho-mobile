@@ -14,6 +14,7 @@ describe("Android Central E2E candidate identity",()=>{
     expect(workflow).toContain('e.checks.includes("native_family_revocation")');
     expect(workflow).toContain('e.checks.includes("rotation_ack_recovery")');
     expect(workflow).toContain('e.checks.includes("digest_logout_recovery")');
+    expect(workflow).toContain('e.checks.includes("connectivity_recovery_generation_fence")');
   });
   it("requires an exact checked-out SHA before starting lab operations",()=>{
     expect(shell).not.toMatch(/\b[a-f0-9]{40}\b/);
@@ -25,5 +26,6 @@ describe("Android Central E2E candidate identity",()=>{
     expect(shell).toContain('"native_family_revocation"');
     expect(shell).toContain('"rotation_ack_recovery"');
     expect(shell).toContain('"digest_logout_recovery"');
+    expect(shell).toContain('"connectivity_recovery_generation_fence"');
   });
 });

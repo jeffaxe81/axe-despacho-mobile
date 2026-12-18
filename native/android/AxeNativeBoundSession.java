@@ -56,7 +56,11 @@ final class AxeNativeBoundSession {
         PendingRevocation receipt=currentReceipt();
         if(receipt==null)return false;
         if(!transport.confirmRevocation(receipt.sessionHash,receipt.proof))return false;
-        if(pending==receipt)pending=null;
+        // Transport can return after a separate native vault clear or
+        // after the monotonic receipt deadline. A stale ACK is not a
+        // confirmation for the current local generation.
+        if(currentReceipt()!=receipt)return false;
+        pending=null;
         return true;
     }
     private static void debugOnly(Context context){

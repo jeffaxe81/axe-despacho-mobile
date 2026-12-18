@@ -151,7 +151,7 @@ jobs:
       JWT_SECRET: disposable-ci-session-secret-not-for-production
       DATABASE_URL: mysql://mobile_auth_ci:ci-only-mobile-auth@127.0.0.1:3306/dispatch_mobile_auth_ci
       # Single reviewed SHA for checkout, shell guard and final evidence.
-      EXPECTED_CENTRAL_SHA: 8011f3a8610f74f41fe8825b5d0e19fbcffc9d33
+      EXPECTED_CENTRAL_SHA: a6dba7ac5cef2a7c210a5323e2dec7deb1874f0e
     services:
       mysql:
         image: mysql:8.4
@@ -237,7 +237,7 @@ jobs:
             assert.equal(e.mobile_sha,process.env.GITHUB_SHA);
             assert.equal(e.mysql,"8.4");
             assert.equal(e.production_approved,false);
-            assert(Array.isArray(e.checks) && e.checks.includes("native_pkce") && e.checks.includes("gps_lost_ack_cookie_trpc") && e.checks.includes("nonce_single_outstanding") && e.checks.includes("native_family_revocation") && e.checks.includes("rotation_ack_recovery") && e.checks.includes("digest_logout_recovery"));
+            assert(Array.isArray(e.checks) && e.checks.includes("native_pkce") && e.checks.includes("gps_lost_ack_cookie_trpc") && e.checks.includes("nonce_single_outstanding") && e.checks.includes("native_family_revocation") && e.checks.includes("rotation_ack_recovery") && e.checks.includes("digest_logout_recovery")&&e.checks.includes("connectivity_recovery_generation_fence"));
             console.log("ANDROID_CENTRAL_E2E_EVIDENCE_VERIFIED API "+e.api_level);
           '
       - name: Save synthetic emulator evidence

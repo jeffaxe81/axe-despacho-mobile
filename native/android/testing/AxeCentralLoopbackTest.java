@@ -129,6 +129,7 @@ public final class AxeCentralLoopbackTest {
                 proof(AxeNativeDeviceKey.signEnrollmentChallenge(nonce,user,org,team)))).getBoolean("pendingApproval"));
             assertTrue(ok("/fixture/approve",obj("deviceId",device)).getBoolean("approved"));
             boolean[] loseRotationAck={false},loseRevocationBefore={false},loseRevocationAck={false};
+            boolean[] loseConfirmBefore={false},loseConfirmAck={false},invalidateConfirmGeneration={false};
             AxeNativeLabTransport transport=new AxeNativeLabTransport(context,(path,body)->{
                 boolean firstExchange=path.equals(NATIVE+"/exchange")&&exchangeRequest==null;
                 if(firstExchange){exchangeRequest=body.clone();exchangeStage="DISPATCHED";}
@@ -143,12 +144,26 @@ public final class AxeCentralLoopbackTest {
                     assertEquals(2,receipt.length());
                     assertTrue(receipt.getString("sessionHash").matches("[0-9a-f]{64}"));
                     assertTrue(receipt.has("proof"));
+                    if(loseConfirmBefore[0]){
+                        loseConfirmBefore[0]=false;
+                        throw new IOException("Synthetic connection still unavailable");
+                    }
                 }
                 Reply reply=wire(path,body);
                 if(path.equals(NATIVE+"/session/revoke")&&reply.status==200&&loseRevocationAck[0]){
                     loseRevocationAck[0]=false;
                     Arrays.fill(reply.body,(byte)0);
                     throw new IOException("Synthetic committed logout ACK lost");
+                }
+                if(path.equals(NATIVE+"/session/revoke-confirm")&&reply.status==200){
+                    if(loseConfirmAck[0]){
+                        loseConfirmAck[0]=false;Arrays.fill(reply.body,(byte)0);
+                        throw new IOException("Synthetic recovery ACK lost after commit");
+                    }
+                    if(invalidateConfirmGeneration[0]){
+                        invalidateConfirmGeneration[0]=false;
+                        AxeNativeSessionVault.clear(context);
+                    }
                 }
                 if(firstExchange)noteExchangeReply(reply);
                 if(path.equals(NATIVE+"/session/rotate")&&reply.status==200&&loseRotationAck[0]){
@@ -197,6 +212,24 @@ public final class AxeCentralLoopbackTest {
             assertFalse(loseRotationAck[0]);assertFalse(loseRevocationBefore[0]);
             assertFalse(AxeNativeSessionVault.hasEncryptedData(context));
             assertEquals(1,ok("/fixture/evidence",new JSONObject()).getInt("activeSessions"));
+            // Two independent connectivity failures: before dispatch and
+            // after Central commits. Offline recovery must remain destructive
+            // and retryable without recreating a bearer credential.
+            loseConfirmBefore[0]=true;
+            fails(()->AxeNativeBoundSession.retryPendingLogout(context,transport));
+            assertFalse(loseConfirmBefore[0]);
+            assertEquals(1,ok("/fixture/evidence",new JSONObject()).getInt("activeSessions"));
+            try(AxeNativePkceAttempt attempt=AxeNativePkceAttempt.create(REDIRECT,ISSUER,SystemClock.elapsedRealtime())){
+                try{
+                    AxeNativeBoundSession.complete(context,attempt,REDIRECT,SystemClock.elapsedRealtime(),device,user,org,team,transport);
+                    fail("Pending logout must block new native authorization");
+                }catch(IllegalStateException expected){assertEquals("Confirmação de saída pendente.",expected.getMessage());}
+            }
+            loseConfirmAck[0]=true;
+            fails(()->AxeNativeBoundSession.retryPendingLogout(context,transport));
+            assertFalse(loseConfirmAck[0]);
+            assertEquals(0,ok("/fixture/evidence",new JSONObject()).getInt("activeSessions"));
+            assertFalse(AxeNativeSessionVault.hasEncryptedData(context));
             assertTrue(AxeNativeBoundSession.retryPendingLogout(context,transport));
             assertFalse(AxeNativeBoundSession.retryPendingLogout(context,transport));
             assertEquals(0,ok("/fixture/evidence",new JSONObject()).getInt("activeSessions"));
@@ -216,8 +249,13 @@ public final class AxeCentralLoopbackTest {
                     assertFalse(loseRevocationAck[0]);
                     assertFalse(AxeNativeSessionVault.hasEncryptedData(context));
                     assertEquals(0,ok("/fixture/evidence",new JSONObject()).getInt("activeSessions"));
-                    assertTrue(AxeNativeBoundSession.retryPendingLogout(context,transport));
+                    // Independent local clear during an actual successful
+                    // server response invalidates that generation's ACK.
+                    invalidateConfirmGeneration[0]=true;
                     assertFalse(AxeNativeBoundSession.retryPendingLogout(context,transport));
+                    assertFalse(invalidateConfirmGeneration[0]);
+                    assertFalse(AxeNativeBoundSession.retryPendingLogout(context,transport));
+                    assertFalse(AxeNativeSessionVault.hasEncryptedData(context));
                     ok("/fixture/team-active",obj("active",true));
                 }
             }
