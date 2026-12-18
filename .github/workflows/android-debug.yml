@@ -150,6 +150,8 @@ jobs:
       AXE_MOBILE_HOMOLOGATION_ENABLED: "true"
       JWT_SECRET: disposable-ci-session-secret-not-for-production
       DATABASE_URL: mysql://mobile_auth_ci:ci-only-mobile-auth@127.0.0.1:3306/dispatch_mobile_auth_ci
+      # Single reviewed SHA for checkout, shell guard and final evidence.
+      EXPECTED_CENTRAL_SHA: caca3b70c7e0d034149d2c9caa94cdcb7477ef04
     services:
       mysql:
         image: mysql:8.4
@@ -187,7 +189,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: jeffaxe81/dispatch
-          ref: cadbb6ef365d4d59129e07dbc54017668e8a9e96
+          ref: ${{ env.EXPECTED_CENTRAL_SHA }}
           path: .ci-central
           persist-credentials: false
       - name: Prepare Node 24 for Central
@@ -223,7 +225,6 @@ jobs:
         if: github.ref == 'refs/heads/integration/master-30-frentes'
         env:
           EXPECTED_API: ${{ matrix.api-level }}
-          EXPECTED_CENTRAL_SHA: cadbb6ef365d4d59129e07dbc54017668e8a9e96
         run: |
           test -s artifacts/android-emulator-smoke/central-e2e.json
           node --input-type=module -e '
@@ -236,7 +237,7 @@ jobs:
             assert.equal(e.mobile_sha,process.env.GITHUB_SHA);
             assert.equal(e.mysql,"8.4");
             assert.equal(e.production_approved,false);
-            assert(Array.isArray(e.checks) && e.checks.includes("native_pkce") && e.checks.includes("gps_lost_ack_cookie_trpc"));
+            assert(Array.isArray(e.checks) && e.checks.includes("native_pkce") && e.checks.includes("gps_lost_ack_cookie_trpc") && e.checks.includes("nonce_single_outstanding"));
             console.log("ANDROID_CENTRAL_E2E_EVIDENCE_VERIFIED API "+e.api_level);
           '
       - name: Save synthetic emulator evidence

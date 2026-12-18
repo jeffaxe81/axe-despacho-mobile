@@ -3,7 +3,12 @@
 set -Eeuo pipefail
 [[ "${GITHUB_REF:-}" == refs/heads/integration/master-30-frentes && "${CI:-}" == true ]]
 [[ "${DATABASE_URL:-}" == mysql://mobile_auth_ci:ci-only-mobile-auth@127.0.0.1:3306/dispatch_mobile_auth_ci ]]
-[[ "$(git -C .ci-central rev-parse HEAD)" == "81131e0c49e5aa7bfbc428492ed23546ae426565" ]]
+# Fail closed with a fixed diagnostic before any emulator or DB operation.
+# The reviewed SHA is supplied by the same job env used for checkout and
+# evidence verification; no separately maintained literal may drift.
+[[ "${EXPECTED_CENTRAL_SHA:-}" =~ ^[0-9a-f]{40}$ ]] || { echo "ANDROID_CENTRAL_PIN_INVALID"; exit 1; }
+central_head="$(git -C .ci-central rev-parse HEAD 2>/dev/null)" || { echo "ANDROID_CENTRAL_CHECKOUT_MISSING"; exit 1; }
+[[ "$central_head" == "$EXPECTED_CENTRAL_SHA" ]] || { echo "ANDROID_CENTRAL_PIN_MISMATCH"; exit 1; }
 API="$(adb shell getprop ro.build.version.sdk | tr -d '\r[:space:]')"
 case "$API" in 34|35|36) ;; *) exit 1 ;; esac
 export AXE_ANDROID_E2E=1
@@ -89,6 +94,6 @@ if ! grep -Eq 'OK \(1 test\)' "$instrument_log" || ! grep -Eq 'INSTRUMENTATION_C
   exit 1
 fi
 mkdir -p artifacts/android-emulator-smoke
-printf '{"result":"PASS","api_level":%s,"central_sha":"%s","mobile_sha":"%s","mysql":"8.4","checks":["native_pkce","keystore_enrollment","nonce_replay","rotation","rbac_withdrawal","concurrent_device_revocation","gps_lost_ack_cookie_trpc","gps_idempotency","tenant_denial","logout"],"production_approved":false}\n' \
-  "$API" "$(git -C .ci-central rev-parse HEAD)" "$GITHUB_SHA" > artifacts/android-emulator-smoke/central-e2e.json
-echo "ANDROID_CENTRAL_E2E_PASS: API $API; Central $(git -C .ci-central rev-parse HEAD); MySQL 8.4; native auth + cookie GPS lab"
+printf '{"result":"PASS","api_level":%s,"central_sha":"%s","mobile_sha":"%s","mysql":"8.4","checks":["native_pkce","keystore_enrollment","nonce_replay","nonce_single_outstanding","rotation","rbac_withdrawal","concurrent_device_revocation","gps_lost_ack_cookie_trpc","gps_idempotency","tenant_denial","logout"],"production_approved":false}\n' \
+  "$API" "$central_head" "$GITHUB_SHA" > artifacts/android-emulator-smoke/central-e2e.json
+echo "ANDROID_CENTRAL_E2E_PASS: API $API; Central $central_head; MySQL 8.4; native auth + cookie GPS lab"

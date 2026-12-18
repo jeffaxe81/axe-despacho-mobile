@@ -135,6 +135,12 @@ public final class AxeCentralLoopbackTest {
                 Reply reply=wire(path,body);
                 if(firstExchange)noteExchangeReply(reply);
                 if(reply.status!=200)throw new IOException("Native operation rejected");
+                if(path.equals(NATIVE+"/session/challenge")){
+                    // An overlapping issuance must not displace the nonce just
+                    // returned to the device. The real next probe must succeed.
+                    Reply duplicate=wire(path,body);
+                    try{denied(duplicate);}finally{Arrays.fill(duplicate.body,(byte)0);}
+                }
                 return reply.body;
             });
             try(AxeNativePkceAttempt attempt=AxeNativePkceAttempt.create(REDIRECT,ISSUER,SystemClock.elapsedRealtime())){

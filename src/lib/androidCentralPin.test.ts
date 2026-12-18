@@ -1,0 +1,23 @@
+import {readFileSync} from "node:fs";
+import {describe,expect,it} from "vitest";
+
+const workflow=readFileSync(new URL("../../.github/workflows/android-debug.yml",import.meta.url),"utf8");
+const shell=readFileSync(new URL("../../scripts/android/central-e2e.sh",import.meta.url),"utf8");
+
+describe("Android Central E2E candidate identity",()=>{
+  it("defines one reviewed immutable Central SHA and reuses it for checkout and evidence",()=>{
+    const pins=workflow.match(/^\s*EXPECTED_CENTRAL_SHA:\s*[a-f0-9]{40}\s*$/gm);
+    expect(pins).toHaveLength(1);
+    expect(workflow).toContain('ref: ${{ env.EXPECTED_CENTRAL_SHA }}');
+    expect(workflow).toContain('assert.equal(e.central_sha,process.env.EXPECTED_CENTRAL_SHA)');
+    expect(workflow).toContain('e.checks.includes("nonce_single_outstanding")');
+  });
+  it("requires an exact checked-out SHA before starting lab operations",()=>{
+    expect(shell).not.toMatch(/\b[a-f0-9]{40}\b/);
+    expect(shell).toContain('[[ "${EXPECTED_CENTRAL_SHA:-}" =~ ^[0-9a-f]{40}$ ]]');
+    expect(shell).toContain('[[ "$central_head" == "$EXPECTED_CENTRAL_SHA" ]]');
+    expect(shell.indexOf("ANDROID_CENTRAL_PIN_MISMATCH")).toBeLessThan(shell.indexOf("adb shell getprop"));
+    expect(shell).toContain('"$API" "$central_head" "$GITHUB_SHA"');
+    expect(shell).toContain('"nonce_single_outstanding"');
+  });
+});
