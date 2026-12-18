@@ -94,6 +94,6 @@ if ! grep -Eq 'OK \(1 test\)' "$instrument_log" || ! grep -Eq 'INSTRUMENTATION_C
   exit 1
 fi
 mkdir -p artifacts/android-emulator-smoke
-printf '{"result":"PASS","api_level":%s,"central_sha":"%s","mobile_sha":"%s","mysql":"8.4","checks":["native_pkce","keystore_enrollment","nonce_replay","nonce_single_outstanding","rotation","rbac_withdrawal","concurrent_device_revocation","gps_lost_ack_cookie_trpc","gps_idempotency","tenant_denial","logout"],"production_approved":false}\n' \
+printf '{"result":"PASS","api_level":%s,"central_sha":"%s","mobile_sha":"%s","mysql":"8.4","checks":["native_pkce","keystore_enrollment","nonce_replay","nonce_single_outstanding","rotation","rbac_withdrawal","concurrent_device_revocation","native_family_revocation","rotation_ack_recovery","gps_lost_ack_cookie_trpc","gps_idempotency","tenant_denial","logout"],"production_approved":false}\n' \
   "$API" "$central_head" "$GITHUB_SHA" > artifacts/android-emulator-smoke/central-e2e.json
 echo "ANDROID_CENTRAL_E2E_PASS: API $API; Central $central_head; MySQL 8.4; native auth + cookie GPS lab"

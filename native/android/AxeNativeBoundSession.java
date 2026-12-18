@@ -18,6 +18,9 @@ final class AxeNativeBoundSession {
     interface RotationTransport {
         byte[] rotate(byte[] handle,AxeNativeDeviceKey.Proof proof) throws Exception;
     }
+    interface RevocationTransport {
+        boolean revoke(byte[] handle,AxeNativeDeviceKey.Proof proof) throws Exception;
+    }
     private static void debugOnly(Context context){
         if((context.getApplicationInfo().flags&ApplicationInfo.FLAG_DEBUGGABLE)==0)
             throw new IllegalStateException("Autenticação nativa restrita ao laboratório.");
@@ -70,12 +73,43 @@ final class AxeNativeBoundSession {
             if(!AxeNativeSessionVault.replaceIfCurrent(context,generation,current,replacement))
                 throw new IllegalStateException("Sessão local alterada durante a rotação.");
         } catch(Exception failed) {
-            if(dispatched)AxeNativeSessionVault.replaceIfCurrent(context,generation,current,null);
+            if(dispatched){
+                // A lost rotation ACK can leave an unknown successor live.
+                // Use the retired handle to close its family, never restore it.
+                // A disconnected device cannot promise remote revocation.
+                AxeNativeSessionVault.replaceIfCurrent(context,generation,current,null);
+                if(transport instanceof RevocationTransport){
+                    try{
+                        AxeNativeDeviceKey.Proof revoke=AxeNativeDeviceKey.signRevocation(handle(current),userId,orgId,teamId);
+                        if(revoke.deviceId.equals(approvedDevice))
+                            ((RevocationTransport)transport).revoke(current,revoke);
+                    }catch(Exception unconfirmed){ /* local session still discarded */ }
+                }
+            }
             throw new IllegalStateException("Rotação não confirmada. Nova autorização necessária.");
         } finally {
             Arrays.fill(current,(byte)0);
             if(outbound!=null)Arrays.fill(outbound,(byte)0);
             if(replacement!=null)Arrays.fill(replacement,(byte)0);
+        }
+    }
+    /** Local logout is fail-closed even on an ambiguous network outcome.
+     * A true result is an explicit server acknowledgement, not merely a
+     * local wipe. Never persist the handle for a background retry. */
+    static synchronized boolean logout(Context context,String approvedDevice,long userId,long orgId,long teamId,
+        RevocationTransport transport) throws Exception {
+        debugOnly(context);
+        Object generation=AxeNativeSessionVault.currentWriteGeneration();
+        byte[] current=AxeNativeSessionVault.readIfGeneration(context,generation);
+        try {
+            AxeNativeDeviceKey.Proof proof=AxeNativeDeviceKey.signRevocation(handle(current),userId,orgId,teamId);
+            if(!proof.deviceId.equals(approvedDevice))throw new IllegalStateException("Dispositivo divergente.");
+            if(!AxeNativeSessionVault.replaceIfCurrent(context,generation,current,null))
+                throw new IllegalStateException("Sessão local alterada durante o logout.");
+            return transport.revoke(current,proof);
+        }finally{
+            try{AxeNativeSessionVault.replaceIfCurrent(context,generation,current,null);}
+            finally{Arrays.fill(current,(byte)0);}
         }
     }
     /** Every retry must ask for a fresh challenge. Never keep proof or nonce

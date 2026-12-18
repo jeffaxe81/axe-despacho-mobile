@@ -96,6 +96,9 @@ final class AxeNativeDeviceKey {
     static synchronized Proof signRotation(String handle,long userId,long organizationId,long teamId) throws Exception {
         return sign(ALIAS,"session-rotate",handle,userId,organizationId,teamId,"-");
     }
+    static synchronized Proof signRevocation(String handle,long userId,long organizationId,long teamId) throws Exception {
+        return sign(ALIAS,"session-revoke",handle,userId,organizationId,teamId,"-");
+    }
 
     /** On a debug build only, use a disposable alias and synthetic values.
      * No enrolled key, credential, signature or fingerprint is logged. */

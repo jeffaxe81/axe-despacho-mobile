@@ -24,7 +24,7 @@ public final class AxeCentralLoopbackTest {
     private static final Set<String> PATHS=new HashSet<>(Arrays.asList(
         "/fixture/begin","/fixture/confirm","/fixture/approve","/fixture/authorize","/fixture/revoke",
         "/fixture/team-active","/fixture/gps","/fixture/logout","/fixture/evidence",
-        NATIVE+"/exchange",NATIVE+"/session/challenge",NATIVE+"/session/probe",NATIVE+"/session/rotate"));
+        NATIVE+"/exchange",NATIVE+"/session/challenge",NATIVE+"/session/probe",NATIVE+"/session/rotate",NATIVE+"/session/revoke"));
     private String capability;
     private byte[] exchangeRequest,probeRequest;
     private String exchangeStage="NOT_DISPATCHED";
@@ -128,12 +128,18 @@ public final class AxeCentralLoopbackTest {
             assertTrue(ok("/fixture/confirm",obj("nonce",nonce).put("proof",
                 proof(AxeNativeDeviceKey.signEnrollmentChallenge(nonce,user,org,team)))).getBoolean("pendingApproval"));
             assertTrue(ok("/fixture/approve",obj("deviceId",device)).getBoolean("approved"));
+            boolean[] loseRotationAck={false};
             AxeNativeLabTransport transport=new AxeNativeLabTransport(context,(path,body)->{
                 boolean firstExchange=path.equals(NATIVE+"/exchange")&&exchangeRequest==null;
                 if(firstExchange){exchangeRequest=body.clone();exchangeStage="DISPATCHED";}
                 if(path.equals(NATIVE+"/session/probe")&&probeRequest==null)probeRequest=body.clone();
                 Reply reply=wire(path,body);
                 if(firstExchange)noteExchangeReply(reply);
+                if(path.equals(NATIVE+"/session/rotate")&&reply.status==200&&loseRotationAck[0]){
+                    loseRotationAck[0]=false;
+                    Arrays.fill(reply.body,(byte)0);
+                    throw new IOException("Synthetic committed rotation ACK lost");
+                }
                 if(reply.status!=200)throw new IOException("Native operation rejected");
                 if(path.equals(NATIVE+"/session/challenge")){
                     // An overlapping issuance must not displace the nonce just
@@ -165,6 +171,32 @@ public final class AxeCentralLoopbackTest {
                 AxeNativeBoundSession.rotate(context,device,user,org,team,transport);
                 denied(post(NATIVE+"/session/challenge",obj("handle",new String(retired,StandardCharsets.US_ASCII)).put("publicKeySpki",spki)));
             }finally{Arrays.fill(retired,(byte)0);}
+            assertTrue(AxeNativeBoundSession.probe(context,device,user,org,team,transport));
+            // Race recovery: the server commits the rotation but the ACK is
+            // lost in the native transport. The retired Keystore-bound handle
+            // must close its entire family, without storing either handle.
+            loseRotationAck[0]=true;
+            fails(()->AxeNativeBoundSession.rotate(context,device,user,org,team,transport));
+            assertFalse(loseRotationAck[0]);
+            assertFalse(AxeNativeSessionVault.hasEncryptedData(context));
+            assertEquals(0,ok("/fixture/evidence",new JSONObject()).getInt("activeSessions"));
+            // Fresh PKCE after recovery, then explicit logout even after RBAC
+            // withdrawal. Reauthorize only after restoring current scope.
+            for(int phase=0;phase<2;phase++){
+                try(AxeNativePkceAttempt attempt=AxeNativePkceAttempt.create(REDIRECT,ISSUER,SystemClock.elapsedRealtime())){
+                    JSONObject grant=ok("/fixture/authorize",obj("deviceId",device).put("codeChallenge",attempt.challenge()).put("state",attempt.state()));
+                    String callback=REDIRECT+"?code="+grant.getString("code")+"&state="+attempt.state()+
+                        "&iss="+URLEncoder.encode(ISSUER,"UTF-8");
+                    AxeNativeBoundSession.complete(context,attempt,callback,SystemClock.elapsedRealtime(),device,user,org,team,transport);
+                }
+                if(phase==0){
+                    ok("/fixture/team-active",obj("active",false));
+                    assertTrue(AxeNativeBoundSession.logout(context,device,user,org,team,transport));
+                    assertFalse(AxeNativeSessionVault.hasEncryptedData(context));
+                    assertEquals(0,ok("/fixture/evidence",new JSONObject()).getInt("activeSessions"));
+                    ok("/fixture/team-active",obj("active",true));
+                }
+            }
             assertTrue(AxeNativeBoundSession.probe(context,device,user,org,team,transport));
             // Real scope withdrawal blocks both nonce issuance and known GPS
             // retries; restoration requires a fresh server nonce.

@@ -11,6 +11,8 @@ describe("Android Central E2E candidate identity",()=>{
     expect(workflow).toContain('ref: ${{ env.EXPECTED_CENTRAL_SHA }}');
     expect(workflow).toContain('assert.equal(e.central_sha,process.env.EXPECTED_CENTRAL_SHA)');
     expect(workflow).toContain('e.checks.includes("nonce_single_outstanding")');
+    expect(workflow).toContain('e.checks.includes("native_family_revocation")');
+    expect(workflow).toContain('e.checks.includes("rotation_ack_recovery")');
   });
   it("requires an exact checked-out SHA before starting lab operations",()=>{
     expect(shell).not.toMatch(/\b[a-f0-9]{40}\b/);
@@ -19,5 +21,7 @@ describe("Android Central E2E candidate identity",()=>{
     expect(shell.indexOf("ANDROID_CENTRAL_PIN_MISMATCH")).toBeLessThan(shell.indexOf("adb shell getprop"));
     expect(shell).toContain('"$API" "$central_head" "$GITHUB_SHA"');
     expect(shell).toContain('"nonce_single_outstanding"');
+    expect(shell).toContain('"native_family_revocation"');
+    expect(shell).toContain('"rotation_ack_recovery"');
   });
 });

@@ -27,7 +27,7 @@ describe("GPS recovery only after fresh consent in the same work scope",()=>{
     vi.clearAllMocks();mock.refs=[];mock.states=[];mock.cleanup=undefined;
     mock.watch.mockResolvedValue("watch");mock.clear.mockResolvedValue(undefined);
   });
-  afterEach(()=>{mock.cleanup?.();mock.cleanup=undefined;});
+  afterEach(()=>{mock.cleanup?.();mock.cleanup=undefined;vi.unstubAllGlobals();});
   const render=(epoch:SessionEpoch,enabled:boolean,incidentId:number)=>{
     mock.refIndex=0;mock.stateIndex=0;
     return useFieldLocation({enabled,teamId:9,organizationId:8,sessionEpoch:epoch,incidentId});
@@ -51,12 +51,31 @@ describe("GPS recovery only after fresh consent in the same work scope",()=>{
     const online=render(epoch,true,11);
     expect(online.pendingRecovery).toBe(true);
     expect(mock.record).toHaveBeenCalledTimes(1);
+    // The physical network disappears before React processes the offline
+    // event. The explicit retry must not consume the exact pending UUID.
+    vi.stubGlobal("navigator",{onLine:false});
+    online.retryPending();
+    expect(mock.record).toHaveBeenCalledTimes(1);
+    vi.stubGlobal("navigator",{onLine:true});
     online.retryPending();
     expect(mock.record).toHaveBeenCalledTimes(2);
     expect(mock.record.mock.calls[1]).toEqual(args);
     online.retryPending();
     expect(mock.record).toHaveBeenCalledTimes(2);
     await Promise.resolve();
+  });
+  it("never sends a fresh capture while offline or without a secure UUID",async()=>{
+    const epoch=new SessionEpoch();epoch.grant(epoch.beginAuthentication());
+    mock.record.mockResolvedValue({success:true});
+    render(epoch,true,11);await Promise.resolve();
+    const sample=()=>({timestamp:Date.now(),coords:{latitude:-27.1,longitude:-48.6,accuracy:10}});
+    vi.stubGlobal("navigator",{onLine:false});
+    mock.watch.mock.calls[0][1](sample());
+    expect(mock.record).not.toHaveBeenCalled();
+    vi.stubGlobal("navigator",{onLine:true});
+    vi.stubGlobal("crypto",{});
+    mock.watch.mock.calls[0][1](sample());
+    expect(mock.record).not.toHaveBeenCalled();
   });
   it("never offers a late capture to a different occurrence, even after returning to the original",async()=>{
     const epoch=new SessionEpoch();epoch.grant(epoch.beginAuthentication());

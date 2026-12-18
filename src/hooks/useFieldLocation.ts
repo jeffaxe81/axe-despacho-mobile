@@ -59,6 +59,10 @@ export function useFieldLocation({enabled,teamId,organizationId,sessionEpoch,inc
     const watcherStartedAt=Date.now();
     const scopeCurrent=()=>!!recoveryScope&&sameGpsRecoveryScope(recoveryScope,currentScope.current)&&
       !!sessionEpoch?.isAuthorizedScope(recoveryScope.authorization);
+    // navigator.onLine can change before the parent offline event/React
+    // cleanup. Never consume an idempotent retry or start a new capture
+    // during this gap. A connected flag is not authorization on its own.
+    const networkAvailable=()=>globalThis.navigator?.onLine!==false;
     const stop=()=>stopped || requestRef.current!==generation || !authCurrent() || (incidentId!=null&&!scopeCurrent());
     const submit=(capture:GpsRecoveryCapture|null,point:{latitude:number;longitude:number;accuracy:number;timestamp:number},
       ticket:symbol,recoveryTicket:symbol,allowRecovery:boolean)=>{
@@ -100,7 +104,7 @@ export function useFieldLocation({enabled,teamId,organizationId,sessionEpoch,inc
     // Explicit action only, after the parent freshly validates Central and
     // the user re-enables foreground sharing. Consume BEFORE dispatch.
     retryRef.current=()=>{
-      if(stop()||!scopeCurrent()||!recovery.has(recoveryScope,Date.now()))return;
+      if(stop()||!networkAvailable()||!scopeCurrent()||!recovery.has(recoveryScope,Date.now()))return;
       const ticket=transmissionGate.tryAcquire();if(ticket===null)return;
       const capture=recovery.take(recoveryScope,Date.now());
       if(!capture){transmissionGate.release(ticket);return;}
@@ -110,7 +114,7 @@ export function useFieldLocation({enabled,teamId,organizationId,sessionEpoch,inc
     };
 
     void Geolocation.watchPosition({ enableHighAccuracy:true, timeout:20_000, maximumAge:0 },(position,error)=>{
-      if(stop()) return;
+      if(stop()||!networkAvailable()) return;
       if(error){
         setAccuracyMeters(null);setMeasuredAt(null);
         setStatus("error");setMessage(error.message ?? "GPS indisponível.");return;
@@ -159,7 +163,15 @@ export function useFieldLocation({enabled,teamId,organizationId,sessionEpoch,inc
       }
       // UUID is generated BEFORE the attempted write; a single explicitly
       // confirmed retry can reuse only this exact capture and identifier.
-      const captureId=scopeCurrent()?globalThis.crypto?.randomUUID?.():undefined;
+      let captureId:string|undefined;
+      try{captureId=scopeCurrent()?globalThis.crypto?.randomUUID?.():undefined;}catch{/* fail closed below */}
+      // In the verified field scope, never fall back to legacy tuple writes.
+      // A missing UUID would make a lost acknowledgement unrecoverable.
+      if(incidentId!=null&&(!captureId||!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(captureId))){
+        transmissionGate.release(ticket);
+        setStatus("error");setMessage("Identificador seguro da captura indisponível. Nenhuma posição enviada.");
+        return;
+      }
       const capture=captureId?{latitude:point.latitude,longitude:point.longitude,
         accuracyMeters:point.accuracy,capturedAtMs:point.timestamp,captureId}:null;
       submit(capture,point,ticket,recovery.snapshot(),true);
