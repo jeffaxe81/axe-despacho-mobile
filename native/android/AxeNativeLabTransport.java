@@ -14,7 +14,7 @@ import org.json.JSONTokener;
  * by a trusted isolated test harness; no real network or WebView binding is
  * installed by the APK. An audited authenticated transport is still required.
  */
-final class AxeNativeLabTransport implements AxeNativeBoundSession.Transport,AxeNativeBoundSession.RotationTransport,AxeNativeBoundSession.RevocationTransport {
+final class AxeNativeLabTransport implements AxeNativeBoundSession.Transport,AxeNativeBoundSession.RotationTransport,AxeNativeBoundSession.RevocationRecoveryTransport {
     interface Wire { byte[] post(String exactPath,byte[] json) throws Exception; }
     private static final String PREFIX="/api/mobile-homologation";
     private static final int LIMIT=16*1024;
@@ -107,6 +107,14 @@ final class AxeNativeLabTransport implements AxeNativeBoundSession.Transport,Axe
 
     @Override public boolean revoke(byte[] handle,AxeNativeDeviceKey.Proof keyProof) throws Exception {
         JSONObject out=post("/session/revoke",new JSONObject().put("handle",token(handle))
+            .put("proof",proof(keyProof)),"revoked","labOnly");
+        if(!Boolean.TRUE.equals(out.get("revoked"))||!Boolean.TRUE.equals(out.get("labOnly")))throw invalid();
+        return true;
+    }
+
+    @Override public boolean confirmRevocation(String sessionHash,AxeNativeDeviceKey.Proof keyProof) throws Exception {
+        if(sessionHash==null||!sessionHash.matches("[0-9a-f]{64}"))throw invalid();
+        JSONObject out=post("/session/revoke-confirm",new JSONObject().put("sessionHash",sessionHash)
             .put("proof",proof(keyProof)),"revoked","labOnly");
         if(!Boolean.TRUE.equals(out.get("revoked"))||!Boolean.TRUE.equals(out.get("labOnly")))throw invalid();
         return true;

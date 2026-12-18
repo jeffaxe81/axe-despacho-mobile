@@ -36,6 +36,10 @@ final class AxeNativeDeviceProof {
         }
         return text.toString();
     }
+    static String sessionDigest(String credential) throws Exception {
+        if(!canonical43(credential))throw invalid();
+        return hex(MessageDigest.getInstance("SHA-256").digest(credential.getBytes(StandardCharsets.US_ASCII)));
+    }
     static byte[] message(String operation,String credential,String deviceId,long userId,
                           long organizationId,long teamId,String challenge) throws Exception {
         if(!("pkce-exchange".equals(operation)||"session-rotate".equals(operation)||"session-revoke".equals(operation))||

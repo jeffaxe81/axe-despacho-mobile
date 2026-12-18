@@ -2,6 +2,7 @@ package com.axesistemas.axedespacho;
 
 import android.content.Context;
 import android.content.pm.ApplicationInfo;
+import android.os.SystemClock;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 
@@ -21,6 +22,43 @@ final class AxeNativeBoundSession {
     interface RevocationTransport {
         boolean revoke(byte[] handle,AxeNativeDeviceKey.Proof proof) throws Exception;
     }
+    interface RevocationRecoveryTransport extends RevocationTransport {
+        boolean confirmRevocation(String sessionHash,AxeNativeDeviceKey.Proof proof) throws Exception;
+    }
+    // A single native RAM receipt; deliberately NOT the bearer handle or an
+    // authorization token. Never persist it or expose it to WebView/JS.
+    private static final long RECEIPT_TTL_MS=60_000L;
+    private static PendingRevocation pending;
+    private static final class PendingRevocation {
+        final Object generation;
+        final String sessionHash;
+        final AxeNativeDeviceKey.Proof proof;
+        final long startedAt;
+        PendingRevocation(String sessionHash,AxeNativeDeviceKey.Proof proof){
+            this.generation=AxeNativeSessionVault.currentWriteGeneration();
+            this.startedAt=SystemClock.elapsedRealtime();
+            this.sessionHash=sessionHash;this.proof=proof;
+        }
+    }
+    private static PendingRevocation currentReceipt(){
+        long elapsed=SystemClock.elapsedRealtime();
+        if(pending!=null&&(pending.generation!=AxeNativeSessionVault.currentWriteGeneration()||
+            elapsed<pending.startedAt||elapsed-pending.startedAt>=RECEIPT_TTL_MS))pending=null;
+        return pending;
+    }
+    private static void recordReceipt(byte[] current,AxeNativeDeviceKey.Proof proof) throws Exception {
+        pending=new PendingRevocation(AxeNativeDeviceProof.sessionDigest(handle(current)),proof);
+    }
+    // Explicit retry only. The digest endpoint accepts just a destructive
+    // signature tied to this exact family; never retransmits a credential.
+    static synchronized boolean retryPendingLogout(Context context,RevocationRecoveryTransport transport) throws Exception {
+        debugOnly(context);
+        PendingRevocation receipt=currentReceipt();
+        if(receipt==null)return false;
+        if(!transport.confirmRevocation(receipt.sessionHash,receipt.proof))return false;
+        if(pending==receipt)pending=null;
+        return true;
+    }
     private static void debugOnly(Context context){
         if((context.getApplicationInfo().flags&ApplicationInfo.FLAG_DEBUGGABLE)==0)
             throw new IllegalStateException("Autenticação nativa restrita ao laboratório.");
@@ -36,6 +74,7 @@ final class AxeNativeBoundSession {
     static synchronized void complete(Context context,AxeNativePkceAttempt attempt,String callback,long elapsedNow,
         String approvedDevice,long userId,long orgId,long teamId,Transport transport){
         debugOnly(context);
+        if(currentReceipt()!=null)throw new IllegalStateException("Confirmação de saída pendente.");
         Object generation=AxeNativeSessionVault.currentWriteGeneration();
         attempt.consumeForExchange(callback,elapsedNow,(code,verifier)->{
             AxeNativeDeviceKey.Proof proof=AxeNativeDeviceKey.signPkceExchange(code,verifier,userId,orgId,teamId);
@@ -77,13 +116,15 @@ final class AxeNativeBoundSession {
                 // A lost rotation ACK can leave an unknown successor live.
                 // Use the retired handle to close its family, never restore it.
                 // A disconnected device cannot promise remote revocation.
-                AxeNativeSessionVault.replaceIfCurrent(context,generation,current,null);
+                boolean cleared=AxeNativeSessionVault.replaceIfCurrent(context,generation,current,null);
                 if(transport instanceof RevocationTransport){
                     try{
                         AxeNativeDeviceKey.Proof revoke=AxeNativeDeviceKey.signRevocation(handle(current),userId,orgId,teamId);
-                        if(revoke.deviceId.equals(approvedDevice))
-                            ((RevocationTransport)transport).revoke(current,revoke);
-                    }catch(Exception unconfirmed){ /* local session still discarded */ }
+                        if(revoke.deviceId.equals(approvedDevice)){
+                            if(cleared&&transport instanceof RevocationRecoveryTransport)recordReceipt(current,revoke);
+                            if(((RevocationTransport)transport).revoke(current,revoke))pending=null;
+                        }
+                    }catch(Exception unconfirmed){ /* local session discarded; digest receipt only */ }
                 }
             }
             throw new IllegalStateException("Rotação não confirmada. Nova autorização necessária.");
@@ -106,7 +147,10 @@ final class AxeNativeBoundSession {
             if(!proof.deviceId.equals(approvedDevice))throw new IllegalStateException("Dispositivo divergente.");
             if(!AxeNativeSessionVault.replaceIfCurrent(context,generation,current,null))
                 throw new IllegalStateException("Sessão local alterada durante o logout.");
-            return transport.revoke(current,proof);
+            if(transport instanceof RevocationRecoveryTransport)recordReceipt(current,proof);
+            boolean confirmed=transport.revoke(current,proof);
+            if(confirmed)pending=null;
+            return confirmed;
         }finally{
             try{AxeNativeSessionVault.replaceIfCurrent(context,generation,current,null);}
             finally{Arrays.fill(current,(byte)0);}
