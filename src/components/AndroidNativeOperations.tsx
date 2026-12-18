@@ -3,13 +3,15 @@ import {useCallback,useEffect,useRef,useState} from "react";
 import {validateCandidateFieldSnapshot} from "../lib/candidateFieldSnapshot";
 import {statusLabels,type Incident} from "../lib/contracts";
 import type {TeamSnapshot} from "../lib/teamSnapshot";
-import {isFieldSnapshotFresh} from "../lib/clientFreshness";
+import {FIELD_REFRESH_INTERVAL_MS,isFieldSnapshotFresh} from "../lib/clientFreshness";
+import {trustedNativeScope,nativeScopeKey,sameNativeScope,type NativeFieldScope} from "../lib/nativeFieldScope";
 
 type Action="accept"|"decline"|"start"|"pause"|"resume"|"close";
+type Command={incidentId:number;revision:number;action:Action;note:string;expectedScope:string};
 const Bridge=registerPlugin<{
-  status():Promise<{ready:boolean;teamId?:number;canClose?:boolean}>;
-  refresh():Promise<unknown>;
-  command(input:{incidentId:number;revision:number;action:Action;note:string}):Promise<unknown>;
+  status():Promise<unknown>;
+  refresh(input:{expectedScope:string}):Promise<unknown>;
+  command(input:Command):Promise<unknown>;
 }>("AxeNativeField");
 const labels:Record<Action,string>={accept:"Aceitar",decline:"Recusar",start:"Iniciar",pause:"Pausar",resume:"Retomar",close:"Concluir"};
 function actions(incident:Incident):Action[]{
@@ -21,15 +23,10 @@ function actions(incident:Incident):Action[]{
     default:return [];
   }
 }
-export function trustedNativeTeam(state:unknown):number|null{
-  if(!state||typeof state!=="object")return null;
-  const value=state as {ready?:unknown;teamId?:unknown};
-  return value.ready===true&&typeof value.teamId==="number"&&Number.isSafeInteger(value.teamId)&&value.teamId>0?value.teamId:null;
-}
+const usable=()=>navigator.onLine&&document.visibilityState==="visible";
 export function AndroidNativeOperations(){
   const android=Capacitor.getPlatform()==="android";
-  const [ready,setReady]=useState(false);
-  const [canClose,setCanClose]=useState(false);
+  const [scope,setScope]=useState<NativeFieldScope|null>(null);
   const [snapshot,setSnapshot]=useState<TeamSnapshot|null>(null);
   const [selected,setSelected]=useState<number|null>(null);
   const [note,setNote]=useState("");
@@ -37,58 +34,90 @@ export function AndroidNativeOperations(){
   const [message,setMessage]=useState("");
   const [verified,setVerified]=useState<number|null>(null);
   const [,setClock]=useState(Date.now);
-  const epoch=useRef(0),lock=useRef(false);
-  const usable=()=>navigator.onLine&&document.visibilityState==="visible";
-  const invalidate=useCallback(()=>{epoch.current++;setReady(false);setCanClose(false);setSnapshot(null);setVerified(null);setSelected(null);setNote("");},[]);
-  const read=useCallback(async(command?:{incidentId:number;revision:number;action:Action;note:string})=>{
-    if(!android||!usable()||lock.current)return;
+  const epoch=useRef(0),lock=useRef(false),mounted=useRef(false),pendingRefresh=useRef(false);
+  const verifiedScope=useRef<NativeFieldScope|null>(null);
+  const invalidate=useCallback(()=>{
+    epoch.current++;verifiedScope.current=null;setScope(null);setSnapshot(null);
+    setVerified(null);setSelected(null);setNote("");
+  },[]);
+  const read=useCallback(async(command?:Command):Promise<void>=>{
+    if(!android||!mounted.current||!usable()||lock.current)return;
     const ticket=epoch.current;
+    const current=()=>mounted.current&&ticket===epoch.current&&usable();
+    // Invalidate displayed data while the new identity and snapshot are verified.
     lock.current=true;setBusy(true);setVerified(null);setMessage("");
     try{
-      const state=await Bridge.status();
-      if(ticket!==epoch.current)return;
-      const teamId=trustedNativeTeam(state);
-      setReady(teamId!==null);setCanClose(teamId!==null&&state.canClose===true);
-      if(teamId===null){setSnapshot(null);return;}
-      if(command?.action==="close"&&state.canClose!==true)throw Error("Permissão de encerramento ausente.");
-      if(!usable())return;
-      const raw=command?await Bridge.command(command):await Bridge.refresh();
-      if(ticket!==epoch.current||!usable())return;
-      const after=await Bridge.status();
-      if(ticket!==epoch.current||!usable())return;
-      if(trustedNativeTeam(after)!==teamId)throw Error("Equipe alterada.");
-      setCanClose(after.canClose===true);
-      setSnapshot(validateCandidateFieldSnapshot(raw,teamId));setVerified(Date.now());setNote("");
+      const before=trustedNativeScope(await Bridge.status(),Date.now());
+      if(!current())return;
+      if(before===null){invalidate();return;}
+      const expectedScope=nativeScopeKey(before);
+      if(command&&(command.expectedScope!==expectedScope||
+        !sameNativeScope(verifiedScope.current,before)||
+        (command.action==="close"&&!before.canClose)))throw Error("Escopo alterado.");
+      if(!sameNativeScope(verifiedScope.current,before)){
+        verifiedScope.current=null;setScope(null);setSnapshot(null);setSelected(null);setNote("");
+      }
+      if(!current())return;
+      const raw=command?await Bridge.command(command):await Bridge.refresh({expectedScope});
+      if(!current())return;
+      const after=trustedNativeScope(await Bridge.status(),Date.now());
+      if(!current())return;
+      if(!sameNativeScope(before,after)||after===null)throw Error("Escopo alterado.");
+      const confirmed=validateCandidateFieldSnapshot(raw,after.teamId);
+      verifiedScope.current=after;setScope(after);setSnapshot(confirmed);setVerified(Date.now());setNote("");
     }catch{
-      if(ticket===epoch.current){setReady(false);setCanClose(false);setSnapshot(null);setMessage("Operação não confirmada. Atualize as ocorrências; não repita automaticamente.");}
-    }finally{lock.current=false;setBusy(false);}
-  },[android]);
+      if(current()){
+        invalidate();
+        setMessage("Operação não confirmada. Atualize as ocorrências; não repita automaticamente.");
+      }
+    }finally{
+      lock.current=false;
+      if(mounted.current){
+        setBusy(false);
+        // A reconnect during a request needs a new read once its lock is freed.
+        // Never queue or replay a mutation, even when its result was ambiguous.
+        const refresh=pendingRefresh.current;pendingRefresh.current=false;
+        if(refresh&&usable())void read();
+      }
+    }
+  },[android,invalidate]);
   useEffect(()=>{
     if(!android)return;
-    const change=()=>{invalidate();if(usable())void read();};
-    void read();
+    mounted.current=true;
+    const requestRefresh=()=>{if(usable()){if(lock.current)pendingRefresh.current=true;else void read();}};
+    const change=()=>{pendingRefresh.current=false;invalidate();requestRefresh();};
+    requestRefresh();
     window.addEventListener("online",change);window.addEventListener("offline",change);
     document.addEventListener("visibilitychange",change);
-    const timer=window.setInterval(()=>{setClock(Date.now());if(usable())void read();},15000);
-    return()=>{epoch.current++;window.removeEventListener("online",change);window.removeEventListener("offline",change);
-      document.removeEventListener("visibilitychange",change);window.clearInterval(timer);};
+    const timer=window.setInterval(()=>{setClock(Date.now());if(usable()&&!lock.current)void read();},FIELD_REFRESH_INTERVAL_MS);
+    const clock=window.setInterval(()=>setClock(Date.now()),1000);
+    return()=>{mounted.current=false;pendingRefresh.current=false;epoch.current++;verifiedScope.current=null;
+      window.removeEventListener("online",change);window.removeEventListener("offline",change);
+      document.removeEventListener("visibilitychange",change);window.clearInterval(timer);window.clearInterval(clock);};
   },[android,invalidate,read]);
   if(!android)return null;
-  const incident=snapshot?.rows.find(row=>row.incident.id===selected)?.incident??snapshot?.rows[0]?.incident;
-  const enabled=ready&&!busy&&usable()&&isFieldSnapshotFresh(verified,Date.now())&&snapshot!==null&&snapshot.activeCount<=1;
+  const now=Date.now();
+  const visibleSnapshot=scope!==null&&scope.expiresAtMs>now&&usable()&&isFieldSnapshotFresh(verified,now)?snapshot:null;
+  const incident=visibleSnapshot?.rows.find(row=>row.incident.id===selected)?.incident??visibleSnapshot?.rows[0]?.incident;
+  const enabled=scope!==null&&!busy&&visibleSnapshot!==null&&visibleSnapshot.activeCount<=1;
   return <section className="panel" aria-label="Operações nativas Android">
     <h2>Integração operacional Android</h2>
-    {!ready?<p className="notice warning" role="status">Operação bloqueada até aprovação da autenticação e das permissões da Central.</p>:<>
-      <button className="secondary" type="button" disabled={busy||!usable()} onClick={()=>void read()}>Atualizar ocorrências</button>
-      <p>{snapshot?.total??0} ocorrência(s) confirmada(s)</p>
-      {snapshot?.rows.map(({incident:i})=><button type="button" className="incident-card" key={i.id} disabled={busy} onClick={()=>{setSelected(i.id);setNote("");}}>{i.code} · {statusLabels[i.status]}</button>)}
+    <button className="secondary" type="button" disabled={busy||!usable()} onClick={()=>void read()}>Atualizar ocorrências</button>
+    {!visibleSnapshot?<p className="notice warning" role="status">{busy?"Validando sessão e ocorrências...":"Operação bloqueada ou sem validação recente. Atualize a sessão e as permissões da Central."}</p>:<>
+      <p>{visibleSnapshot.total} ocorrência(s) confirmada(s)</p>
+      {visibleSnapshot.rows.map(({incident:i})=><button type="button" className="incident-card" key={i.id} disabled={busy} onClick={()=>{setSelected(i.id);setNote("");}}>{i.code} · {statusLabels[i.status]}</button>)}
       {incident&&<><h3>{incident.code} · {incident.category}</h3><p>{incident.address}</p><p>{incident.description}</p>
         <label>Registro<textarea value={note} maxLength={1000} onChange={e=>setNote(e.target.value)}/></label>
-        <div className="button-grid">{actions(incident).filter(action=>action!=="close"||canClose).map(action=><button key={action} type="button" className="secondary"
+        <div className="button-grid">{actions(incident).filter(action=>action!=="close"||scope?.canClose===true).map(action=><button key={action} type="button" className="secondary"
           disabled={!enabled||!incident.statusRevision||(!["accept","decline"].includes(action)&&note.trim().length<3)}
-          onClick={()=>{if(!enabled||!incident.statusRevision||!isFieldSnapshotFresh(verified,Date.now()))return;
+          onClick={()=>{
+            if(!enabled||!scope||!incident.statusRevision)return;
             if((action==="decline"||action==="close")&&!window.confirm("Confirma a operação?"))return;
-            void read({incidentId:incident.id,revision:incident.statusRevision,action,note:note.trim()});}}>{labels[action]}</button>)}</div>
+            const now=Date.now();
+            if(!usable()||lock.current||scope.expiresAtMs<=now||!isFieldSnapshotFresh(verified,now)||
+              !sameNativeScope(verifiedScope.current,scope))return;
+            void read({incidentId:incident.id,revision:incident.statusRevision,action,note:note.trim(),expectedScope:nativeScopeKey(scope)});
+          }}>{labels[action]}</button>)}</div>
       </>}
     </>}
     {message&&<p role="status" className="notice">{message}</p>}

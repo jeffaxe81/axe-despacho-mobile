@@ -7,7 +7,7 @@ import java.net.URL;
 import java.util.Arrays;
 import javax.net.ssl.HttpsURLConnection;
 
-/** Native-only integration boundary. No plugin or caller enabled in this release.
+/** Native-only integration boundary. The bridge remains disabled in this release.
  * The vault is read only after the compiled policy passes. Never replay a command
  * after an ambiguous response; reconcile through a fresh authorized snapshot. */
 final class AxeNativeFieldOperations {
@@ -53,15 +53,16 @@ final class AxeNativeFieldOperations {
     }
     /** A command is never retried. Its follow-up snapshot is bound to the
      * same session, including when logout happens between the two requests. */
-    static byte[] commandAndSnapshot(Context context,long id,String action,long revision,String note)throws Exception{
+    static byte[] commandAndSnapshot(Context context,long id,String action,long revision,String note,String expectedScope)throws Exception{
         AxeNativeHttpsExchange.Session session=authorizedSession(context);
         AxeNativeFieldTransport.Identity scope=identity(context,session);
+        if(!scope.matchesExpectedScope(expectedScope))throw denied();
         if("close".equals(action)&&!scope.canClose)throw denied();
         byte[] body=AxeNativeFieldTransport.commandBody(id,action,revision,note),reply=null;
         try{
             reply=request(context,AxeNativeFieldTransport.COMMAND,body,session);
             AxeNativeFieldTransport.requireAck(reply,AxeNativeFieldTransport.commandAck(id,action,revision));
-            return request(context,AxeNativeFieldTransport.SNAPSHOT,null,session);
+            return boundSnapshot(context,session,expectedScope);
         }finally{Arrays.fill(body,(byte)0);if(reply!=null)Arrays.fill(reply,(byte)0);}
     }
     static void gps(Context context,android.location.Location fix)throws Exception{
@@ -77,9 +78,19 @@ final class AxeNativeFieldOperations {
             AxeNativeFieldTransport.requireAck(reply,"{\"success\":true}");
         }finally{Arrays.fill(body,(byte)0);if(reply!=null)Arrays.fill(reply,(byte)0);}
     }
-    /** Trusted native caller owns validation of snapshot JSON and wiping bytes.
-     * No UI or JS consumer is registered. */
-    static byte[] snapshot(Context context)throws Exception{
-        return request(context,AxeNativeFieldTransport.SNAPSHOT,null);
+    /** The expectation from the UI is only a consistency assertion, never
+     * authority or a value forwarded to the server. The native session and
+     * server identity are revalidated before and after the snapshot. */
+    private static byte[] boundSnapshot(Context context,AxeNativeHttpsExchange.Session session,String expectedScope)throws Exception{
+        if(!identity(context,session).matchesExpectedScope(expectedScope))throw denied();
+        byte[] reply=request(context,AxeNativeFieldTransport.SNAPSHOT,null,session);
+        boolean success=false;
+        try{
+            if(!identity(context,session).matchesExpectedScope(expectedScope))throw denied();
+            success=true;return reply;
+        }finally{if(!success)Arrays.fill(reply,(byte)0);}
+    }
+    static byte[] snapshot(Context context,String expectedScope)throws Exception{
+        return boundSnapshot(context,authorizedSession(context),expectedScope);
     }
 }

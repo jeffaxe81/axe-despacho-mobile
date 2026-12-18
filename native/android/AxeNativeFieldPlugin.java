@@ -13,7 +13,8 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /** Candidate interface binding. No token, URL, tenant or device supplied by
- * WebView. Both gates remain closed until server RBAC and scope are approved. */
+ * WebView as authority. Expected scope is merely compared to the verified native identity.
+ * Both gates remain closed until server RBAC and scope are approved. */
 @CapacitorPlugin(name="AxeNativeField")
 public final class AxeNativeFieldPlugin extends Plugin {
     private static final boolean FIELD_UI_APPROVED=false;
@@ -80,16 +81,18 @@ public final class AxeNativeFieldPlugin extends Plugin {
         }catch(Exception ignored){busy.set(false);call.reject("Operação Android indisponível.");}
     }
     @PluginMethod public void refresh(PluginCall call){
-        run(call,()->AxeNativeFieldOperations.snapshot(getContext()));
+        String expectedScope=call.getString("expectedScope");
+        if(expectedScope==null||expectedScope.length()>64){call.reject("Escopo inválido.");return;}
+        run(call,()->AxeNativeFieldOperations.snapshot(getContext(),expectedScope));
     }
     @PluginMethod public void command(PluginCall call){
         if(!ready()||!visible()){call.reject("Operação Android indisponível.");return;}
         Integer id=call.getInt("incidentId"),revision=call.getInt("revision");
-        String action=call.getString("action"),note=call.getString("note");
-        if(id==null||revision==null||action==null||note==null){
+        String action=call.getString("action"),note=call.getString("note"),expectedScope=call.getString("expectedScope");
+        if(id==null||revision==null||action==null||note==null||expectedScope==null||expectedScope.length()>64){
             call.reject("Comando inválido.");return;
         }
-        run(call,()->AxeNativeFieldOperations.commandAndSnapshot(getContext(),id,action,revision,note));
+        run(call,()->AxeNativeFieldOperations.commandAndSnapshot(getContext(),id,action,revision,note,expectedScope));
     }
     @Override protected void handleOnDestroy(){
         destroyed=true;executor.shutdownNow();super.handleOnDestroy();

@@ -159,6 +159,15 @@ final class AxeNativeHttpsExchangeHarness {
         denies(()->AxeNativeHttpsExchange.response(good,now,now+31_000));
         denies(()->AxeNativeHttpsExchange.response(wire("{\"handle\":\""+TOKEN+"\",\"expiresAtMs\":"+now+"}"),now,now));
         denies(()->AxeNativeHttpsExchange.response(wire("{\"handle\":\""+TOKEN+"\",\"expiresAtMs\":"+(now+1)+",\"role\":\"admin\"}"),now,now));
+        // Same non-secret scope assertion as the WebView regression vector.
+        long clock=1800000000000L,expiry=clock+60000L;
+        AxeNativeFieldTransport.Identity identity=AxeNativeFieldTransport.identity(
+            wire("{\"userId\":31,\"organizationId\":44,\"teamId\":55,\"canClose\":false,\"expiresAtMs\":"+expiry+"}"),expiry,clock);
+        check(identity.matchesExpectedScope("31:44:55:1800000060000:false"));
+        for(String changed:new String[]{null,"","32:44:55:1800000060000:false","31:45:55:1800000060000:false",
+            "31:44:56:1800000060000:false","31:44:55:1800000060001:false","31:44:55:1800000060000:true"}){
+            check(!identity.matchesExpectedScope(changed));
+        }
         realTls(body);
         System.out.println("PASS: native HTTPS wire, loopback TLS trust, redirect denial, bounded response and disabled operational policy.");
     }

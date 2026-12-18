@@ -123,6 +123,10 @@ final class AxeNativeFieldTransport {
             this.userId=userId;this.organizationId=organizationId;this.teamId=teamId;
             this.canClose=canClose;this.expiresAtMs=expiresAtMs;
         }
+        /** Non-secret assertion; the verified server identity remains the authority. */
+        boolean matchesExpectedScope(String expected){
+            return (userId+":"+organizationId+":"+teamId+":"+expiresAtMs+":"+canClose).equals(expected);
+        }
     }
     static Identity identity(byte[] bytes,long sessionExpiry,long now){
         if(bytes==null||bytes.length>256||now<=0||sessionExpiry<=now)throw denied();
