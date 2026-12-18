@@ -38,3 +38,69 @@ describe("GPS candidate acknowledgement",()=>{
     {confirmed:true,latitude:1},{confirmed:true,handle:"synthetic"},{success:true}])(
     "does not accept missing, ambiguous or overbroad ACK %j",ack=>expect(confirmedNativeGpsAck(ack)).toBe(false));
 });
+
+import {NativeFieldRecovery} from "../lib/nativeFieldRecovery";
+
+describe("native reconnect and ambiguous mutation reconciliation",()=>{
+  it("invalidates an in-flight command and coalesces reconnect to exactly one read",()=>{
+    const gate=new NativeFieldRecovery();
+    const ticket=gate.begin()!;
+    gate.markMutation(ticket);
+    gate.invalidate();
+    expect(gate.current(ticket)).toBe(false);
+    expect(gate.needsReconciliation).toBe(true);
+    expect(gate.requestRead()).toBe(false);
+    expect(gate.requestRead()).toBe(false);
+    expect(gate.begin()).toBeNull();
+    expect(()=>gate.confirm(ticket)).toThrow();
+    expect(gate.finish(true)).toBe(true);
+    const read=gate.begin()!;
+    expect(()=>gate.markMutation(read)).toThrow();
+    expect(gate.confirm(read)).toBe(true);
+    expect(gate.finish(true)).toBe(false);
+    expect(gate.needsReconciliation).toBe(false);
+  });
+  it("immediately requests one read after lost ACK, never a second write or retry loop",()=>{
+    const gate=new NativeFieldRecovery();
+    const ticket=gate.begin()!;
+    gate.markMutation(ticket);
+    gate.fail(ticket);
+    expect(gate.finish(true)).toBe(true);
+    const read=gate.begin()!;
+    gate.fail(read);
+    expect(gate.finish(true)).toBe(false);
+    expect(gate.needsReconciliation).toBe(true);
+    const next=gate.begin()!;
+    expect(gate.confirm(next)).toBe(true);
+    expect(gate.finish(true)).toBe(false);
+  });
+  it("does not trigger a read or clear ambiguity while offline",()=>{
+    const gate=new NativeFieldRecovery();
+    const ticket=gate.begin()!;
+    gate.markMutation(ticket);
+    gate.invalidate();
+    gate.requestRead();
+    gate.cancelRead();
+    expect(gate.finish(false)).toBe(false);
+    expect(gate.needsReconciliation).toBe(true);
+    expect(gate.requestRead()).toBe(true);
+    const reconnect=gate.begin()!;
+    expect(gate.confirm(reconnect)).toBe(true);
+    expect(gate.finish(true)).toBe(false);
+  });
+  it("retains ambiguity when network loss precedes the lifecycle event",()=>{
+    const gate=new NativeFieldRecovery();
+    const ticket=gate.begin()!;
+    gate.markMutation(ticket);
+    expect(gate.finish(false)).toBe(false);
+    expect(gate.needsReconciliation).toBe(true);
+    expect(gate.requestRead()).toBe(true);
+  });
+  it("does not schedule reconciliation if a read/preflight failed before mutation",()=>{
+    const gate=new NativeFieldRecovery();
+    const ticket=gate.begin()!;
+    gate.fail(ticket);
+    expect(gate.finish(true)).toBe(false);
+    expect(gate.needsReconciliation).toBe(false);
+  });
+});

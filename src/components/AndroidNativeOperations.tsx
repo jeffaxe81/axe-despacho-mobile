@@ -5,6 +5,7 @@ import {validateCandidateFieldSnapshot} from "../lib/candidateFieldSnapshot";
 import {statusLabels,type Incident} from "../lib/contracts";
 import type {TeamSnapshot} from "../lib/teamSnapshot";
 import {FIELD_REFRESH_INTERVAL_MS,isFieldSnapshotFresh} from "../lib/clientFreshness";
+import {NativeFieldRecovery} from "../lib/nativeFieldRecovery";
 import {trustedNativeScope,nativeScopeKey,sameNativeScope,confirmedNativeGpsAck,type NativeFieldScope} from "../lib/nativeFieldScope";
 
 type Action="accept"|"decline"|"start"|"pause"|"resume"|"close";
@@ -37,18 +38,20 @@ export function AndroidNativeOperations(){
   const [message,setMessage]=useState("");
   const [verified,setVerified]=useState<number|null>(null);
   const [,setClock]=useState(Date.now);
-  const epoch=useRef(0),lock=useRef(false),mounted=useRef(false),pendingRefresh=useRef(false);
+  const recovery=useRef(new NativeFieldRecovery()).current;
+  const mounted=useRef(false);
   const verifiedScope=useRef<NativeFieldScope|null>(null),permissionPending=useRef(false);
   const invalidate=useCallback(()=>{
-    epoch.current++;verifiedScope.current=null;setScope(null);setSnapshot(null);
+    recovery.invalidate();verifiedScope.current=null;setScope(null);setSnapshot(null);
     setVerified(null);setSelected(null);setNote("");
-  },[]);
+  },[recovery]);
   const read=useCallback(async(operation?:Operation):Promise<void>=>{
-    if(!android||!mounted.current||!usable()||lock.current)return;
-    const ticket=epoch.current;
-    const current=()=>mounted.current&&ticket===epoch.current&&usable();
+    if(!android||!mounted.current||!usable()||(operation&&recovery.needsReconciliation))return;
+    const ticket=recovery.begin();
+    if(ticket===null)return;
+    const current=()=>mounted.current&&recovery.current(ticket)&&usable();
     // Invalidate displayed data while the new identity and snapshot are verified.
-    lock.current=true;setBusy(true);setVerified(null);setMessage("");
+    setBusy(true);setVerified(null);if(operation)setMessage("");
     try{
       const before=trustedNativeScope(await Bridge.status(),Date.now());
       if(!current())return;
@@ -63,6 +66,7 @@ export function AndroidNativeOperations(){
       if(!current())return;
       const gps=operation!==undefined&&"kind" in operation;
       let raw:unknown;
+      if(operation)recovery.markMutation(ticket);
       if(gps){
         const ack=await Bridge.shareGps({expectedScope});
         if(!current())return;
@@ -74,48 +78,50 @@ export function AndroidNativeOperations(){
       if(!current())return;
       if(!sameNativeScope(before,after)||after===null)throw Error("Escopo alterado.");
       const confirmed=validateCandidateFieldSnapshot(raw,after.teamId);
+      const reconciled=recovery.confirm(ticket);
       verifiedScope.current=after;setScope(after);setSnapshot(confirmed);setVerified(Date.now());setNote("");
-      if(gps)setMessage("Posição confirmada pela Central.");
+      if(reconciled)setMessage("Estado atualizado pela Central. A operação anterior ficou sem confirmação; confira o estado antes de uma nova ação.");
+      else if(gps)setMessage("Posição confirmada pela Central.");
+      else setMessage("");
     }catch{
       if(current()){
-        invalidate();
+        recovery.fail(ticket);invalidate();
         setMessage("Operação não confirmada. Atualize as ocorrências; não repita automaticamente.");
       }
     }finally{
-      lock.current=false;
+      const refresh=recovery.finish(mounted.current&&usable());
       if(mounted.current){
         setBusy(false);
         // A reconnect during a request needs a new read once its lock is freed.
         // Never queue or replay a mutation, even when its result was ambiguous.
-        const refresh=pendingRefresh.current;pendingRefresh.current=false;
         if(refresh&&usable())void read();
       }
     }
-  },[android,invalidate]);
+  },[android,invalidate,recovery]);
   useEffect(()=>{
     if(!android)return;
     mounted.current=true;
-    const requestRefresh=()=>{if(usable()){if(lock.current)pendingRefresh.current=true;else void read();}};
-    const change=()=>{pendingRefresh.current=false;invalidate();requestRefresh();};
+    const requestRefresh=()=>{if(usable()&&recovery.requestRead())void read();};
+    const change=()=>{recovery.cancelRead();invalidate();requestRefresh();};
     requestRefresh();
     window.addEventListener("online",change);window.addEventListener("offline",change);
     document.addEventListener("visibilitychange",change);
-    const timer=window.setInterval(()=>{setClock(Date.now());if(usable()&&!lock.current)void read();},FIELD_REFRESH_INTERVAL_MS);
+    const timer=window.setInterval(()=>{setClock(Date.now());if(usable()&&!recovery.busy)void read();},FIELD_REFRESH_INTERVAL_MS);
     const clock=window.setInterval(()=>setClock(Date.now()),1000);
-    return()=>{mounted.current=false;pendingRefresh.current=false;epoch.current++;verifiedScope.current=null;
+    return()=>{mounted.current=false;recovery.cancelRead();recovery.invalidate();verifiedScope.current=null;
       window.removeEventListener("online",change);window.removeEventListener("offline",change);
       document.removeEventListener("visibilitychange",change);window.clearInterval(timer);window.clearInterval(clock);};
-  },[android,invalidate,read]);
+  },[android,invalidate,read,recovery]);
   if(!android)return null;
   const now=Date.now();
   const visibleSnapshot=scope!==null&&scope.expiresAtMs>now&&usable()&&isFieldSnapshotFresh(verified,now)?snapshot:null;
   const incident=visibleSnapshot?.rows.find(row=>row.incident.id===selected)?.incident??visibleSnapshot?.rows[0]?.incident;
-  const enabled=scope!==null&&!busy&&visibleSnapshot!==null&&visibleSnapshot.activeCount<=1;
+  const enabled=scope!==null&&!busy&&!recovery.needsReconciliation&&visibleSnapshot!==null&&visibleSnapshot.activeCount<=1;
   async function requestGps(){
-    if(!enabled||!scope||permissionPending.current||lock.current)return;
+    if(!enabled||!scope||permissionPending.current||recovery.busy)return;
     if(!window.confirm("Enviar uma única posição GPS precisa à Central para a equipe autenticada?"))return;
     permissionPending.current=true;
-    const ticket=epoch.current;
+    const ticket=recovery.generation;
     try{
       const permission=await Geolocation.checkPermissions();
       if(permission.location!=="granted"){
@@ -125,7 +131,7 @@ export function AndroidNativeOperations(){
         if(mounted.current)setMessage("Após autorizar localização precisa, atualize as ocorrências e solicite novo envio.");
         return;
       }
-      if(!mounted.current||ticket!==epoch.current||!usable()||lock.current||
+      if(!mounted.current||ticket!==recovery.generation||!usable()||recovery.busy||
         scope.expiresAtMs<=Date.now()||!isFieldSnapshotFresh(verified,Date.now())||
         !sameNativeScope(verifiedScope.current,scope))return;
       void read({kind:"gps",expectedScope:nativeScopeKey(scope)});
@@ -149,7 +155,7 @@ export function AndroidNativeOperations(){
             if(!enabled||!scope||!incident.statusRevision)return;
             if((action==="decline"||action==="close")&&!window.confirm("Confirma a operação?"))return;
             const now=Date.now();
-            if(!usable()||lock.current||scope.expiresAtMs<=now||!isFieldSnapshotFresh(verified,now)||
+            if(!usable()||recovery.busy||scope.expiresAtMs<=now||!isFieldSnapshotFresh(verified,now)||
               !sameNativeScope(verifiedScope.current,scope))return;
             void read({incidentId:incident.id,revision:incident.statusRevision,action,note:note.trim(),expectedScope:nativeScopeKey(scope)});
           }}>{labels[action]}</button>)}</div>
