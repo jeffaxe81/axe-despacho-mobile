@@ -218,7 +218,27 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot-save
           script: |
             bash scripts/android/emulator-smoke.sh
-            if [[ "$GITHUB_REF" == refs/heads/integration/master-30-frentes ]]; then bash scripts/android/central-e2e.sh; fi
+            if [ "$GITHUB_REF" = refs/heads/integration/master-30-frentes ]; then bash scripts/android/central-e2e.sh; fi
+      - name: Require actual Central E2E evidence (no silent skip)
+        if: github.ref == 'refs/heads/integration/master-30-frentes'
+        env:
+          EXPECTED_API: ${{ matrix.api-level }}
+          EXPECTED_CENTRAL_SHA: 41a983912bd974b95e728572f3792a8aa7196880
+        run: |
+          test -s artifacts/android-emulator-smoke/central-e2e.json
+          node --input-type=module -e '
+            import assert from "node:assert/strict";
+            import {readFileSync} from "node:fs";
+            const e=JSON.parse(readFileSync("artifacts/android-emulator-smoke/central-e2e.json","utf8"));
+            assert.equal(e.result,"PASS");
+            assert.equal(e.api_level,Number(process.env.EXPECTED_API));
+            assert.equal(e.central_sha,process.env.EXPECTED_CENTRAL_SHA);
+            assert.equal(e.mobile_sha,process.env.GITHUB_SHA);
+            assert.equal(e.mysql,"8.4");
+            assert.equal(e.production_approved,false);
+            assert(Array.isArray(e.checks) && e.checks.includes("native_pkce") && e.checks.includes("gps_lost_ack_cookie_trpc"));
+            console.log("ANDROID_CENTRAL_E2E_EVIDENCE_VERIFIED API "+e.api_level);
+          '
       - name: Save synthetic emulator evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
