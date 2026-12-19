@@ -24,6 +24,18 @@ describe("Android Central E2E candidate identity",()=>{
     expect(proof).toBeGreaterThan(0);
     expect(shell.indexOf('"gps_millisecond_order"')).toBeGreaterThan(proof);
   });
+  it("requires evidence from active tracking before testing interruption",()=>{
+    for(const check of ["gps_active_permission_loss","gps_active_force_stop","gps_battery_transition"]){
+      expect(workflow).toContain('e.checks.includes("'+check+'")');
+      expect(shell).toContain('"'+check+'"');
+    }
+    const start=shell.indexOf("GPS_ACTIVE_START_FAILED");
+    const interrupt=shell.indexOf('if [[ "$scenario" == force_stop ]]');
+    expect(start).toBeGreaterThan(0);
+    expect(interrupt).toBeGreaterThan(start);
+    expect(shell.indexOf("assert_stopped",interrupt)).toBeGreaterThan(interrupt);
+    expect(shell.indexOf("assert_stopped",interrupt)).toBeLessThan(shell.indexOf("ANDROID_GPS_INTERRUPTION_PASS"));
+  });
   it("requires an exact checked-out SHA before starting lab operations",()=>{
     expect(shell).not.toMatch(/\b[a-f0-9]{40}\b/);
     expect(shell).toContain('[[ "${EXPECTED_CENTRAL_SHA:-}" =~ ^[0-9a-f]{40}$ ]]');

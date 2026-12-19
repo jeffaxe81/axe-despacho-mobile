@@ -120,6 +120,8 @@ NODE
 (
   pkg=com.axesistemas.axedespacho
   restore_lab() {
+    adb shell cmd power set-mode 0 >/dev/null || true
+    adb shell dumpsys battery reset >/dev/null || true
     adb shell input keyevent KEYCODE_WAKEUP >/dev/null || true
     adb shell wm dismiss-keyguard >/dev/null || true
     adb shell cmd location set-location-enabled true >/dev/null || true
@@ -139,9 +141,71 @@ NODE
     grep -Eo 'AxeGpsLifecycleTest.java:[0-9]+' "$instrument_log" | head -n 5 || true
     exit 1
   fi
+  echo "ANDROID_GPS_BATTERY_TRANSITION_PASS"
+
+  # Never infer a successful interruption from a failed test startup.
+  gps_dump() {
+    adb shell dumpsys activity services "$pkg" | tr -d '\r'
+  }
+  assert_stopped() {
+    local state
+    state="$(gps_dump)"
+    [[ "$state" == *"ACTIVITY MANAGER SERVICES"* ]] || { echo "GPS_SERVICE_STATE_UNKNOWN"; exit 1; }
+    if grep -Eq 'ServiceRecord\{[^}]*AxeLocationLabService' <<<"$state"; then
+      echo "GPS_UNEXPECTED_SERVICE"; exit 1
+    fi
+  }
+  for scenario in force_stop permission_loss; do
+    echo "GPS_ACTIVE_CASE $scenario"
+    adb shell am force-stop "$pkg"
+    adb shell pm grant "$pkg" android.permission.ACCESS_COARSE_LOCATION
+    adb shell pm grant "$pkg" android.permission.ACCESS_FINE_LOCATION
+    : >"$instrument_log"
+    timeout 110 adb shell am instrument -w -r -e class "$pkg.AxeGpsLifecycleTest" \
+      -e disposableEmulator yes -e holdActive yes \
+      "$pkg.test/androidx.test.runner.AndroidJUnitRunner" >"$instrument_log" 2>&1 &
+    runner=$!
+    for _ in $(seq 1 40); do
+      grep -q 'gps_lab=ACTIVE_READY' "$instrument_log" && break
+      kill -0 "$runner" 2>/dev/null || break
+      sleep 1
+    done
+    grep -q 'gps_lab=ACTIVE_READY' "$instrument_log" || { echo "GPS_ACTIVE_START_FAILED"; exit 1; }
+    state="$(gps_dump)"
+    grep -Eq 'ServiceRecord\{[^}]*AxeLocationLabService' <<<"$state" || { echo "GPS_NOT_ACTIVE"; exit 1; }
+    original="$(adb shell pidof "$pkg" | tr -d '\r[:space:]')"
+    [[ "$original" =~ ^[0-9]+$ ]]
+    if [[ "$scenario" == force_stop ]]; then
+      adb shell am force-stop "$pkg"
+      [[ -z "$(adb shell pidof "$pkg" || true)" ]] || { echo "GPS_PROCESS_STILL_RUNNING"; exit 1; }
+    else
+      adb shell pm revoke "$pkg" android.permission.ACCESS_FINE_LOCATION
+      adb shell pm revoke "$pkg" android.permission.ACCESS_COARSE_LOCATION
+      grants="$(adb shell dumpsys package "$pkg")"
+      for grant in FINE COARSE; do
+        grep -Fq "android.permission.ACCESS_${grant}_LOCATION: granted=false" <<<"$grants" || { echo "GPS_REVOKE_NOT_CONFIRMED"; exit 1; }
+      done
+    fi
+    for _ in $(seq 1 20); do
+      state="$(gps_dump)"
+      if ! grep -Eq 'ServiceRecord\{[^}]*AxeLocationLabService' <<<"$state"; then break; fi
+      sleep 1
+    done
+    assert_stopped
+    # The runner normally exits when its target is terminated. Only after
+    # proving the service stopped independently may we clean up the runner.
+    adb shell am force-stop "$pkg"
+    wait "$runner" || true
+    adb shell am start -W -n "$pkg/.MainActivity" >/dev/null
+    sleep 3
+    relaunched="$(adb shell pidof "$pkg" | tr -d '\r[:space:]')"
+    [[ "$relaunched" =~ ^[0-9]+$ && "$relaunched" != "$original" ]]
+    assert_stopped
+    echo "ANDROID_GPS_INTERRUPTION_PASS $scenario"
+  done
 )
 echo "ANDROID_GPS_LIFECYCLE_PASS"
 mkdir -p artifacts/android-emulator-smoke
-printf '{"result":"PASS","api_level":%s,"central_sha":"%s","mobile_sha":"%s","mysql":"8.4","checks":["native_pkce","cancelled_exchange_revocation","keystore_enrollment","nonce_replay","nonce_single_outstanding","rotation","rbac_withdrawal","concurrent_device_revocation","native_family_revocation","rotation_ack_recovery","digest_logout_recovery","connectivity_recovery_generation_fence","gps_lost_ack_cookie_trpc","gps_idempotency","gps_millisecond_order","gps_lab_screen_provider_recovery","tenant_denial","logout"],"production_approved":false}\n' \
+printf '{"result":"PASS","api_level":%s,"central_sha":"%s","mobile_sha":"%s","mysql":"8.4","checks":["native_pkce","cancelled_exchange_revocation","keystore_enrollment","nonce_replay","nonce_single_outstanding","rotation","rbac_withdrawal","concurrent_device_revocation","native_family_revocation","rotation_ack_recovery","digest_logout_recovery","connectivity_recovery_generation_fence","gps_lost_ack_cookie_trpc","gps_idempotency","gps_millisecond_order","gps_lab_screen_provider_recovery","gps_active_permission_loss","gps_active_force_stop","gps_battery_transition","tenant_denial","logout"],"production_approved":false}\n' \
   "$API" "$central_head" "$GITHUB_SHA" > artifacts/android-emulator-smoke/central-e2e.json
 echo "ANDROID_CENTRAL_E2E_PASS: API $API; Central $central_head; MySQL 8.4; native auth + cookie GPS lab"

@@ -46,6 +46,21 @@ public final class AxeGpsLifecycleTest {
             test.runOnMainSync(()->screen.startForegroundService(start));
             await("service started",AxeLocationLabService::isRunning);
             assertEquals(power.isPowerSaveMode(),AxeLocationLabService.isSaving());
+            if ("yes".equals(InstrumentationRegistry.getArguments().getString("holdActive"))){
+                // The external emulator runner interrupts this process while
+                // the foreground service is live. A normal return is a failure.
+                android.os.Bundle ready=new android.os.Bundle();
+                ready.putString("gps_lab","ACTIVE_READY");
+                test.sendStatus(2,ready);
+                SystemClock.sleep(90000);
+                fail("Missing external interruption");
+            }
+            shell(test,"dumpsys battery unplug");
+            shell(test,"cmd power set-mode 1");
+            await("battery saver on",()->power.isPowerSaveMode() && AxeLocationLabService.isSaving());
+            shell(test,"cmd power set-mode 0");
+            await("battery saver off",()->!power.isPowerSaveMode() && !AxeLocationLabService.isSaving());
+            shell(test,"dumpsys battery reset");
             shell(test,"input keyevent KEYCODE_SLEEP");
             await("screen off",()->!power.isInteractive());
             SystemClock.sleep(1500);

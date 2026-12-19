@@ -19,6 +19,8 @@ import android.location.LocationListener;
 import android.location.LocationManager;
 import android.os.Build;
 import android.os.IBinder;
+import android.os.Handler;
+import android.os.Looper;
 
 /**
  * DEBUG-ONLY LAB: collect location timestamps in memory so operators can
@@ -37,6 +39,23 @@ public final class AxeLocationLabService extends Service implements LocationList
     private static volatile String stopReason = "";
     private long startedNanos;
     private boolean listening;
+    private boolean startedPrecise;
+    // A permission change may silence location callbacks without disabling
+    // the provider. Check while awake only, without alarms or wake locks.
+    private final Handler main=new Handler(Looper.getMainLooper());
+    private final Runnable permissionCheck=new Runnable(){
+        @Override public void run(){
+            if(!running)return;
+            if(!permissionRetained()){ end("permission"); return; }
+            main.postDelayed(this,15_000L);
+        }
+    };
+
+    private boolean permissionRetained(){
+        return startedPrecise
+            ? checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED
+            : hasLocationPermission();
+    }
     private int providers;
     static final int SATELLITE=1, NETWORK=2;
 
@@ -62,8 +81,8 @@ public final class AxeLocationLabService extends Service implements LocationList
         try {
             boolean fine=checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED;
             boolean coarse=checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)==PackageManager.PERMISSION_GRANTED;
-            if (!fine && !coarse) { end("permission"); return; }
-            int next=permittedProviders(fine,coarse,
+            if ((startedPrecise && !fine) || (!fine && !coarse)) { end("permission"); return; }
+            int next=permittedProviders(startedPrecise && fine,coarse,
                 fine && locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER),
                 locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER));
             if (next==0) { end("provider"); return; }
@@ -83,6 +102,8 @@ public final class AxeLocationLabService extends Service implements LocationList
 
     private void release() {
         running=false;
+        main.removeCallbacks(permissionCheck);
+        startedPrecise=false;
         lastFixAtMillis=0L;
         providers=0;
         saving=false;
@@ -120,6 +141,7 @@ public final class AxeLocationLabService extends Service implements LocationList
             return START_NOT_STICKY;
         }
         if (running) { configure(); return START_NOT_STICKY; }
+        startedPrecise=checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED;
         startedNanos=SystemClock.elapsedRealtimeNanos();
         stopReason="";
         try {
@@ -137,6 +159,7 @@ public final class AxeLocationLabService extends Service implements LocationList
             else registerReceiver(changes,filter);
             listening=true;
             configure();
+            if(running)main.postDelayed(permissionCheck,15_000L);
             return START_NOT_STICKY;
         } catch (Exception ignored) {
             end("unavailable");
@@ -148,7 +171,7 @@ public final class AxeLocationLabService extends Service implements LocationList
     public void onLocationChanged(Location location) {
         // Timestamp only, never cache or print latitude/longitude.
         if (!running) return;
-        if (!hasLocationPermission()) { end("permission"); return; }
+        if (!permissionRetained()) { end("permission"); return; }
         if (location==null || location.getElapsedRealtimeNanos()<startedNanos ||
             location.getElapsedRealtimeNanos()>SystemClock.elapsedRealtimeNanos()) return;
         if (LocationManager.GPS_PROVIDER.equals(location.getProvider())) {
