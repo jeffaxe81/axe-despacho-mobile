@@ -236,10 +236,12 @@ export const api = {
       accuracyMeters:position.accuracyMeters,capturedAt:position.capturedAt,captureId
     },orgId);
     // HTTP 200 alone cannot confirm a durable GPS write. The Central's
-    // operational router must explicitly acknowledge the mutation.
+    // operational router must acknowledge this exact capture, including retries.
     if(!result||typeof result!=="object"||Array.isArray(result)||
        !Object.prototype.hasOwnProperty.call(result,"success")||
-       (result as {success?:unknown}).success!==true)
+       (result as {success?:unknown}).success!==true||
+       !Object.prototype.hasOwnProperty.call(result,"captureId")||
+       (result as {captureId?:unknown}).captureId!==captureId)
       throw new ApiError("Envio GPS não confirmado pela central. Valide a conexão antes de reativar.","GPS_UNCONFIRMED");
     return result;
   }

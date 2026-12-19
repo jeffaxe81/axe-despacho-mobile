@@ -193,7 +193,10 @@ describe("authenticated field queries",()=>{
     const success=(data:unknown)=>({ok:true,status:200,json:async()=>({result:{data:superjson.serialize(data)}})});
     const fetchMock=vi.fn().mockResolvedValueOnce({ok:false,status:503,json:async()=>({})})
       .mockResolvedValueOnce(success({rows:[],total:0}))
-      .mockResolvedValueOnce(success({success:true}));
+      .mockImplementationOnce(async(_url:unknown,options:RequestInit)=>{
+        const {captureId}=superjson.deserialize<{captureId:string}>(JSON.parse(String(options.body)));
+        return success({success:true,captureId});
+      });
     vi.stubGlobal("fetch",fetchMock);
     const point={latitude:-27.1,longitude:-48.6,accuracyMeters:10,capturedAt:new Date(Date.now()-15000)};
     await expect(api.recordPosition(8,9,point)).rejects.toMatchObject({code:"SERVER_ERROR"});
@@ -207,7 +210,9 @@ describe("authenticated field queries",()=>{
     expect(first.captureId).toMatch(/^[0-9a-f-]{36}$/);
     expect(second.captureId).not.toBe(first.captureId);
   });
-  it.each([null,{},false,[],{success:false},{success:"true"},{success:1}])(
+  it.each([null,{},false,[],{success:false},{success:"true"},{success:1},
+    {success:true},{success:true,captureId:null},
+    {success:true,captureId:"b52453cb-98ca-44ca-8e7e-a6de1aa7c042"}])(
     "rejects GPS HTTP 200 without an explicit affirmative Central acknowledgement: %j",async(data)=>{
       prepare();
       const fetchMock=vi.fn().mockResolvedValue({
@@ -224,11 +229,11 @@ describe("authenticated field queries",()=>{
     prepare();
     const captureId="b52453cb-98ca-44ca-8e7e-a6de1aa7c041";
     const fetchMock=vi.fn().mockResolvedValue({
-      ok:true,status:200,json:async()=>({result:{data:superjson.serialize({success:true})}})
+      ok:true,status:200,json:async()=>({result:{data:superjson.serialize({success:true,captureId})}})
     });
     vi.stubGlobal("fetch",fetchMock);
     await expect(api.recordPosition(8,9,{latitude:-27.1,longitude:-48.6,accuracyMeters:10,capturedAt:new Date(),captureId}))
-      .resolves.toEqual({success:true});
+      .resolves.toEqual({success:true,captureId});
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(superjson.deserialize(JSON.parse(fetchMock.mock.calls[0][1].body))).toMatchObject({captureId});
   });
@@ -270,14 +275,14 @@ describe("authenticated field queries",()=>{
     });
   it("does not allow extraneous runtime properties to override the GPS tenant or team",async()=>{
     prepare();
+    const capturedAt=new Date(),captureId="b52453cb-98ca-44ca-8e7e-a6de1aa7c041";
     const fetchMock=vi.fn().mockResolvedValue({
-      ok:true,status:200,json:async()=>({result:{data:superjson.serialize({success:true})}})
+      ok:true,status:200,json:async()=>({result:{data:superjson.serialize({success:true,captureId})}})
     });
     vi.stubGlobal("fetch",fetchMock);
-    const capturedAt=new Date(),captureId="b52453cb-98ca-44ca-8e7e-a6de1aa7c041";
     const injected={latitude:-27.1,longitude:-48.6,accuracyMeters:10,capturedAt,captureId,
       organizationId:999,teamId:999,foreignMetadata:"discard"};
-    await expect(api.recordPosition(8,9,injected)).resolves.toEqual({success:true});
+    await expect(api.recordPosition(8,9,injected)).resolves.toEqual({success:true,captureId});
     const [,options]=fetchMock.mock.calls[0] as [string,RequestInit];
     expect((options.headers as Record<string,string>)["x-organization-id"]).toBe("8");
     expect(superjson.deserialize(JSON.parse(options.body as string))).toEqual({
