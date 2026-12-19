@@ -269,7 +269,8 @@ public final class AxeCentralLoopbackTest {
             // On this clean emulator persist ONLY a synthetic capture in the
             // instrumentation's private file. A committed ACK is lost on the
             // real TCP path, then the same UUID/time is read back and retried.
-            JSONObject capture=obj("captureId",UUID.randomUUID().toString()).put("capturedAt",java.time.Instant.now().toString());
+            java.time.Instant gpsSecond=java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS).minusSeconds(1);
+            JSONObject capture=obj("captureId",UUID.randomUUID().toString()).put("capturedAt",gpsSecond.plusMillis(321).toString());
             File queue=new File(context.getCacheDir(),"axe-ci-synthetic-gps.json");
             try{
                 try(FileOutputStream file=new FileOutputStream(queue)){file.write(capture.toString().getBytes(StandardCharsets.UTF_8));}
@@ -283,12 +284,22 @@ public final class AxeCentralLoopbackTest {
                     while((n=file.read(chunk))!=-1){bytes.write(chunk,0,n);assertTrue(bytes.size()<=LIMIT);}
                     retry=new JSONObject(bytes.toString("UTF-8"));
                 }
-                assertTrue(ok("/fixture/gps",retry).getBoolean("accepted"));
+                JSONObject replayAck=ok("/fixture/gps",retry);
+                assertTrue(replayAck.getBoolean("accepted"));
+                assertEquals(capture.getString("captureId"),replayAck.getString("captureId"));
                 assertEquals(409,post("/fixture/gps",new JSONObject(retry.toString()).put("conflict",true)).status);
                 denied(post("/fixture/gps",new JSONObject(retry.toString()).put("foreignTenant",true)));
                 ok("/fixture/team-active",obj("active",false));denied(post("/fixture/gps",retry));
                 ok("/fixture/team-active",obj("active",true));
                 assertTrue(ok("/fixture/gps",retry).getBoolean("accepted"));
+                // A newer sample, then a late sample in the same second.
+                for(int offsetMs:new int[]{322,320}){
+                    String sampleId=UUID.randomUUID().toString();
+                    JSONObject sample=obj("captureId",sampleId).put("capturedAt",gpsSecond.plusMillis(offsetMs).toString());
+                    JSONObject sampleAck=ok("/fixture/gps",sample);
+                    assertTrue(sampleAck.getBoolean("accepted"));
+                    assertEquals(sampleId,sampleAck.getString("captureId"));
+                }
                 assertTrue(ok("/fixture/logout",new JSONObject()).getBoolean("ok"));
                 denied(post("/fixture/gps",retry));
             }finally{assertTrue(!queue.exists()||queue.delete());}
@@ -305,7 +316,7 @@ public final class AxeCentralLoopbackTest {
             }finally{pool.shutdownNow();}
             fails(()->AxeNativeBoundSession.probe(context,device,user,org,team,transport));
             JSONObject counts=ok("/fixture/evidence",new JSONObject());
-            assertEquals(1,counts.getInt("gpsRows"));assertEquals(1,counts.getInt("gpsAudits"));
+            assertEquals(3,counts.getInt("gpsRows"));assertEquals(3,counts.getInt("gpsAudits"));
             assertEquals(1,counts.getInt("approvedDevices"));
             assertTrue(counts.getInt("sessions")>=2);assertEquals(0,counts.getInt("activeSessions"));
         }finally{

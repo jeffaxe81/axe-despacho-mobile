@@ -93,7 +93,29 @@ if ! grep -Eq 'OK \(1 test\)' "$instrument_log" || ! grep -Eq 'INSTRUMENTATION_C
   grep -E '^[[:space:]]*at com\.axesistemas\.axedespacho\.AxeCentralLoopbackTest\.' "$instrument_log" | head -n 6 || true
   exit 1
 fi
+# Check only the disposable CI database already validated above. Verify the
+# actual map row and full history before emitting the evidence marker.
+(
+  cd .ci-central
+  node --input-type=module <<'NODE'
+import mysql from "mysql2/promise";
+import assert from "node:assert/strict";
+const db=await mysql.createConnection(process.env.DATABASE_URL);
+try {
+  const [rows]=await db.query(`
+    SELECT MICROSECOND(l.captured_at) AS micros,
+           l.captured_at = t.last_location_at AS current_fix,
+           TIMESTAMPDIFF(MICROSECOND,l.captured_at,t.last_location_at) AS lag_us
+    FROM team_locations l JOIN teams t ON t.id=l.team_id
+    WHERE l.capture_id IS NOT NULL ORDER BY l.captured_at`);
+  assert.deepEqual(rows.map(r=>Number(r.micros)),[320000,321000,322000]);
+  assert.deepEqual(rows.map(r=>Number(r.current_fix)),[0,0,1]);
+  assert.deepEqual(rows.map(r=>Number(r.lag_us)),[2000,1000,0]);
+  console.log("ANDROID_GPS_MILLISECOND_ORDER_PASS");
+} finally { await db.end(); }
+NODE
+)
 mkdir -p artifacts/android-emulator-smoke
-printf '{"result":"PASS","api_level":%s,"central_sha":"%s","mobile_sha":"%s","mysql":"8.4","checks":["native_pkce","keystore_enrollment","nonce_replay","nonce_single_outstanding","rotation","rbac_withdrawal","concurrent_device_revocation","native_family_revocation","rotation_ack_recovery","digest_logout_recovery","connectivity_recovery_generation_fence","gps_lost_ack_cookie_trpc","gps_idempotency","tenant_denial","logout"],"production_approved":false}\n' \
+printf '{"result":"PASS","api_level":%s,"central_sha":"%s","mobile_sha":"%s","mysql":"8.4","checks":["native_pkce","keystore_enrollment","nonce_replay","nonce_single_outstanding","rotation","rbac_withdrawal","concurrent_device_revocation","native_family_revocation","rotation_ack_recovery","digest_logout_recovery","connectivity_recovery_generation_fence","gps_lost_ack_cookie_trpc","gps_idempotency","gps_millisecond_order","tenant_denial","logout"],"production_approved":false}\n' \
   "$API" "$central_head" "$GITHUB_SHA" > artifacts/android-emulator-smoke/central-e2e.json
 echo "ANDROID_CENTRAL_E2E_PASS: API $API; Central $central_head; MySQL 8.4; native auth + cookie GPS lab"

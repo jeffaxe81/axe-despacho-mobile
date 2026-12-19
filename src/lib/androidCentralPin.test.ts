@@ -16,6 +16,12 @@ describe("Android Central E2E candidate identity",()=>{
     expect(workflow).toContain('e.checks.includes("digest_logout_recovery")');
     expect(workflow).toContain('e.checks.includes("connectivity_recovery_generation_fence")');
   });
+  it("requires MySQL chronology evidence before reporting GPS success",()=>{
+    expect(workflow).toContain('e.checks.includes("gps_millisecond_order")');
+    const proof=shell.indexOf("ANDROID_GPS_MILLISECOND_ORDER_PASS");
+    expect(proof).toBeGreaterThan(0);
+    expect(shell.indexOf('"gps_millisecond_order"')).toBeGreaterThan(proof);
+  });
   it("requires an exact checked-out SHA before starting lab operations",()=>{
     expect(shell).not.toMatch(/\b[a-f0-9]{40}\b/);
     expect(shell).toContain('[[ "${EXPECTED_CENTRAL_SHA:-}" =~ ^[0-9a-f]{40}$ ]]');
