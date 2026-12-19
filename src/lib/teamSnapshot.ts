@@ -1,4 +1,5 @@
 import { ApiError } from "./api";
+import { isAccessRevoked } from "./sessionAccess";
 import { validateAssignmentResult } from "./assignmentValidation";
 import type { AssignmentResult, AssignmentRow } from "./contracts";
 
@@ -55,6 +56,9 @@ export async function loadVerifiedTeamSnapshot(
     if(signal?.aborted)throw new ApiError("Consulta cancelada.","ABORTED");
   } catch(cause) {
     group.abort();
+    // Cancelling a read epoch invalidates success, not a denial already
+    // received for the same authorization scope. The caller checks that scope.
+    if(isAccessRevoked(cause))throw cause;
     if(signal?.aborted)throw new ApiError("Consulta cancelada.","ABORTED");
     throw cause;
   } finally {
