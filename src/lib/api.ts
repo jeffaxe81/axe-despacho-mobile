@@ -84,7 +84,11 @@ async function rpc<T>(method:"GET"|"POST",path:string,input?:unknown,organizatio
     }
     let payload:RpcEnvelope;
     try {payload=await response.json() as RpcEnvelope;}
-    catch {
+    catch (cause) {
+      // A successful GPS POST can lose its ACK after headers arrive. Only
+      // a transport failure qualifies for the existing one-shot manual retry.
+      if(path==="teams.recordLocation" && response.ok && cause instanceof TypeError)
+        throw new ApiError("Conexão interrompida durante a confirmação GPS.","NETWORK_ERROR");
       throw new ApiError("Resposta inesperada da central. Verifique a conexão HTTPS.",
         response.status === 401 || response.status === 403 ? String(response.status) : "INVALID_RESPONSE");
     }
@@ -127,7 +131,9 @@ async function rpc<T>(method:"GET"|"POST",path:string,input?:unknown,organizatio
                 : code==="BAD_REQUEST" || code==="PRECONDITION_FAILED"
                   ? "A central recusou a operação. Verifique os dados e atualize a ocorrência."
                   : "A central não confirmou a operação. Verifique os dados antes de tentar novamente.";
-      throw new ApiError(safeMessage,code);
+      // An RPC rejection must never impersonate a local transport failure.
+      const reserved = path==="teams.recordLocation" && (code==="NETWORK_ERROR" || code==="TIMEOUT");
+      throw new ApiError(safeMessage,reserved?"RPC_ERROR":code);
     }
     if(!response.ok||!payload.result||payload.result.data===undefined){
       throw new ApiError("Resposta inválida da central.",

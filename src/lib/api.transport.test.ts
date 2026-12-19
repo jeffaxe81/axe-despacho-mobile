@@ -429,4 +429,27 @@ describe("authenticated field queries",()=>{
     await expect(api.assignments(8)).rejects.toMatchObject({code:"NETWORK_ERROR"});
     expect(new ApiError("x","UNKNOWN").name).toBe("ApiError");
   });
+  it.each([
+    [200,new TypeError("stream interrupted"),"NETWORK_ERROR"],
+    [200,new SyntaxError("malformed JSON"),"INVALID_RESPONSE"],
+    [400,new TypeError("stream interrupted"),"INVALID_RESPONSE"],
+    [403,new TypeError("stream interrupted"),"403"],
+    [409,new TypeError("stream interrupted"),"CONFLICT"]
+  ] as const)("classifies GPS body loss after HTTP %s as appropriate",async(status,error,code)=>{
+    prepare();
+    const fetchMock=vi.fn().mockResolvedValue({status,ok:status===200,json:async()=>{throw error;}});
+    vi.stubGlobal("fetch",fetchMock);
+    await expect(api.recordPosition(8,9,{latitude:-27,longitude:-48,accuracyMeters:10,
+      capturedAt:new Date(),captureId:"a1111111-1111-4111-8111-111111111111"})).rejects.toMatchObject({code});
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+  it.each(["NETWORK_ERROR","TIMEOUT"])("does not offer recovery for remote GPS rejection %s",async(code)=>{
+    prepare();
+    const fetchMock=vi.fn().mockResolvedValue({status:400,ok:false,
+      json:async()=>({error:{json:{data:{code}}}})});
+    vi.stubGlobal("fetch",fetchMock);
+    await expect(api.recordPosition(8,9,{latitude:-27,longitude:-48,accuracyMeters:10,
+      capturedAt:new Date(),captureId:"a1111111-1111-4111-8111-111111111111"})).rejects.toMatchObject({code:"RPC_ERROR"});
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
 });
