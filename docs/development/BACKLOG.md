@@ -29,3 +29,6 @@ Pendente verificar perda de resposta após a gravação, sem reenvio automático
 
 ## 2026-12-19 · AXD-20261219-2227-ADB36
 [Relatório ADB API36](runs/2026-12-19_2227_UTC_ANDROID_ADBD_API36.md): recuperação ADB reforçada e regressões locais aprovadas. Execução real Android API36 pós-patch em andamento (50547843476); manter aberta somente homologação de emulador e hardware/login institucional. Produção NO-GO.
+
+## 2026-12-19 · AXD-20261219-2227-ADB36 — homologação concluída
+[Evidência final ADB API36](runs/2026-12-19_2227_UTC_ANDROID_ADBD_API36.md): recuperação de ADB/API36 e matriz de emulador 34/35/36 pós-correção encerradas (PASS), no par Mobile a8fa8066/Central f47c3a9. Manter abertas somente as demais lacunas de integração do candidato, aparelho físico, autenticação institucional, concorrência/segurança residual e gate V1.0. Produção NO-GO.
