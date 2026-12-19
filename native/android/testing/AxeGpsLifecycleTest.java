@@ -4,6 +4,8 @@ import android.app.Activity;
 import android.app.Instrumentation;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
+import android.os.BatteryManager;
 import android.os.ParcelFileDescriptor;
 import android.os.PowerManager;
 import android.os.SystemClock;
@@ -15,7 +17,10 @@ import static org.junit.Assert.*;
 /** Disposable emulator only. No access to the Central or location payloads. */
 public final class AxeGpsLifecycleTest {
     private static void await(String label,BooleanSupplier condition){
-        long until=SystemClock.elapsedRealtime()+10000;
+        await(label,condition,10000);
+    }
+    private static void await(String label,BooleanSupplier condition,long timeout){
+        long until=SystemClock.elapsedRealtime()+timeout;
         while(!condition.getAsBoolean() && SystemClock.elapsedRealtime()<until)SystemClock.sleep(100);
         assertTrue(label,condition.getAsBoolean());
     }
@@ -56,10 +61,26 @@ public final class AxeGpsLifecycleTest {
                 fail("Missing external interruption");
             }
             shell(test,"dumpsys battery unplug");
-            shell(test,"cmd power set-mode 1");
-            await("battery saver on",()->power.isPowerSaveMode() && AxeLocationLabService.isSaving());
+            shell(test,"dumpsys battery set level 55");
+            shell(test,"dumpsys battery set status 3");
+            await("simulated battery unplugged",()->{
+                Intent state=app.registerReceiver(null,new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+                return state!=null && state.getIntExtra(BatteryManager.EXTRA_PLUGGED,-1)==0
+                    && state.getIntExtra(BatteryManager.EXTRA_LEVEL,-1)==55
+                    && state.getIntExtra(BatteryManager.EXTRA_STATUS,-1)==BatteryManager.BATTERY_STATUS_DISCHARGING;
+            });
+            // The emulator's battery and power services update asynchronously.
+            for(int n=0;n<5 && !power.isPowerSaveMode();n++){
+                shell(test,"cmd power set-mode 1");
+                SystemClock.sleep(500);
+            }
+            await("Android entered battery saver",power::isPowerSaveMode);
+            await("service entered battery saver",AxeLocationLabService::isSaving,20000);
+            assertTrue(power.isPowerSaveMode() && AxeLocationLabService.isRunning());
             shell(test,"cmd power set-mode 0");
-            await("battery saver off",()->!power.isPowerSaveMode() && !AxeLocationLabService.isSaving());
+            await("Android left battery saver",()->!power.isPowerSaveMode());
+            await("service left battery saver",()->!AxeLocationLabService.isSaving(),20000);
+            assertTrue(AxeLocationLabService.isRunning());
             shell(test,"dumpsys battery reset");
             shell(test,"input keyevent KEYCODE_SLEEP");
             await("screen off",()->!power.isInteractive());

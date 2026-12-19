@@ -47,7 +47,9 @@ public final class AxeLocationLabService extends Service implements LocationList
         @Override public void run(){
             if(!running)return;
             if(!permissionRetained()){ end("permission"); return; }
-            main.postDelayed(this,15_000L);
+            // Reconcile a delayed or coalesced system power broadcast.
+            if(getSystemService(PowerManager.class).isPowerSaveMode()!=saving)configure();
+            if(running)main.postDelayed(this,15_000L);
         }
     };
 
