@@ -12,6 +12,7 @@ export class ClosureFormError extends ApiError {
 }
 type RpcErrorShape = { message?:string; json?:{ message?:string; data?:{ code?:string } }; data?:{ code?:string } };
 type RpcEnvelope = { result?:{data?:unknown}; error?:RpcErrorShape };
+const DENIED_CODES=new Set(["UNAUTHORIZED","UNAUTHENTICATED","SESSION_EXPIRED","FORBIDDEN","PERMISSION_DENIED","401","403"]);
 
 /** Fail closed until a server-approved Android authentication flow is implemented. */
 export function assertNativeApiAuthenticationReady(isNative: boolean): void {
@@ -111,8 +112,7 @@ async function rpc<T>(method:"GET"|"POST",path:string,input?:unknown,organizatio
       const nested:unknown=payload.error.json?.data?.code;
       const flat:unknown=payload.error.data?.code;
       const validCode=(value:unknown):value is string=>typeof value==="string" && /^[A-Za-z0-9_]{1,64}$/.test(value);
-      const deniedCodes=new Set(["UNAUTHORIZED","UNAUTHENTICATED","SESSION_EXPIRED","FORBIDDEN","PERMISSION_DENIED","401","403"]);
-      const denial=[nested,flat].find(value=>validCode(value)&&deniedCodes.has(value.toUpperCase()));
+      const denial=[nested,flat].find(value=>validCode(value)&&DENIED_CODES.has(value.toUpperCase()));
       const code=response.status===401||response.status===403 ? String(response.status)
         : response.status>=500 ? "SERVER_ERROR"
         : typeof denial==="string" ? denial.toUpperCase()
@@ -158,6 +158,10 @@ async function rpc<T>(method:"GET"|"POST",path:string,input?:unknown,organizatio
       throw new ApiError("Dados RPC inválidos.", "INVALID_RESPONSE");
     }
   } catch(cause) {
+    // A received authentication/authorization denial is authoritative even
+    // when the work epoch was cancelled concurrently. Do not convert a
+    // definitive denial into ABORTED/TIMEOUT and retain an invalid session.
+    if(cause instanceof ApiError && DENIED_CODES.has(cause.code.toUpperCase()))throw cause;
     if(controller.signal.aborted) {
       throw new ApiError(signal?.aborted?"Consulta cancelada.":"Tempo limite para comunicação com a central.",
         signal?.aborted?"ABORTED":"TIMEOUT");
