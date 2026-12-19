@@ -8,3 +8,8 @@
 | AXD-REQ-000005 | P1 | Interface, segurança, PRs, builds e documentação | PENDING |
 | AXD-REQ-000006 | P0 | Gate V1.0 | PENDING |
 IDs iniciais deste registro; reconciliar com registros anteriores antes de expandir. PENDING significa ausência de evidência atual consolidada, não necessariamente ausência de implementação.
+
+## Atualização parcial em 2026-12-19
+Mobile 8c69cd24f8d36cc157a4ade754ddd9686fadf9cf · [Qualidade](https://github.com/jeffaxe81/axe-despacho-mobile/actions/runs/50521711350) PASS (3734 testes) · [Android](https://github.com/jeffaxe81/axe-despacho-mobile/actions/runs/50521711345) PASS no laboratório, APIs 34/35/36, MySQL 8.4 e GPS com precisão de 1 ms. [Relatório](runs/2026-12-19_180303_UTC_F04_GPS.md).
+
+Os itens 1 a 3 continuam abertos apenas quanto ao escopo adicional não coberto pelo ensaio. PENDING: medição em aparelho físico, login institucional fora do laboratório, cenários de despacho em campo e regressão concorrente completa. Produção NO-GO.
