@@ -50,24 +50,34 @@ clock_offset() {
 # adbd intentionally disconnects while changing privilege. The command may
 # return "closed" even though the daemon restarted with the requested UID.
 # Retry only on this verified disposable emulator and prove the resulting UID.
+# Do not normalize inner whitespace: only an exact UID, optionally followed
+# by the transport's CR, is evidence of the daemon's privilege state.
+adbd_uid_confirmed() {
+  local expected="$1" observed
+  [[ "$expected" == 0 || "$expected" == 2000 ]] || return 1
+  observed="$(timeout 5 adb shell id -u 2>/dev/null)" || return 1
+  [[ "${observed%$'\r'}" == "$expected" ]]
+}
+adbd_uid_stable() {
+  adbd_uid_confirmed "$1" || return 1
+  sleep 1
+  adbd_uid_confirmed "$1"
+}
 switch_adbd_uid() {
-  local expected="$1" action="$2" actual attempt
+  local expected="$1" action="$2" attempt
+  case "$expected:$action" in 0:root|2000:unroot) ;; *) return 1 ;; esac
   for attempt in 1 2 3 4 5; do
     if timeout 5 adb wait-for-device >/dev/null 2>&1; then
-      if actual="$(timeout 5 adb shell id -u 2>/dev/null | tr -d '\r[:space:]')" &&
-         [[ "$actual" == "$expected" ]]; then
+      if adbd_uid_stable "$expected"; then
         return 0
       fi
-      # A daemon restart can close the client command socket; trust only
-      # the UID read on a subsequent connection, not the command exit code.
+      # The socket can close during restart; only subsequent stable reads
+      # of the exact UID are evidence of success.
       timeout 5 adb "$action" >/dev/null 2>&1 || true
     fi
     sleep 1
   done
-  # One final verification covers a restart initiated on the last attempt.
-  timeout 5 adb wait-for-device >/dev/null 2>&1 &&
-    actual="$(timeout 5 adb shell id -u 2>/dev/null | tr -d '\r[:space:]')" &&
-    [[ "$actual" == "$expected" ]]
+  timeout 5 adb wait-for-device >/dev/null 2>&1 && adbd_uid_stable "$expected"
 }
 offset="$(clock_offset)"
 echo "ANDROID_CENTRAL_CLOCK_OFFSET_BEFORE_SECONDS: $offset"
@@ -85,8 +95,11 @@ if (( offset < 1 || offset > 12 )); then
     # POSIX-format fallback for Android toybox builds without @epoch input.
     adb shell date -u "$(date -u -d "@$target" +%m%d%H%M%Y.%S)" >/dev/null
   fi
-  switch_adbd_uid 2000 unroot || { echo "ANDROID_CENTRAL_ADBD_UNROOT_NOT_CONFIRMED"; exit 1; }
 fi
+# Even if the wall clock needed no adjustment, never instrument as root.
+# The device/runner guards above restrict this check to a disposable emulator.
+switch_adbd_uid 2000 unroot || { echo "ANDROID_CENTRAL_ADBD_UNROOT_NOT_CONFIRMED"; exit 1; }
+echo "ANDROID_CENTRAL_ADBD_SHELL_UID_CONFIRMED"
 offset="$(clock_offset)"
 echo "ANDROID_CENTRAL_CLOCK_OFFSET_AFTER_SECONDS: $offset"
 # A small forward-only lead is conservative for expiry and within the
@@ -224,6 +237,6 @@ NODE
 )
 echo "ANDROID_GPS_LIFECYCLE_PASS"
 mkdir -p artifacts/android-emulator-smoke
-printf '{"result":"PASS","api_level":%s,"central_sha":"%s","mobile_sha":"%s","mysql":"8.4","checks":["native_pkce","cancelled_exchange_revocation","keystore_enrollment","nonce_replay","nonce_single_outstanding","rotation","rbac_withdrawal","concurrent_device_revocation","native_family_revocation","rotation_ack_recovery","digest_logout_recovery","connectivity_recovery_generation_fence","gps_lost_ack_cookie_trpc","gps_idempotency","gps_millisecond_order","gps_lab_screen_provider_recovery","gps_active_permission_loss","gps_active_force_stop","gps_battery_transition","tenant_denial","logout"],"production_approved":false}\n' \
+printf '{"result":"PASS","api_level":%s,"central_sha":"%s","mobile_sha":"%s","mysql":"8.4","checks":["adb_shell_uid","native_pkce","cancelled_exchange_revocation","keystore_enrollment","nonce_replay","nonce_single_outstanding","rotation","rbac_withdrawal","concurrent_device_revocation","native_family_revocation","rotation_ack_recovery","digest_logout_recovery","connectivity_recovery_generation_fence","gps_lost_ack_cookie_trpc","gps_idempotency","gps_millisecond_order","gps_lab_screen_provider_recovery","gps_active_permission_loss","gps_active_force_stop","gps_battery_transition","tenant_denial","logout"],"production_approved":false}\n' \
   "$API" "$central_head" "$GITHUB_SHA" > artifacts/android-emulator-smoke/central-e2e.json
 echo "ANDROID_CENTRAL_E2E_PASS: API $API; Central $central_head; MySQL 8.4; native auth + cookie GPS lab"
