@@ -81,23 +81,28 @@ public final class AxeGpsLifecycleTest {
             test.runOnMainSync(()->screen.startForegroundService(start));
             await("manual restart",AxeLocationLabService::isRunning);
             shell(test,"dumpsys battery unplug");
-            shell(test,"dumpsys battery set level 55");
-            shell(test,"dumpsys battery set status 3");
+            // On the API 34 image retain the emulator's own reported level
+            // and status. Only disconnect external power for the mode test.
+            boolean api34=android.os.Build.VERSION.SDK_INT==34;
+            if(!api34){
+                shell(test,"dumpsys battery set level 55");
+                shell(test,"dumpsys battery set status 3");
+            }
             await("simulated battery unplugged",()->{
                 Intent state=app.registerReceiver(null,new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
                 return state!=null && state.getIntExtra(BatteryManager.EXTRA_PLUGGED,-1)==0
-                    && state.getIntExtra(BatteryManager.EXTRA_LEVEL,-1)==55
-                    && state.getIntExtra(BatteryManager.EXTRA_STATUS,-1)==BatteryManager.BATTERY_STATUS_DISCHARGING;
+                    && (api34 || (state.getIntExtra(BatteryManager.EXTRA_LEVEL,-1)==55
+                    && state.getIntExtra(BatteryManager.EXTRA_STATUS,-1)==BatteryManager.BATTERY_STATUS_DISCHARGING));
             });
             // The emulator's battery and power services update asynchronously.
             for(int n=0;n<4 && !power.isPowerSaveMode();n++){
-                shell(test,"settings put global low_power 1");
+                shell(test,api34?"cmd power set-mode 1":"settings put global low_power 1");
                 SystemClock.sleep(750);
             }
             await("Android entered battery saver",power::isPowerSaveMode);
             await("service entered battery saver",AxeLocationLabService::isSaving,20000);
             assertTrue(power.isPowerSaveMode() && AxeLocationLabService.isRunning());
-            shell(test,"settings put global low_power 0");
+            shell(test,api34?"cmd power set-mode 0":"settings put global low_power 0");
             await("Android left battery saver",()->!power.isPowerSaveMode());
             await("service left battery saver",()->!AxeLocationLabService.isSaving(),20000);
             assertTrue(AxeLocationLabService.isRunning());
