@@ -106,7 +106,7 @@ export function useFieldLocation({enabled,teamId,organizationId,sessionEpoch,inc
           return;
         }
         stopped=true;setWatchReady(false);
-        if(watchId){void Geolocation.clearWatch({id:watchId}).catch(()=>{});watchId=undefined;}
+        if(watchId!==undefined){void Geolocation.clearWatch({id:watchId}).catch(()=>{});watchId=undefined;}
         setAccuracyMeters(null);setMeasuredAt(null);setStatus("error");
         if(isAccessRevoked(cause)){
           recovery.clear();
@@ -212,7 +212,7 @@ export function useFieldLocation({enabled,teamId,organizationId,sessionEpoch,inc
     return ()=>{
       stopped=true;
       retryRef.current=()=>{};
-      if(watchId)void Geolocation.clearWatch({id:watchId}).catch(()=>{});
+      if(watchId!==undefined)void Geolocation.clearWatch({id:watchId}).catch(()=>{});
       setStatus("idle");
     };
   },[enabled,teamId,organizationId,sessionEpoch,incidentId,onWatchFailed,onAccessRevoked,onUnconfirmedTransmission,attemptLedger,transmissionGate,recovery]);
