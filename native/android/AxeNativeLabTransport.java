@@ -20,6 +20,9 @@ final class AxeNativeLabTransport implements AxeNativeBoundSession.Transport,Axe
     private static final int LIMIT=16*1024;
     private static final long SESSION_TTL_MS=15*60*1000L;
     private static final long NONCE_TTL_MS=60*1000L;
+    static final AxeNativePkceAttempt.Registration LAB=new AxeNativePkceAttempt.Registration(
+        "axe-despacho-android","https://identity.axe.example","https://app.axe.example/mobile/oauth/callback");
+    @Override public AxeNativePkceAttempt.Registration registration(){return LAB;}
     private final Wire wire;
     AxeNativeLabTransport(Context context,Wire wire) {
         if((context.getApplicationInfo().flags&ApplicationInfo.FLAG_DEBUGGABLE)==0||wire==null)
@@ -84,8 +87,8 @@ final class AxeNativeLabTransport implements AxeNativeBoundSession.Transport,Axe
         AxeNativeDeviceProof.challenge(verifier);
         return handle(post("/exchange",new JSONObject().put("code",canonicalToken(code))
             .put("codeVerifier",new String(verifier,StandardCharsets.US_ASCII))
-            .put("clientId","axe-despacho-android")
-            .put("redirectUri","https://app.axe.example/mobile/oauth/callback")
+            .put("clientId",LAB.clientId)
+            .put("redirectUri",LAB.redirect)
             .put("proof",proof(keyProof)),"handle","expiresAtMs"));
     }
     @Override public String challenge(byte[] handle,String publicKeySpki) throws Exception {

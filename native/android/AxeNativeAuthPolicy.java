@@ -1,6 +1,13 @@
 package com.axesistemas.axedespacho;
 
-import java.net.URI;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.content.pm.verify.domain.DomainVerificationManager;
+import android.content.pm.verify.domain.DomainVerificationUserState;
+import android.net.Uri;
+import android.os.Build;
 
 /**
  * HARD PRODUCTION GATE. No issuer, HTTPS App Link, client registration,
@@ -17,27 +24,30 @@ final class AxeNativeAuthPolicy {
 
     private AxeNativeAuthPolicy() {}
 
-    static boolean isOperationalLoginReady() {
+    static boolean isOperationalLoginReady(Context context) {
         if (!OPERATIONAL_LOGIN_ENABLED) return false;
         try {
-            URI issuer = new URI(REGISTERED_ISSUER);
-            URI callback = new URI(VERIFIED_APP_LINK);
-            return !REGISTERED_CLIENT_ID.isEmpty()
-                    && "https".equals(issuer.getScheme())
-                    && issuer.getHost() != null
-                    && issuer.getUserInfo() == null
-                    && issuer.getPort() == -1
-                    && (issuer.getRawQuery() == null && issuer.getRawFragment() == null)
-                    && issuer.getPath().isEmpty()
-                    && "https".equals(callback.getScheme())
-                    && callback.getHost() != null
-                    && callback.getUserInfo() == null
-                    && callback.getPort() == -1
-                    && callback.getRawQuery() == null
-                    && callback.getRawFragment() == null
-                    && callback.getPath() != null && callback.getPath().length() > 1;
-        } catch (Exception ignored) {
-            return false;
-        }
+            return verifiedReturn(context,new AxeNativePkceAttempt.Registration(
+                REGISTERED_CLIENT_ID,REGISTERED_ISSUER,VERIFIED_APP_LINK));
+        } catch (IllegalArgumentException invalid) { return false; }
+    }
+
+    // A manually selected handler is not proof of domain ownership.
+    static boolean verifiedReturn(Context context,AxeNativePkceAttempt.Registration registration){
+        if(context==null||registration==null||Build.VERSION.SDK_INT<31)return false;
+        try {
+            Uri link=Uri.parse(registration.redirect);
+            DomainVerificationManager manager=context.getSystemService(DomainVerificationManager.class);
+            if(manager==null)return false;
+            String app=context.getPackageName();
+            DomainVerificationUserState state=manager.getDomainVerificationUserState(app);
+            if(state==null||!state.isLinkHandlingAllowed()||
+                !Integer.valueOf(DomainVerificationUserState.DOMAIN_STATE_VERIFIED)
+                    .equals(state.getHostToStateMap().get(link.getHost())))return false;
+            Intent view=new Intent(Intent.ACTION_VIEW,link).addCategory(Intent.CATEGORY_BROWSABLE);
+            ResolveInfo target=context.getPackageManager().resolveActivity(view,PackageManager.MATCH_DEFAULT_ONLY);
+            return target!=null&&target.activityInfo!=null&&target.activityInfo.exported
+                &&app.equals(target.activityInfo.packageName);
+        } catch(PackageManager.NameNotFoundException|RuntimeException unavailable){return false;}
     }
 }

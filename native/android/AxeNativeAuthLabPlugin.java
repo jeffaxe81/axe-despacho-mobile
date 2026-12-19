@@ -93,7 +93,7 @@ public final class AxeNativeAuthLabPlugin extends Plugin {
         if (pendingVerifier != null && System.currentTimeMillis() >= pendingUntil)
             erasePending();
         JSObject result=new JSObject();
-        result.put("nativeLoginEnabled", AxeNativeAuthPolicy.isOperationalLoginReady());
+        result.put("nativeLoginEnabled", AxeNativeAuthPolicy.isOperationalLoginReady(getContext()));
         result.put("authorizationEndpointEnabled", false);
         result.put("tokenExchangeEnabled", false);
         result.put("labOnly", true);

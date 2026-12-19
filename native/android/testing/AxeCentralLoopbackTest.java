@@ -19,8 +19,8 @@ import static org.junit.Assert.*;
 public final class AxeCentralLoopbackTest {
     private static final int PORT=18765, LIMIT=16*1024;
     private static final String NATIVE="/api/mobile-homologation";
-    private static final String REDIRECT="https://app.axe.example/mobile/oauth/callback";
-    private static final String ISSUER="https://identity.axe.example";
+    private static final String REDIRECT=AxeNativeLabTransport.LAB.redirect;
+    private static final String ISSUER=AxeNativeLabTransport.LAB.issuer;
     private static final Set<String> PATHS=new HashSet<>(Arrays.asList(
         "/fixture/begin","/fixture/confirm","/fixture/approve","/fixture/authorize","/fixture/revoke",
         "/fixture/team-active","/fixture/gps","/fixture/logout","/fixture/evidence",
@@ -112,9 +112,10 @@ public final class AxeCentralLoopbackTest {
     }
     @Test public void nativePkceRotationRevocationAndGpsReplay() throws Exception {
         Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        assertFalse(AxeNativeAuthPolicy.verifiedReturn(context,AxeNativeLabTransport.LAB));
         capability=InstrumentationRegistry.getArguments().getString("labCapability","");
         assertTrue("Disposable debug runtime required",capability.matches("[a-f0-9]{64}")&&
-            (context.getApplicationInfo().flags&ApplicationInfo.FLAG_DEBUGGABLE)!=0&&!AxeNativeAuthPolicy.isOperationalLoginReady());
+            (context.getApplicationInfo().flags&ApplicationInfo.FLAG_DEBUGGABLE)!=0&&!AxeNativeAuthPolicy.isOperationalLoginReady(context));
         AxeNativeSessionVault.clear(context);
         try{
             String spki=AxeNativeDeviceKey.prepareEnrollmentPublicKey(),device=AxeNativeDeviceKey.prepareEnrollmentFingerprint();
@@ -185,7 +186,7 @@ public final class AxeCentralLoopbackTest {
                 }
                 return reply.body;
             });
-            try(AxeNativePkceAttempt attempt=AxeNativePkceAttempt.create(REDIRECT,ISSUER,SystemClock.elapsedRealtime())){
+            try(AxeNativePkceAttempt attempt=AxeNativePkceAttempt.create(transport.registration(),SystemClock.elapsedRealtime())){
                 JSONObject grant=ok("/fixture/authorize",obj("deviceId",device).put("codeChallenge",attempt.challenge()).put("state",attempt.state()));
                 assertTrue("Grant contract mismatch",grant.getBoolean("labOnly")&&ISSUER.equals(grant.getString("issuer"))&&attempt.state().equals(grant.getString("state")));
                 String callback=REDIRECT+"?code="+grant.getString("code")+"&state="+grant.getString("state")+
@@ -224,7 +225,7 @@ public final class AxeCentralLoopbackTest {
             fails(()->AxeNativeBoundSession.retryPendingLogout(context,transport));
             assertFalse(loseConfirmBefore[0]);
             assertEquals(1,ok("/fixture/evidence",new JSONObject()).getInt("activeSessions"));
-            try(AxeNativePkceAttempt attempt=AxeNativePkceAttempt.create(REDIRECT,ISSUER,SystemClock.elapsedRealtime())){
+            try(AxeNativePkceAttempt attempt=AxeNativePkceAttempt.create(transport.registration(),SystemClock.elapsedRealtime())){
                 try{
                     AxeNativeBoundSession.complete(context,attempt,REDIRECT,SystemClock.elapsedRealtime(),device,user,org,team,transport);
                     fail("Pending logout must block new native authorization");
@@ -243,7 +244,7 @@ public final class AxeCentralLoopbackTest {
             for(boolean disconnected:new boolean[]{false,true}){
                 clearDuringExchange[0]=true;
                 loseConfirmBefore[0]=disconnected;
-                try(AxeNativePkceAttempt attempt=AxeNativePkceAttempt.create(REDIRECT,ISSUER,SystemClock.elapsedRealtime())){
+                try(AxeNativePkceAttempt attempt=AxeNativePkceAttempt.create(transport.registration(),SystemClock.elapsedRealtime())){
                     JSONObject grant=ok("/fixture/authorize",obj("deviceId",device).put("codeChallenge",attempt.challenge()).put("state",attempt.state()));
                     String callback=REDIRECT+"?code="+grant.getString("code")+"&state="+attempt.state()+
                         "&iss="+URLEncoder.encode(ISSUER,"UTF-8");
@@ -267,7 +268,7 @@ public final class AxeCentralLoopbackTest {
             // Fresh PKCE after recovery, then explicit logout even after RBAC
             // withdrawal. Reauthorize only after restoring current scope.
             for(int phase=0;phase<2;phase++){
-                try(AxeNativePkceAttempt attempt=AxeNativePkceAttempt.create(REDIRECT,ISSUER,SystemClock.elapsedRealtime())){
+                try(AxeNativePkceAttempt attempt=AxeNativePkceAttempt.create(transport.registration(),SystemClock.elapsedRealtime())){
                     JSONObject grant=ok("/fixture/authorize",obj("deviceId",device).put("codeChallenge",attempt.challenge()).put("state",attempt.state()));
                     String callback=REDIRECT+"?code="+grant.getString("code")+"&state="+attempt.state()+
                         "&iss="+URLEncoder.encode(ISSUER,"UTF-8");

@@ -12,6 +12,7 @@ import java.util.Arrays;
 final class AxeNativeBoundSession {
     private AxeNativeBoundSession(){}
     interface Transport {
+        AxeNativePkceAttempt.Registration registration();
         byte[] exchange(String code,byte[] verifier,AxeNativeDeviceKey.Proof proof) throws Exception;
         String challenge(byte[] handle,String publicKeySpki) throws Exception;
         boolean probe(byte[] handle,String nonce,AxeNativeDeviceKey.Proof proof) throws Exception;
@@ -82,7 +83,7 @@ final class AxeNativeBoundSession {
             throw new IllegalStateException("Transporte sem confirmação de revogação.");
         if(currentReceipt()!=null)throw new IllegalStateException("Confirmação de saída pendente.");
         Object generation=AxeNativeSessionVault.currentWriteGeneration();
-        attempt.consumeForExchange(callback,elapsedNow,(code,verifier)->{
+        attempt.consumeForExchange(callback,elapsedNow,transport.registration(),(code,verifier)->{
             AxeNativeDeviceKey.Proof proof=AxeNativeDeviceKey.signPkceExchange(code,verifier,userId,orgId,teamId);
             if(!proof.deviceId.equals(approvedDevice))throw new IllegalStateException("Dispositivo divergente.");
             if(generation!=AxeNativeSessionVault.currentWriteGeneration())
