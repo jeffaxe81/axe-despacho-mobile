@@ -49,8 +49,10 @@ export class GpsRecoveryBuffer {
     if(this.entry){this.entry=null;this.changed(false);}
   }
   offer(ticket:symbol,scope:GpsRecoveryScope,capture:GpsRecoveryCapture,now:number):boolean{
+    // A discarded request must not advance or invalidate the live clock fence.
+    if(ticket!==this.generation)return false;
     const monotonic=this.observeClock(now);
-    if(monotonic===null||ticket!==this.generation||this.entry||!validScope(scope)||!validCapture(capture,now))return false;
+    if(monotonic===null||this.entry||!validScope(scope)||!validCapture(capture,now))return false;
     const remaining=MAX_AGE-(now-capture.capturedAtMs);
     const expiresAtMonotonic=monotonic+remaining;
     if(!Number.isFinite(expiresAtMonotonic)||expiresAtMonotonic<=monotonic)return false;

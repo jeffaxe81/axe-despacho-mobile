@@ -64,6 +64,17 @@ describe("bounded GPS recovery",()=>{
     elapsed+=1;
     expect(b.offer(old,scope,capture,now+500)).toBe(false);
   });
+  it.each([now-1,now+60_000,NaN])("ignores stale ticket timestamps without changing the current recovery (%s)",lateNow=>{
+    const changed=vi.fn(),b=new GpsRecoveryBuffer(changed),old=b.snapshot();
+    b.clear();
+    const current=b.snapshot();
+    expect(b.offer(current,scope,capture,now)).toBe(true);
+    expect(b.offer(old,scope,capture,lateNow)).toBe(false);
+    expect(b.snapshot()).toBe(current);
+    expect(b.take(scope,now+1)).toEqual(capture);
+    expect(b.take(scope,now+2)).toBeNull();
+    expect(changed.mock.calls).toEqual([[true],[false]]);
+  });
   it("explicit discard fences late ambiguous responses",()=>{
     const b=new GpsRecoveryBuffer(),old=b.snapshot();
     b.clear();
