@@ -47,6 +47,28 @@ clock_offset() {
   [[ "$remote" =~ ^[0-9]+$ && "$local_now" =~ ^[0-9]+$ ]]
   printf '%s' "$((remote-local_now))"
 }
+# adbd intentionally disconnects while changing privilege. The command may
+# return "closed" even though the daemon restarted with the requested UID.
+# Retry only on this verified disposable emulator and prove the resulting UID.
+switch_adbd_uid() {
+  local expected="$1" action="$2" actual attempt
+  for attempt in 1 2 3 4 5; do
+    if timeout 5 adb wait-for-device >/dev/null 2>&1; then
+      if actual="$(timeout 5 adb shell id -u 2>/dev/null | tr -d '\r[:space:]')" &&
+         [[ "$actual" == "$expected" ]]; then
+        return 0
+      fi
+      # A daemon restart can close the client command socket; trust only
+      # the UID read on a subsequent connection, not the command exit code.
+      timeout 5 adb "$action" >/dev/null 2>&1 || true
+    fi
+    sleep 1
+  done
+  # One final verification covers a restart initiated on the last attempt.
+  timeout 5 adb wait-for-device >/dev/null 2>&1 &&
+    actual="$(timeout 5 adb shell id -u 2>/dev/null | tr -d '\r[:space:]')" &&
+    [[ "$actual" == "$expected" ]]
+}
 offset="$(clock_offset)"
 echo "ANDROID_CENTRAL_CLOCK_OFFSET_BEFORE_SECONDS: $offset"
 if (( offset < 1 || offset > 12 )); then
@@ -56,18 +78,14 @@ if (( offset < 1 || offset > 12 )); then
     userdebug|eng) ;;
     *) echo "ANDROID_CENTRAL_CLOCK_UNSUPPORTED_DEVICE"; exit 1 ;;
   esac
-  adb root >/dev/null
-  adb wait-for-device
-  [[ "$(adb shell id -u | tr -d '\r[:space:]')" == 0 ]]
+  switch_adbd_uid 0 root || { echo "ANDROID_CENTRAL_ADBD_ROOT_NOT_CONFIRMED"; exit 1; }
   adb shell settings put global auto_time 0 >/dev/null
   target="$(( $(date -u +%s) + 7 ))"
   if ! adb shell date -u "@$target" >/dev/null 2>&1; then
     # POSIX-format fallback for Android toybox builds without @epoch input.
     adb shell date -u "$(date -u -d "@$target" +%m%d%H%M%Y.%S)" >/dev/null
   fi
-  adb unroot >/dev/null
-  adb wait-for-device
-  [[ "$(adb shell id -u | tr -d '\r[:space:]')" == 2000 ]]
+  switch_adbd_uid 2000 unroot || { echo "ANDROID_CENTRAL_ADBD_UNROOT_NOT_CONFIRMED"; exit 1; }
 fi
 offset="$(clock_offset)"
 echo "ANDROID_CENTRAL_CLOCK_OFFSET_AFTER_SECONDS: $offset"
