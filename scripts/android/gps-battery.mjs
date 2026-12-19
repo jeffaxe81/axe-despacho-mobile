@@ -13,7 +13,7 @@ function requireState(ok, reason) {
   if (!ok) throw new Error(reason);
 }
 
-export function sample(read, mode) {
+function snapshot(read, mode) {
   requireState(["idle","active"].includes(mode), "INVALID_MODE");
   const battery = read("dumpsys","battery");
   requireState(!/updates stopped/i.test(battery), "SIMULATED_BATTERY");
@@ -23,19 +23,43 @@ export function sample(read, mode) {
   const level = Number(field("level")), scale = Number(field("scale"));
   requireState(Number.isInteger(level) && Number.isInteger(scale) && scale>0 &&
     level>=0 && level<=scale, "INVALID_BATTERY");
-  requireState(/mWakefulness=Asleep\b/.test(read("dumpsys","power")), "SCREEN_NOT_ASLEEP");
+  const states = [...read("dumpsys","power").matchAll(/^[ \t]*mWakefulness=(\S+)/gm)];
+  requireState(states.length>0 && states.every(m=>m[1]==="Asleep"), "SCREEN_NOT_ASLEEP");
   const dump = read("dumpsys","activity","services",pkg);
-  requireState(dump.includes("ACTIVITY MANAGER SERVICES"), "UNKNOWN_SERVICE_STATE");
-  const records = dump.split(/^\s*\* ServiceRecord\{/m).slice(1);
-  const service = records.find(r => r.split("\n")[0].includes(pkg+"/") &&
-    r.split("\n")[0].includes("AxeLocationLabService"));
+  requireState(/^ACTIVITY MANAGER SERVICES\b/m.test(dump), "UNKNOWN_SERVICE_STATE");
+  const records = dump.split(/^[ \t]*\* ServiceRecord\{/m).slice(1);
+  const entries = records.map(record=>{
+    const header = record.split(/\r?\n/)[0].match(/^([a-fA-F0-9]+)\s+u\d+\s+([^\s}]+)[^}]*\}/);
+    return {id:header?.[1],component:header?.[2],record};
+  });
+  const targets = entries.filter(e=>e.component===pkg+"/.AxeLocationLabService" ||
+    e.component===pkg+"/"+pkg+".AxeLocationLabService");
   if (mode==="active") {
-    requireState(service && /\bisForeground=true\b/.test(service), "GPS_NOT_FOREGROUND");
+    const flags = [...(targets[0]?.record ?? "").matchAll(/^[ \t]*isForeground=(\S+)/gm)];
+    requireState(targets.length===1 && flags.length===1 && flags[0][1]==="true", "GPS_NOT_FOREGROUND");
   } else {
     requireState(!dump.includes("AxeLocationLabService") &&
-      (records.length || dump.includes("(nothing)")), "IDLE_NOT_CONFIRMED");
+      (entries.length ? entries.every(e=>e.component?.startsWith(pkg+"/")) :
+        /^[ \t]*\(nothing\)[ \t]*\r?$/m.test(dump)), "IDLE_NOT_CONFIRMED");
   }
-  return 100*level/scale;
+  return {percent:100*level/scale,service:targets[0]?.id};
+}
+
+export function sample(read,mode) {
+  return snapshot(read,mode).percent;
+}
+
+export function createSampler(read,mode) {
+  let previous;
+  return ()=>{
+    const current = snapshot(read,mode);
+    if (previous) {
+      requireState(previous.service===current.service,"GPS_SERVICE_CHANGED");
+      requireState(current.percent<=previous.percent,"BATTERY_LEVEL_INCREASED");
+    }
+    previous=current;
+    return current.percent;
+  };
 }
 
 async function run(mode, minutes) {
@@ -58,12 +82,13 @@ async function run(mode, minutes) {
   requireState(Number.isInteger(api) && api>=34,"UNSUPPORTED_API");
   requireState(read("pm","path",pkg).startsWith("package:") &&
     /\bDEBUGGABLE\b/.test(read("dumpsys","package",pkg)),"DEBUG_APP_REQUIRED");
-  const first = sample(read,mode);
+  const measure = createSampler(read,mode);
+  const first = measure();
   const start = performance.now();
   let last = first, count = 1, previous = start;
   do {
     await wait(Math.max(0,Math.min(60000,start+minutes*60000-performance.now())));
-    last = sample(read,mode);
+    last = measure();
     const now = performance.now();
     requireState(now-previous<=90000,"SAMPLING_GAP");
     previous = now;
