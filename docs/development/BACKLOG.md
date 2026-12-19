@@ -26,3 +26,6 @@ Pendente verificar perda de resposta após a gravação, sem reenvio automático
 
 ## 2026-12-19 · AXD-20261219-2214-P10
 [Relatório P10](runs/2026-12-19_2214_UTC_PARALLEL10_SECURITY.md): perda de ACK e concorrência status/jornada homologadas em MySQL 8.4.13; sessão concorrente corrigida e 3760 testes Mobile PASS. Correção preventiva de ADB em API 36 implementada, 8 testes sintéticos PASS, falta confirmar execução real após patch. R004 com pin Mobile novo, builds finais, aparelho físico, login institucional e restante de regressão/segurança PENDING; gate V1.0 NO-GO.
+
+## 2026-12-19 · AXD-20261219-2227-ADB36
+[Relatório ADB API36](runs/2026-12-19_2227_UTC_ANDROID_ADBD_API36.md): recuperação ADB reforçada e regressões locais aprovadas. Execução real Android API36 pós-patch em andamento (50547843476); manter aberta somente homologação de emulador e hardware/login institucional. Produção NO-GO.
