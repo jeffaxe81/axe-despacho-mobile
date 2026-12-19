@@ -21,7 +21,8 @@ permissions:
   contents: read
 concurrency:
   group: android-debug-${{ github.ref }}
-  cancel-in-progress: true
+  # Preserve running integration evidence when a newer commit arrives.
+  cancel-in-progress: false
 jobs:
   debug-apk:
     name: Capacitor Android / debug APK
