@@ -5,3 +5,6 @@ Central: jeffaxe81/dispatch. Mobile: jeffaxe81/axe-despacho-mobile. Branch exclu
 Mobile 8c69cd24f8d36cc157a4ade754ddd9686fadf9cf · [Qualidade](https://github.com/jeffaxe81/axe-despacho-mobile/actions/runs/50521711350) PASS (3734 testes) · [Android](https://github.com/jeffaxe81/axe-despacho-mobile/actions/runs/50521711345) PASS no laboratório, APIs 34/35/36, MySQL 8.4 e GPS com precisão de 1 ms. [Relatório](runs/2026-12-19_180303_UTC_F04_GPS.md).
 
 50501197238 cancelado. Priorizar um cenário integrado de despacho e revalidação de permissões. Não repetir a matriz sem alteração relevante. PENDING: medição em aparelho físico, login institucional fora do laboratório, cenários de despacho em campo e regressão concorrente completa. Produção NO-GO.
+
+## 2026-12-19 · atendimento em campo
+[F05/F09 · ciclo de ocorrências](runs/2026-12-19_183722_UTC_F05_OCORRENCIAS.md). PASS no escopo testado: Mobile 086a2c69a7e0 (3739 testes), Central 54f22c67b340 + f2d27ff13fb7 (4840 testes e 21 no MySQL 8.4.13). Android 50524645069 PASS (APIs 34/35/36) com a Central anterior. PENDING: fluxo integrado na interface real com a nova Central e liberação institucional. Produção NO-GO. Validar o descarte do rascunho por alteração remota de revisão e o encerramento com formulário obrigatório antes do piloto.

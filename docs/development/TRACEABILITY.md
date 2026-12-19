@@ -19,3 +19,11 @@ Mobile 8c69cd24f8d36cc157a4ade754ddd9686fadf9cf · [Qualidade](https://github.co
 | AXD-REQ-000002 | Identidade do processo | AXD-BUG-000001 → AXD-FIX-000001 → AXD-TEST-000001 | PASS |
 | AXD-REQ-000002 | Economia de energia | AXD-BUG-000002 → AXD-FIX-000002 → AXD-TEST-000002 | PASS emuladores |
 | AXD-REQ-000003 | GPS sintético e confirmação | AXD-TEST-000002 | PASS laboratório |
+
+## 2026-12-19 · atendimento em campo
+[F05/F09 · ciclo de ocorrências](runs/2026-12-19_183722_UTC_F05_OCORRENCIAS.md). PASS no escopo testado: Mobile 086a2c69a7e0 (3739 testes), Central 54f22c67b340 + f2d27ff13fb7 (4840 testes e 21 no MySQL 8.4.13). Android 50524645069 PASS (APIs 34/35/36) com a Central anterior. PENDING: fluxo integrado na interface real com a nova Central e liberação institucional. Produção NO-GO.
+
+| ID | Requisito | Falha e correção | Evidência | Estado |
+|---|---|---|---|---|
+| AXD-TEST-000003 | AXD-REQ-000003 | AXD-BUG-000003 / AXD-FIX-000003 por repositório | 50524645143, 50524893994 | PASS unitário |
+| AXD-TEST-000004 | AXD-REQ-000004 | Concorrência de conclusão e preservação do início | 50524893986 | PASS HTTP/MySQL |
