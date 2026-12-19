@@ -8,6 +8,46 @@ describe("bounded GPS recovery",()=>{
     captureId:"b65f1ca9-b22c-4fac-94b9-73291cee8ba1"};
   beforeEach(()=>{vi.useFakeTimers();});
   afterEach(()=>{vi.useRealTimers();});
+  it("counts time spent waiting for the Central even when wall time freezes",()=>{
+    let elapsed=100;
+    const b=new GpsRecoveryBuffer(()=>{},()=>elapsed);
+    b.has(scope,now);
+    const ticket=b.beginTransmission(capture.capturedAtMs,now);
+    elapsed+=20_000;
+    expect(b.offer(ticket,scope,capture,now)).toBe(true);
+    elapsed+=8999;
+    expect(b.has(scope,now)).toBe(true);
+    elapsed++;
+    expect(b.take(scope,now)).toBeNull();
+  });
+  it("does not queue a late failure beyond the original monotonic deadline",()=>{
+    let elapsed=100;
+    const b=new GpsRecoveryBuffer(()=>{},()=>elapsed);
+    b.has(scope,now);
+    const ticket=b.beginTransmission(capture.capturedAtMs,now);
+    elapsed+=29_000;
+    expect(b.offer(ticket,scope,capture,now)).toBe(false);
+    expect(b.has(scope,now)).toBe(false);
+  });
+  it("does not subtract network latency twice when both clocks advance",()=>{
+    let elapsed=0;
+    const b=new GpsRecoveryBuffer(()=>{},()=>elapsed);
+    const ticket=b.beginTransmission(capture.capturedAtMs,now);
+    elapsed+=20_000;
+    expect(b.offer(ticket,scope,capture,now+20_000)).toBe(true);
+    vi.advanceTimersByTime(8999);
+    elapsed+=8999;
+    expect(b.take(scope,now+28_999)).toEqual(capture);
+  });
+  it("cancels the pending timer at the remaining deadline even with frozen clocks",()=>{
+    let elapsed=0;
+    const changed=vi.fn(),b=new GpsRecoveryBuffer(changed,()=>elapsed);
+    const ticket=b.beginTransmission(capture.capturedAtMs,now);
+    elapsed+=20_000;
+    expect(b.offer(ticket,scope,capture,now)).toBe(true);
+    vi.advanceTimersByTime(9000);
+    expect(changed.mock.calls).toEqual([[true],[false]]);
+  });
   it("retains an immutable exact payload and consumes it once before the retry",()=>{
     const changed=vi.fn(),b=new GpsRecoveryBuffer(changed),ticket=b.snapshot(),original={...capture};
     expect(b.offer(ticket,{...scope},original,now)).toBe(true);

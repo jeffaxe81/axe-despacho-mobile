@@ -29,8 +29,9 @@ export class GpsRecoveryBuffer {
   private timer:ReturnType<typeof setTimeout>|undefined;
   private latestNow:number|null=null;
   private latestMonotonic:number|null=null;
+  private transmissionDeadline:number|null=null;
   // The wall clock establishes capture freshness; a monotonic deadline also
-  // bounds retention after offer, even if wall time freezes or is corrected.
+  // bounds retention from dispatch, even if wall time freezes or is corrected.
   private observeClock(now:number):number|null{
     const monotonic=this.monotonicNow();
     if(!isGpsTimestamp(now)||(this.latestNow!==null&&now<this.latestNow)||
@@ -42,7 +43,18 @@ export class GpsRecoveryBuffer {
   constructor(private readonly changed:(pending:boolean)=>void=()=>{},
     private readonly monotonicNow:()=>number=()=>globalThis.performance?.now()??NaN){}
   snapshot(){return this.generation;}
+  // Start the budget before HTTP I/O. Retain no coordinates during the wait.
+  beginTransmission(capturedAtMs:number,now:number):symbol{
+    if(this.entry)return Symbol("gps-busy");
+    const started=this.observeClock(now);
+    if(started===null||!isGpsTimestamp(capturedAtMs)||capturedAtMs>now||
+       now-capturedAtMs>=MAX_AGE)return Symbol("gps-expired");
+    this.generation=Symbol("gps-transmission");
+    this.transmissionDeadline=started+(MAX_AGE-(now-capturedAtMs));
+    return this.generation;
+  }
   clear(){
+    this.transmissionDeadline=null;
     this.generation=Symbol("gps-recovery");
     if(this.timer!==undefined)clearTimeout(this.timer);
     this.timer=undefined;
@@ -53,8 +65,10 @@ export class GpsRecoveryBuffer {
     if(ticket!==this.generation)return false;
     const monotonic=this.observeClock(now);
     if(monotonic===null||this.entry||!validScope(scope)||!validCapture(capture,now))return false;
-    const remaining=MAX_AGE-(now-capture.capturedAtMs);
-    const expiresAtMonotonic=monotonic+remaining;
+    // Choose the earlier deadline. Normal network latency is counted once.
+    const expiresAtMonotonic=Math.min(monotonic+(MAX_AGE-(now-capture.capturedAtMs)),
+      this.transmissionDeadline??Infinity);
+    const remaining=expiresAtMonotonic-monotonic;
     if(!Number.isFinite(expiresAtMonotonic)||expiresAtMonotonic<=monotonic)return false;
     this.entry={scope:{...scope},capture:{...capture},expiresAtMonotonic};
     this.timer=setTimeout(()=>{

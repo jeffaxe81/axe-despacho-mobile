@@ -203,7 +203,7 @@ export function useFieldLocation({enabled,teamId,organizationId,sessionEpoch,inc
       }
       const capture=captureId?{latitude:point.latitude,longitude:point.longitude,
         accuracyMeters:point.accuracy,capturedAtMs:point.timestamp,captureId}:null;
-      submit(capture,point,ticket,recovery.snapshot(),true);
+      submit(capture,point,ticket,recovery.beginTransmission(point.timestamp,now),true);
     });
     void startWatch().then(id=>{
       if(stop())void Geolocation.clearWatch({id}).catch(()=>{});

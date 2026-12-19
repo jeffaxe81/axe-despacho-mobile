@@ -34,6 +34,30 @@ describe("GPS recovery only after fresh consent in the same work scope",()=>{
     mock.refIndex=0;mock.stateIndex=0;
     return useFieldLocation({enabled,teamId:9,organizationId:8,sessionEpoch:epoch,incidentId});
   };
+  it("does not reopen recovery after a stalled Central request and frozen wall clock",async()=>{
+    const epoch=new SessionEpoch();epoch.grant(epoch.beginAuthentication());
+    let elapsed=0;
+    const clock=vi.spyOn(Date,"now").mockReturnValue(1_000_000);
+    try{
+      vi.stubGlobal("performance",{now:()=>elapsed});
+      let reject!:(cause:unknown)=>void;
+      mock.record.mockReturnValueOnce(new Promise((_resolve,r)=>{reject=r;}));
+      render(epoch,true,11);
+      await Promise.resolve();
+      mock.watch.mock.calls[0][1]({timestamp:Date.now(),coords:{latitude:-27.1,longitude:-48.6,accuracy:10}});
+      expect(mock.record).toHaveBeenCalledTimes(1);
+      elapsed=20_000;
+      reject(new ApiError("Timeout","TIMEOUT"));
+      await new Promise<void>(resolve=>setImmediate(resolve));
+      expect(render(epoch,false,11).pendingRecovery).toBe(true);
+      elapsed=30_000;
+      const online=render(epoch,true,11);
+      await Promise.resolve();
+      online.retryPending();
+      expect(mock.record).toHaveBeenCalledTimes(1);
+      expect(render(epoch,true,11).pendingRecovery).toBe(false);
+    }finally{clock.mockRestore();}
+  });
   it("holds an ambiguous capture across loss of connectivity; retries exact UUID/payload only once",async()=>{
     const epoch=new SessionEpoch();epoch.grant(epoch.beginAuthentication());
     let reject!:(cause:unknown)=>void;
