@@ -60,3 +60,9 @@ AXD-TEST-000007 · Mobile 6c3906a8b7735363ee5b1057cf05413a03ca9c81 · [GPS Andro
 | Requisito | Correção | Evidência | Estado |
 |---|---|---|---|
 | AXD-REQ-000002/000003 | ADB socket closed e confirmação de UID exato/estável antes da instrumentação | `8f3db77230f24cde9983143a903cf4cfdce59d21`, `7b540596fab3b6e1fef9da89794e4126dbe35e83`, `a8fa8066da42034704128e39e1a83af3175bbe17`; [Relatório ADB API36](runs/2026-12-19_2227_UTC_ANDROID_ADBD_API36.md) | 12 cenários + ação inválida PASS local; [50547843476](https://github.com/jeffaxe81/axe-despacho-mobile/actions/runs/50547843476) em andamento |
+
+## 2026-12-19 · AXD-20261219-2227-ADB36 — homologação concluída
+| Requisito | Correção verificada | Evidência | Estado |
+|---|---|---|---|
+| AXD-REQ-000002/000003 | UID ADB exato/estável; recuperação socket closed | [Evidência final ADB API36](runs/2026-12-19_2227_UTC_ANDROID_ADBD_API36.md), [50547843476](https://github.com/jeffaxe81/axe-despacho-mobile/actions/runs/50547843476), [API36 job](https://github.com/jeffaxe81/axe-despacho-mobile/actions/runs/50547843476/job/155970744601); Mobile `a8fa8066da42034704128e39e1a83af3175bbe17` / Central `f47c3a9780d1858d9b712bd9e6d769548e494233` | PASS APK e emuladores 34/35/36, MySQL 8.4.13, GPS e gate |
+
