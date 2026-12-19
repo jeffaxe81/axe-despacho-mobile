@@ -67,3 +67,61 @@ test('never echoes credentials or private evidence into GitHub summary', () => {
   assert.match(rendered, /Produção autorizada: \*\*NÃO\*\*/);
   assert.doesNotMatch(JSON.stringify(report) + rendered, /DO_NOT_PRINT_TOKEN|github.com|homologation-team/);
 });
+
+/** Structural failure makes all evidence untrusted, regardless of row claims. */
+function assertAllUnverified(m) {
+  const r = evaluateMobileReadiness(m, now);
+  assert.equal(r.manifest_valid, false);
+  assert.equal(r.decision, 'NO_GO');
+  assert.equal(r.evidenced_gates, 0);
+  assert.deepEqual(r.pending_gate_ids, MOBILE_REAL_GATES);
+  const summary = formatMobileReadinessSummary(r);
+  assert.doesNotMatch(summary, /Evidência registrada para revisão/);
+  assert.equal((summary.match(/Não validado \(manifesto inválido\)/g) ?? []).length, 4);
+}
+test('gate integrity: unsafe policy invalidates every claimed completion', () => {
+  const m = completed(); m.policy.manual_environment_tests_required_before_production_go = false;
+  assertAllUnverified(m);
+});
+test('gate integrity: duplicate gate invalidates every claimed completion', () => {
+  const m = completed(); m.external_environment_tests.push({...m.external_environment_tests[0]});
+  assertAllUnverified(m);
+});
+test('gate integrity: additional unknown gate invalidates every claimed completion', () => {
+  const m = completed(); m.external_environment_tests.push({...m.external_environment_tests[0],id:'UNKNOWN'});
+  assertAllUnverified(m);
+});
+test('gate integrity: missing gate cannot leave remaining rows marked evidenced', () => {
+  const m = completed(); m.external_environment_tests.pop();
+  assertAllUnverified(m);
+});
+test('gate integrity: invalid status cannot leave remaining rows marked evidenced', () => {
+  const m = completed(); m.external_environment_tests[0].status = 'PASS';
+  assertAllUnverified(m);
+});
+test('gate integrity: unsupported schema invalidates all claimed completion', () => {
+  const m = completed(); m.schema_version = 2;
+  assertAllUnverified(m);
+});
+test('gate integrity: unsafe release status invalidates all claimed completion', () => {
+  const m = completed(); m.release_status = 'APPROVED_FOR_PRODUCTION';
+  assertAllUnverified(m);
+});
+test('gate integrity: padded placeholder owner is not evidence', () => {
+  const m = completed(); m.external_environment_tests[0].owner = '  to_be_assigned  ';
+  const r = evaluateMobileReadiness(m, now);
+  assert.equal(r.real_environment_progress_percent,75);
+  assert.equal(r.decision,'NO_GO');
+  assert.deepEqual(r.pending_gate_ids,['ANDROID-AUTH']);
+});
+test('gate integrity: case-variant placeholder owner is not evidence', () => {
+  const m = completed(); m.external_environment_tests[1].owner = 'TO_BE_ASSIGNED';
+  const r = evaluateMobileReadiness(m, now);
+  assert.equal(r.real_environment_progress_percent,75);
+  assert.equal(r.decision,'NO_GO');
+  assert.deepEqual(r.pending_gate_ids,['ANDROID-GPS']);
+});
+test('gate integrity: summary cannot label an invalid manifest row evidenced', () => {
+  const result = {...evaluateMobileReadiness(completed(),now), manifest_valid:false, pending_gate_ids:[]};
+  assert.doesNotMatch(formatMobileReadinessSummary(result),/Evidência registrada para revisão/);
+});
