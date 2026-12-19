@@ -1,0 +1,2 @@
+# Reconsulta Android — 2026-12-19
+Commit funcional consultado: 214ea312fa0130f6fd8ccdd7db6a41c9689288e0. Workflow 50501197212 completed/success; 50501197238 completed/cancelled. Consulta de jobs 50501197238 retornou lista vazia. Android permanece PENDING de homologação; causa do cancelamento não comprovada. Nenhuma alteração funcional ou teste novo executado. Próximo passo: executar homologação Android API 34/35/36 em ambiente autorizado, obter logs e corrigir apenas falhas reproduzidas. Preservar main e produção.
