@@ -17,6 +17,9 @@ describe("native OAuth callback bridge remains offline and fail-closed",()=>{
   const lab=file("native/android/AxeNativeAuthLabPlugin.java");
   const webApi=file("src/lib/api.ts");
 
+  it("preserves running Android integration homologation across pushes",()=>{
+    expect(workflow).toMatch(/^  cancel-in-progress: false$/m);
+  });
   it("never unlocks authenticated Android API methods",()=>{
     expect(()=>assertNativeApiAuthenticationReady(true)).toThrow();
     expect(policy).toMatch(/OPERATIONAL_LOGIN_ENABLED\s*=\s*false\s*;/);
