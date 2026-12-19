@@ -26,3 +26,6 @@ AXD-TEST-000007 · Mobile 6c3906a8b7735363ee5b1057cf05413a03ca9c81 · [GPS Andro
 
 ## 2026-12-19 · AXD-20261219-2227-ADB36
 [Relatório ADB API36](runs/2026-12-19_2227_UTC_ANDROID_ADBD_API36.md). Consultar [50547843476](https://github.com/jeffaxe81/axe-despacho-mobile/actions/runs/50547843476) no commit `a8fa8066da42034704128e39e1a83af3175bbe17`; exigir marcador ANDROID_CENTRAL_ADBD_SHELL_UID_CONFIRMED, ANDROID_CENTRAL_E2E_PASS: API 36 e gate JSON adb_shell_uid. Não repetir simulação já aprovada ou relaxar UID/TTL. Se execução cancelada, verificar run do HEAD equivalente. Não liberar produção.
+
+## 2026-12-19 · AXD-20261219-2227-ADB36 — homologação concluída
+[Evidência final ADB API36](runs/2026-12-19_2227_UTC_ANDROID_ADBD_API36.md). Recuperação ADB/API36 concluída com sucesso real no workflow [50547843476](https://github.com/jeffaxe81/axe-despacho-mobile/actions/runs/50547843476); não repetir este escopo sem mudança relevante. Avançar apenas nas pendências de homologação do candidato Central atual com Mobile, dispositivos físicos, login institucional (manter laboratório), regressão concorrente/segurança residual e gate V1.0. Não declarar produção GO.
