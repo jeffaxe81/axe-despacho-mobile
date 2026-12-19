@@ -20,6 +20,19 @@ describe("native OAuth callback bridge remains offline and fail-closed",()=>{
   it("preserves running Android integration homologation across pushes",()=>{
     expect(workflow).toMatch(/^  cancel-in-progress: false$/m);
   });
+  it("ignores only development-documentation pushes, retaining code and manual Android triggers",()=>{
+    const push=workflow.match(/^  push:\n([\s\S]*?)(?=^  \w+:)/m)?.[1];
+    expect(push).toBeDefined();
+    expect(push).toMatch(/^    branches: \[main, "integration\/master-30-frentes"\]$/m);
+    const active=push!.split("\n").filter(line=>line.trim()&&!line.trimStart().startsWith("#"));
+    expect(active).toEqual([
+      '    branches: [main, "integration/master-30-frentes"]',
+      "    paths-ignore:",
+      "      - 'docs/development/**'",
+    ]);
+    expect(workflow).toMatch(/^  workflow_dispatch:$/m);
+    expect(workflow).toMatch(/^  pull_request:$/m);
+  });
   it("never unlocks authenticated Android API methods",()=>{
     expect(()=>assertNativeApiAuthenticationReady(true)).toThrow();
     expect(policy).toMatch(/OPERATIONAL_LOGIN_ENABLED\s*=\s*false\s*;/);
