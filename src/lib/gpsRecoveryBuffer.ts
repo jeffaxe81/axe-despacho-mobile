@@ -55,7 +55,9 @@ export class GpsRecoveryBuffer {
     const expiresAtMonotonic=monotonic+remaining;
     if(!Number.isFinite(expiresAtMonotonic)||expiresAtMonotonic<=monotonic)return false;
     this.entry={scope:{...scope},capture:{...capture},expiresAtMonotonic};
-    this.timer=setTimeout(()=>this.clear(),remaining);
+    this.timer=setTimeout(()=>{
+      if(this.generation===ticket)this.clear();
+    },remaining);
     this.changed(true);return true;
   }
   has(scope:GpsRecoveryScope|null,now:number):boolean{
