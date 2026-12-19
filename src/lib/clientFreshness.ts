@@ -23,3 +23,13 @@ export function offlineSummaryVerificationTime(
   if(!controlsEnabled || !visible || !isFieldSnapshotFresh(verifiedAt,now))return null;
   return verifiedAt;
 }
+
+/** Recheck at the actual action boundary. Rendered controls can be stale
+ * between React updates; only the epoch that verified the rows is valid. */
+export function operationalFieldVerificationTime(
+  controlsEnabled:boolean,visible:boolean,online:boolean,verifiedAt:number|null,now:number,
+  verifiedEpoch:symbol|null,session: {isOperational(ticket:symbol):boolean},
+):number|null {
+  if(!online || verifiedEpoch===null || !session.isOperational(verifiedEpoch))return null;
+  return offlineSummaryVerificationTime(controlsEnabled,visible,verifiedAt,now);
+}
