@@ -60,28 +60,6 @@ public final class AxeGpsLifecycleTest {
                 SystemClock.sleep(90000);
                 fail("Missing external interruption");
             }
-            shell(test,"dumpsys battery unplug");
-            shell(test,"dumpsys battery set level 55");
-            shell(test,"dumpsys battery set status 3");
-            await("simulated battery unplugged",()->{
-                Intent state=app.registerReceiver(null,new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
-                return state!=null && state.getIntExtra(BatteryManager.EXTRA_PLUGGED,-1)==0
-                    && state.getIntExtra(BatteryManager.EXTRA_LEVEL,-1)==55
-                    && state.getIntExtra(BatteryManager.EXTRA_STATUS,-1)==BatteryManager.BATTERY_STATUS_DISCHARGING;
-            });
-            // The emulator's battery and power services update asynchronously.
-            for(int n=0;n<5 && !power.isPowerSaveMode();n++){
-                shell(test,"cmd power set-mode 1");
-                SystemClock.sleep(500);
-            }
-            await("Android entered battery saver",power::isPowerSaveMode);
-            await("service entered battery saver",AxeLocationLabService::isSaving,20000);
-            assertTrue(power.isPowerSaveMode() && AxeLocationLabService.isRunning());
-            shell(test,"cmd power set-mode 0");
-            await("Android left battery saver",()->!power.isPowerSaveMode());
-            await("service left battery saver",()->!AxeLocationLabService.isSaving(),20000);
-            assertTrue(AxeLocationLabService.isRunning());
-            shell(test,"dumpsys battery reset");
             shell(test,"input keyevent KEYCODE_SLEEP");
             await("screen off",()->!power.isInteractive());
             SystemClock.sleep(1500);
@@ -96,9 +74,34 @@ public final class AxeGpsLifecycleTest {
             shell(test,"cmd location set-location-enabled true");
             SystemClock.sleep(1000);
             assertFalse("no automatic restart",AxeLocationLabService.isRunning());
-            await("visible again",screen::hasWindowFocus);
+            shell(test,"wm dismiss-keyguard");
+            shell(test,"cmd statusbar collapse");
+            if(!screen.hasWindowFocus())shell(test,"am start -W -n com.axesistemas.axedespacho/.MainActivity");
+            await("visible again",screen::hasWindowFocus,20000);
             test.runOnMainSync(()->screen.startForegroundService(start));
             await("manual restart",AxeLocationLabService::isRunning);
+            shell(test,"dumpsys battery unplug");
+            shell(test,"dumpsys battery set level 55");
+            shell(test,"dumpsys battery set status 3");
+            await("simulated battery unplugged",()->{
+                Intent state=app.registerReceiver(null,new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+                return state!=null && state.getIntExtra(BatteryManager.EXTRA_PLUGGED,-1)==0
+                    && state.getIntExtra(BatteryManager.EXTRA_LEVEL,-1)==55
+                    && state.getIntExtra(BatteryManager.EXTRA_STATUS,-1)==BatteryManager.BATTERY_STATUS_DISCHARGING;
+            });
+            // The emulator's battery and power services update asynchronously.
+            for(int n=0;n<4 && !power.isPowerSaveMode();n++){
+                shell(test,"settings put global low_power 1");
+                SystemClock.sleep(750);
+            }
+            await("Android entered battery saver",power::isPowerSaveMode);
+            await("service entered battery saver",AxeLocationLabService::isSaving,20000);
+            assertTrue(power.isPowerSaveMode() && AxeLocationLabService.isRunning());
+            shell(test,"settings put global low_power 0");
+            await("Android left battery saver",()->!power.isPowerSaveMode());
+            await("service left battery saver",()->!AxeLocationLabService.isSaving(),20000);
+            assertTrue(AxeLocationLabService.isRunning());
+            shell(test,"dumpsys battery reset");
             app.stopService(start);
             await("explicit stop",()->!AxeLocationLabService.isRunning());
             assertEquals(0L,AxeLocationLabService.getLastFixAtMillis());

@@ -120,7 +120,7 @@ NODE
 (
   pkg=com.axesistemas.axedespacho
   restore_lab() {
-    adb shell cmd power set-mode 0 >/dev/null || true
+    adb shell settings put global low_power 0 >/dev/null || true
     adb shell dumpsys battery reset >/dev/null || true
     adb shell input keyevent KEYCODE_WAKEUP >/dev/null || true
     adb shell wm dismiss-keyguard >/dev/null || true
