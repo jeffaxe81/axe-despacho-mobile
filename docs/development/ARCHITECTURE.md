@@ -1,0 +1,2 @@
+# Arquitetura Mobile
+Manifesto 0.1.0: Node >=24, React 19, Vite 7, TypeScript 5.9, Capacitor 8, Vitest 5. Scripts confirmados: check, test, build, native:sync, android:debug, android:verify, readiness:mobile. useFieldLocation.ts integra geolocalização Capacitor, API, sessionEpoch, GpsAttemptLedger, GpsRecoveryBuffer e avaliação de precisão; recuperação volátil e escopo autorizado. Android 34/35/36 são alvos de homologação, não confirmação de execução.
