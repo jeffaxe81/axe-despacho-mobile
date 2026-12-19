@@ -134,6 +134,11 @@ export function useFieldLocation({enabled,teamId,organizationId,sessionEpoch,inc
       if(stop())return;
       stopped=true;
       retryRef.current=()=>{};
+      // A failed watcher/denied permission is not a network outage. Discard
+      // the retained capture and invalidate tickets for POSTs still in flight.
+      // A late transport rejection must not recreate recovery after GPS access
+      // was lost, even if the incident/authorization scope is unchanged.
+      recovery.clear();
       setWatchReady(false);
       if(watchId!==undefined){void Geolocation.clearWatch({id:watchId}).catch(()=>{});watchId=undefined;}
       setAccuracyMeters(null);setMeasuredAt(null);setStatus("error");
