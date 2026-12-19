@@ -196,6 +196,8 @@ NODE
     # proving the service stopped independently may we clean up the runner.
     adb shell am force-stop "$pkg"
     wait "$runner" || true
+    gps_wait_stopped || exit 1
+    assert_stopped
     adb shell am start -W -n "$pkg/.MainActivity" >/dev/null || { echo GPS_RELAUNCH_FAILED; exit 1; }
     gps_relaunched "$original"
     assert_stopped

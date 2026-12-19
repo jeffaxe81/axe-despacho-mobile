@@ -22,7 +22,7 @@ check() {
     printf '%s\n' "$value" >"$tmp/$n"
     n=$((n+1))
   done
-  if actual="$(gps_relaunched 123)"; then actual=OK; fi
+  if actual="$("${probe:-gps_relaunched}" 123)"; then actual=OK; fi
   [[ "$actual" == "$expected" ]] || { echo "Expected $expected, got $actual"; exit 1; }
 }
 check OK $'456\r' 456
@@ -33,4 +33,13 @@ check GPS_RELAUNCH_NOT_CONFIRMED "123 456" "123 456"
 check GPS_RELAUNCH_NOT_CONFIRMED 123 123
 check GPS_RELAUNCH_NOT_CONFIRMED 0
 check GPS_RELAUNCH_NOT_CONFIRMED
+probe=gps_wait_stopped
+clean=$' PID NAME\r\n 1 init\r\n 27 lab.other\r'
+busy=$' PID NAME\n 1 init\n 78 lab'
+child=$' PID NAME\n 1 init\n 89 lab:service'
+check OK "$busy" "$clean" "$child" "$clean" "$clean"
+check GPS_PROCESS_LIST_FAILED "$clean"
+check GPS_PROCESS_LIST_INVALID "PID NAME"
+check GPS_PROCESS_LIST_INVALID ""
+check GPS_PROCESS_STILL_RUNNING "$busy" "$busy" "$busy" "$busy" "$busy" "$busy" "$busy" "$busy" "$busy" "$busy" "$busy" "$busy"
 echo GPS_PROCESS_CHECKS_PASS
