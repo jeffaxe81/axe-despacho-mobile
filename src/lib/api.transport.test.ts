@@ -452,4 +452,32 @@ describe("authenticated field queries",()=>{
       capturedAt:new Date(),captureId:"a1111111-1111-4111-8111-111111111111"})).rejects.toMatchObject({code:"RPC_ERROR"});
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
+  it("carries the Central revision through acceptance, start, pause, resume and completion",async()=>{
+    prepare();
+    const steps=["despachada","aceita","em_atendimento","pausada","em_atendimento","concluida"] as const;
+    let index=0;
+    const transport=vi.fn(async(url:string,options:RequestInit)=>{
+      const input=superjson.deserialize<Record<string,unknown>>(JSON.parse(String(options.body)));
+      expect(new URL(url).pathname).toBe("/api/trpc/incidents."+(index===0?"respondToAssignment":"transition"));
+      expect(new Headers(options.headers).get("x-organization-id")).toBe("8");
+      expect(input.incidentId).toBe(100);
+      expect(input.expectedStatusRevision).toBe(7+index);
+      if(index===0)expect(input.accepted).toBe(true);
+      else{
+        expect(input.expectedStatus).toBe(steps[index]);
+        expect(input.nextStatus).toBe(steps[index+1]);
+      }
+      index++;
+      return {ok:true,status:200,json:async()=>({result:{data:superjson.serialize({
+        id:100,status:steps[index],statusRevision:7+index
+      })}})};
+    });
+    vi.stubGlobal("fetch",transport);
+    let ack=await api.respond(8,100,true,7) as {statusRevision:number};
+    for(let i=1;i<steps.length-1;i++){
+      ack=await api.transition(8,100,steps[i],steps[i+1],"Registro de teste",ack.statusRevision) as {statusRevision:number};
+    }
+    expect(ack).toEqual({id:100,status:"concluida",statusRevision:12});
+    expect(transport).toHaveBeenCalledTimes(5);
+  });
 });
