@@ -7,6 +7,11 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Intent;
+import android.content.Context;
+import android.content.BroadcastReceiver;
+import android.content.IntentFilter;
+import android.os.PowerManager;
+import android.os.SystemClock;
 import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
 import android.location.Location;
@@ -28,6 +33,75 @@ public final class AxeLocationLabService extends Service implements LocationList
     private static volatile boolean running = false;
     private static volatile long lastFixAtMillis = 0L;
     private LocationManager locationManager;
+    private static volatile boolean saving;
+    private static volatile String stopReason = "";
+    private long startedNanos;
+    private boolean listening;
+    private int providers;
+    static final int SATELLITE=1, NETWORK=2;
+
+    public static boolean isSaving() { return running && saving; }
+    public static String getStopReason() { return stopReason; }
+
+    static int permittedProviders(boolean fine,boolean coarse,boolean gps,boolean network) {
+        return (fine && gps ? SATELLITE : 0) | ((fine || coarse) && network ? NETWORK : 0);
+    }
+
+    static long intervalMillis(int provider,boolean lowPower) {
+        if (lowPower) return 45_000L;
+        return provider==SATELLITE ? 15_000L : 20_000L;
+    }
+
+    private final BroadcastReceiver changes=new BroadcastReceiver() {
+        @Override public void onReceive(Context context,Intent intent) {
+            if (running) configure();
+        }
+    };
+
+    private void configure() {
+        try {
+            boolean fine=checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED;
+            boolean coarse=checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)==PackageManager.PERMISSION_GRANTED;
+            if (!fine && !coarse) { end("permission"); return; }
+            int next=permittedProviders(fine,coarse,
+                fine && locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER),
+                locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER));
+            if (next==0) { end("provider"); return; }
+            boolean low=getSystemService(PowerManager.class).isPowerSaveMode();
+            if (running && providers==next && saving==low) return;
+            locationManager.removeUpdates(this);
+            if ((next & SATELLITE)!=0)
+                locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER,intervalMillis(SATELLITE,low),low?25f:10f,this);
+            if ((next & NETWORK)!=0)
+                locationManager.requestLocationUpdates(LocationManager.NETWORK_PROVIDER,intervalMillis(NETWORK,low),low?40f:20f,this);
+            providers=next;
+            saving=low;
+            running=true;
+        } catch (SecurityException denied) { end("permission"); }
+          catch (RuntimeException failure) { end("unavailable"); }
+    }
+
+    private void release() {
+        running=false;
+        lastFixAtMillis=0L;
+        providers=0;
+        saving=false;
+        if (listening) {
+            listening=false;
+            try { unregisterReceiver(changes); } catch (IllegalArgumentException ignored) {}
+        }
+        if (locationManager!=null) {
+            try { locationManager.removeUpdates(this); } catch (RuntimeException ignored) {}
+            locationManager=null;
+        }
+        try { stopForeground(true); } catch (RuntimeException ignored) {}
+    }
+
+    private void end(String reason) {
+        stopReason=reason;
+        release();
+        stopSelf();
+    }
 
     public static boolean isRunning() { return running; }
     public static long getLastFixAtMillis() { return lastFixAtMillis; }
@@ -37,20 +111,17 @@ public final class AxeLocationLabService extends Service implements LocationList
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        if (intent == null || ACTION_STOP.equals(intent.getAction())) {
-            stopSelf();
+        if (intent==null || !ACTION_START.equals(intent.getAction()) || !isDebuggable()) {
+            end("");
             return START_NOT_STICKY;
         }
-        if (!ACTION_START.equals(intent.getAction()) || !isDebuggable()) {
-            stopSelf();
-            return START_NOT_STICKY;
-        }
-        // The service MUST be started from a visible Activity, after the
-        // while-in-use GPS permission has already been granted.
         if (!hasLocationPermission()) {
-            stopSelf();
+            end("permission");
             return START_NOT_STICKY;
         }
+        if (running) { configure(); return START_NOT_STICKY; }
+        startedNanos=SystemClock.elapsedRealtimeNanos();
+        stopReason="";
         try {
             createChannel();
             Notification notification = notification();
@@ -60,25 +131,15 @@ public final class AxeLocationLabService extends Service implements LocationList
                 startForeground(NOTIFICATION_ID, notification);
             }
             locationManager = (LocationManager) getSystemService(LOCATION_SERVICE);
-            boolean registered = false;
-            if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-                    && locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
-                locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 15_000L, 10.0f, this);
-                registered = true;
-            }
-            if (locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) {
-                locationManager.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 20_000L, 20.0f, this);
-                registered = true;
-            }
-            if (!registered) {
-                stopSelf();
-                return START_NOT_STICKY;
-            }
-            running = true;
+            IntentFilter filter=new IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED);
+            filter.addAction(LocationManager.PROVIDERS_CHANGED_ACTION);
+            if (Build.VERSION.SDK_INT>=33) registerReceiver(changes,filter,Context.RECEIVER_NOT_EXPORTED);
+            else registerReceiver(changes,filter);
+            listening=true;
+            configure();
             return START_NOT_STICKY;
         } catch (Exception ignored) {
-            // No exception details or coordinates should leak to crash logs.
-            stopSelf();
+            end("unavailable");
             return START_NOT_STICKY;
         }
     }
@@ -86,7 +147,17 @@ public final class AxeLocationLabService extends Service implements LocationList
     @Override
     public void onLocationChanged(Location location) {
         // Timestamp only, never cache or print latitude/longitude.
-        if (location != null && location.hasAccuracy() && location.getAccuracy() <= 500f) {
+        if (!running) return;
+        if (!hasLocationPermission()) { end("permission"); return; }
+        if (location==null || location.getElapsedRealtimeNanos()<startedNanos ||
+            location.getElapsedRealtimeNanos()>SystemClock.elapsedRealtimeNanos()) return;
+        if (LocationManager.GPS_PROVIDER.equals(location.getProvider())) {
+            if ((providers & SATELLITE)==0) return;
+            if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)!=PackageManager.PERMISSION_GRANTED) {
+                configure(); return;
+            }
+        } else if (!LocationManager.NETWORK_PROVIDER.equals(location.getProvider()) || (providers & NETWORK)==0) return;
+        if (location.hasAccuracy() && location.getAccuracy()>=0f && location.getAccuracy() <= 500f) {
             long time = location.getTime();
             long now = System.currentTimeMillis();
             if (time > lastFixAtMillis && time <= now && now - time <= 30_000L) {
@@ -99,29 +170,19 @@ public final class AxeLocationLabService extends Service implements LocationList
 
     @Override
     public void onProviderDisabled(String provider) {
-        if (locationManager != null
-                && !locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)
-                && !locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) {
-            stopSelf();
-        }
+        if (running) configure();
     }
 
     @Override
     public void onTaskRemoved(Intent rootIntent) {
         // In laboratory mode a forced application dismissal ends tracking.
-        stopSelf();
+        end("interrupted");
         super.onTaskRemoved(rootIntent);
     }
 
     @Override
     public void onDestroy() {
-        running = false;
-        lastFixAtMillis = 0L;
-        if (locationManager != null) {
-            try { locationManager.removeUpdates(this); } catch (Exception ignored) {}
-            locationManager = null;
-        }
-        try { stopForeground(true); } catch (Exception ignored) {}
+        release();
         super.onDestroy();
     }
 

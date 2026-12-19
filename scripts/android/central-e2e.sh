@@ -115,7 +115,33 @@ try {
 } finally { await db.end(); }
 NODE
 )
+# Synthetic location-service lifecycle, after Central tests. The app has
+# no background permission. Restore denial even when instrumentation fails.
+(
+  pkg=com.axesistemas.axedespacho
+  restore_lab() {
+    adb shell input keyevent KEYCODE_WAKEUP >/dev/null || true
+    adb shell wm dismiss-keyguard >/dev/null || true
+    adb shell cmd location set-location-enabled true >/dev/null || true
+    adb shell am force-stop "$pkg" >/dev/null
+    adb shell pm revoke "$pkg" android.permission.ACCESS_FINE_LOCATION
+    adb shell pm revoke "$pkg" android.permission.ACCESS_COARSE_LOCATION
+  }
+  trap restore_lab EXIT
+  adb shell am force-stop "$pkg"
+  adb shell cmd location set-location-enabled true
+  adb shell pm grant "$pkg" android.permission.ACCESS_COARSE_LOCATION
+  adb shell pm grant "$pkg" android.permission.ACCESS_FINE_LOCATION
+  adb shell am instrument -w -r -e class "$pkg.AxeGpsLifecycleTest" -e disposableEmulator yes \
+    "$pkg.test/androidx.test.runner.AndroidJUnitRunner" >"$instrument_log" 2>&1
+  if ! grep -Eq 'OK \(1 test\)' "$instrument_log" || ! grep -Eq 'INSTRUMENTATION_CODE: -1' "$instrument_log"; then
+    echo "ANDROID_GPS_LIFECYCLE_FAILED"
+    grep -Eo 'AxeGpsLifecycleTest.java:[0-9]+' "$instrument_log" | head -n 5 || true
+    exit 1
+  fi
+)
+echo "ANDROID_GPS_LIFECYCLE_PASS"
 mkdir -p artifacts/android-emulator-smoke
-printf '{"result":"PASS","api_level":%s,"central_sha":"%s","mobile_sha":"%s","mysql":"8.4","checks":["native_pkce","cancelled_exchange_revocation","keystore_enrollment","nonce_replay","nonce_single_outstanding","rotation","rbac_withdrawal","concurrent_device_revocation","native_family_revocation","rotation_ack_recovery","digest_logout_recovery","connectivity_recovery_generation_fence","gps_lost_ack_cookie_trpc","gps_idempotency","gps_millisecond_order","tenant_denial","logout"],"production_approved":false}\n' \
+printf '{"result":"PASS","api_level":%s,"central_sha":"%s","mobile_sha":"%s","mysql":"8.4","checks":["native_pkce","cancelled_exchange_revocation","keystore_enrollment","nonce_replay","nonce_single_outstanding","rotation","rbac_withdrawal","concurrent_device_revocation","native_family_revocation","rotation_ack_recovery","digest_logout_recovery","connectivity_recovery_generation_fence","gps_lost_ack_cookie_trpc","gps_idempotency","gps_millisecond_order","gps_lab_screen_provider_recovery","tenant_denial","logout"],"production_approved":false}\n' \
   "$API" "$central_head" "$GITHUB_SHA" > artifacts/android-emulator-smoke/central-e2e.json
 echo "ANDROID_CENTRAL_E2E_PASS: API $API; Central $central_head; MySQL 8.4; native auth + cookie GPS lab"

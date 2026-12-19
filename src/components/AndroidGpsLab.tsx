@@ -7,6 +7,8 @@ type LabStatus = {
   running:boolean;
   lastFixAt:number;
   uploadsEnabled:boolean;
+  powerSaving?:boolean;
+  stopReason?:string;
 };
 type LabPlugin = {
   start():Promise<{requested:boolean}>;
@@ -39,6 +41,12 @@ export function AndroidGpsLab() {
   if(!android)return null;
   const fixState=gpsLabDisplayState(status.running,status.lastFixAt,Date.now());
 
+  const reason=status.running?"":({
+    permission:"Permissão de localização indisponível. Autorize o acesso e reinicie o teste.",
+    provider:"Localização indisponível. Ligue a localização e reinicie o teste.",
+    interrupted:"Teste interrompido. Inicie novamente quando desejar.",
+    unavailable:"O Android interrompeu o serviço. Confira as configurações e reinicie o teste."
+  } as Record<string,string>)[status.stopReason??""];
   const refresh=async()=>setStatus(await Lab.status());
   const start=async()=>{
     if(busy)return;
@@ -54,7 +62,7 @@ export function AndroidGpsLab() {
       }
       await Lab.start();
       await refresh();
-      setMessage("Início solicitado. Confira a notificação Android e o estado do serviço.");
+      setMessage("");
     } catch(e) {
       setMessage(e instanceof Error?e.message:"Não foi possível iniciar o teste de GPS.");
     } finally {setBusy(false);}
@@ -65,7 +73,7 @@ export function AndroidGpsLab() {
     try {
       await Lab.stop();
       await refresh();
-      setMessage("Solicitação de encerramento enviada ao Android.");
+      setMessage("");
     } catch(e){
       setMessage(e instanceof Error?e.message:"Não foi possível encerrar o teste.");
     } finally {setBusy(false);}
@@ -97,7 +105,10 @@ export function AndroidGpsLab() {
       <button className="secondary" type="button" onClick={()=>void stop()}
         disabled={busy||!status.running}>Encerrar teste GPS</button>
     </div>
-    {message&&<p className="notice" role="status">{message}</p>}
+    {status.running&&<p className="hint">{status.powerSaving
+      ?"Economia de bateria ativa. Intervalo mínimo solicitado de 45 segundos."
+      :"Intervalos mínimos solicitados de 15 segundos para GPS e 20 segundos para rede."}</p>}
+    {(reason||message)&&<p className="notice" role="status">{reason||message}</p>}
     <p className="hint">
       O rastreamento operacional permanece bloqueado até autenticação nativa,
       autorização da equipe e integração segura à API. Se o aplicativo for encerrado,

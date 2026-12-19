@@ -61,6 +61,8 @@ public final class AxeLocationLabPlugin extends Plugin {
         JSObject result = new JSObject();
         result.put("running", AxeLocationLabService.isRunning());
         result.put("lastFixAt", AxeLocationLabService.getLastFixAtMillis());
+        result.put("powerSaving", AxeLocationLabService.isSaving());
+        result.put("stopReason", AxeLocationLabService.getStopReason());
         result.put("uploadsEnabled", false);
         call.resolve(result);
     }
