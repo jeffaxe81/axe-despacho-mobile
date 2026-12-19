@@ -96,7 +96,8 @@ export function useFieldLocation({enabled,teamId,organizationId,sessionEpoch,inc
         }
         if(isAccessRevoked(cause)&&sameAuthorizedScope())recovery.clear();
         if(stop()){
-          if(sameAuthorizedScope()){
+          // A disposed field screen must not notify its former parent.
+          if(screenCurrent()&&sameAuthorizedScope()){
             if(isAccessRevoked(cause))onAccessRevoked?.();
             else onUnconfirmedTransmission?.(cause);
           }
