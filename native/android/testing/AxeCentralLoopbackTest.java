@@ -128,6 +128,7 @@ public final class AxeCentralLoopbackTest {
             assertTrue(ok("/fixture/confirm",obj("nonce",nonce).put("proof",
                 proof(AxeNativeDeviceKey.signEnrollmentChallenge(nonce,user,org,team)))).getBoolean("pendingApproval"));
             assertTrue(ok("/fixture/approve",obj("deviceId",device)).getBoolean("approved"));
+            boolean[] clearDuringExchange={false};
             boolean[] loseRotationAck={false},loseRevocationBefore={false},loseRevocationAck={false};
             boolean[] loseConfirmBefore={false},loseConfirmAck={false},invalidateConfirmGeneration={false};
             AxeNativeLabTransport transport=new AxeNativeLabTransport(context,(path,body)->{
@@ -164,6 +165,10 @@ public final class AxeCentralLoopbackTest {
                         invalidateConfirmGeneration[0]=false;
                         AxeNativeSessionVault.clear(context);
                     }
+                }
+                if(path.equals(NATIVE+"/exchange")&&reply.status==200&&clearDuringExchange[0]){
+                    clearDuringExchange[0]=false;
+                    AxeNativeSessionVault.clear(context);
                 }
                 if(firstExchange)noteExchangeReply(reply);
                 if(path.equals(NATIVE+"/session/rotate")&&reply.status==200&&loseRotationAck[0]){
@@ -233,6 +238,32 @@ public final class AxeCentralLoopbackTest {
             assertTrue(AxeNativeBoundSession.retryPendingLogout(context,transport));
             assertFalse(AxeNativeBoundSession.retryPendingLogout(context,transport));
             assertEquals(0,ok("/fixture/evidence",new JSONObject()).getInt("activeSessions"));
+            // A local cancellation races the real HTTP 200 from Central.
+            // Also exercise a network loss before the compensating revocation.
+            for(boolean disconnected:new boolean[]{false,true}){
+                clearDuringExchange[0]=true;
+                loseConfirmBefore[0]=disconnected;
+                try(AxeNativePkceAttempt attempt=AxeNativePkceAttempt.create(REDIRECT,ISSUER,SystemClock.elapsedRealtime())){
+                    JSONObject grant=ok("/fixture/authorize",obj("deviceId",device).put("codeChallenge",attempt.challenge()).put("state",attempt.state()));
+                    String callback=REDIRECT+"?code="+grant.getString("code")+"&state="+attempt.state()+
+                        "&iss="+URLEncoder.encode(ISSUER,"UTF-8");
+                    fails(()->AxeNativeBoundSession.complete(context,attempt,callback,SystemClock.elapsedRealtime(),device,user,org,team,transport));
+                    assertFalse(clearDuringExchange[0]);
+                    assertFalse(loseConfirmBefore[0]);
+                    assertFalse(AxeNativeSessionVault.hasEncryptedData(context));
+                    assertEquals(disconnected?1:0,ok("/fixture/evidence",new JSONObject()).getInt("activeSessions"));
+                    if(disconnected){
+                        try{
+                            AxeNativeBoundSession.complete(context,attempt,callback,SystemClock.elapsedRealtime(),device,user,org,team,transport);
+                            fail("Pending cleanup must block login");
+                        }catch(IllegalStateException blocked){assertEquals("Confirmação de saída pendente.",blocked.getMessage());}
+                        assertTrue(AxeNativeBoundSession.retryPendingLogout(context,transport));
+                    }
+                    assertFalse(AxeNativeBoundSession.retryPendingLogout(context,transport));
+                    assertEquals(0,ok("/fixture/evidence",new JSONObject()).getInt("activeSessions"));
+                    fails(()->AxeNativeBoundSession.complete(context,attempt,callback,SystemClock.elapsedRealtime(),device,user,org,team,transport));
+                }
+            }
             // Fresh PKCE after recovery, then explicit logout even after RBAC
             // withdrawal. Reauthorize only after restoring current scope.
             for(int phase=0;phase<2;phase++){

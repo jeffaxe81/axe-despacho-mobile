@@ -240,6 +240,7 @@ jobs:
             assert.equal(e.production_approved,false);
             assert(Array.isArray(e.checks) && e.checks.includes("native_pkce") && e.checks.includes("gps_lost_ack_cookie_trpc") && e.checks.includes("nonce_single_outstanding") && e.checks.includes("native_family_revocation") && e.checks.includes("rotation_ack_recovery") && e.checks.includes("digest_logout_recovery")&&e.checks.includes("connectivity_recovery_generation_fence"));
             assert(e.checks.includes("gps_millisecond_order"));
+            assert(e.checks.includes("cancelled_exchange_revocation"));
             console.log("ANDROID_CENTRAL_E2E_EVIDENCE_VERIFIED API "+e.api_level);
           '
       - name: Save synthetic emulator evidence

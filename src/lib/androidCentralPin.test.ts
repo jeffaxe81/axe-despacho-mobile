@@ -10,6 +10,8 @@ describe("Android Central E2E candidate identity",()=>{
     expect(pins).toHaveLength(1);
     expect(workflow).toContain('ref: ${{ env.EXPECTED_CENTRAL_SHA }}');
     expect(workflow).toContain('assert.equal(e.central_sha,process.env.EXPECTED_CENTRAL_SHA)');
+    expect(workflow).toContain('e.checks.includes("cancelled_exchange_revocation")');
+    expect(shell).toContain('"cancelled_exchange_revocation"');
     expect(workflow).toContain('e.checks.includes("nonce_single_outstanding")');
     expect(workflow).toContain('e.checks.includes("native_family_revocation")');
     expect(workflow).toContain('e.checks.includes("rotation_ack_recovery")');

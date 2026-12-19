@@ -78,17 +78,33 @@ final class AxeNativeBoundSession {
     static synchronized void complete(Context context,AxeNativePkceAttempt attempt,String callback,long elapsedNow,
         String approvedDevice,long userId,long orgId,long teamId,Transport transport){
         debugOnly(context);
+        if(!(transport instanceof RevocationRecoveryTransport))
+            throw new IllegalStateException("Transporte sem confirmação de revogação.");
         if(currentReceipt()!=null)throw new IllegalStateException("Confirmação de saída pendente.");
         Object generation=AxeNativeSessionVault.currentWriteGeneration();
         attempt.consumeForExchange(callback,elapsedNow,(code,verifier)->{
             AxeNativeDeviceKey.Proof proof=AxeNativeDeviceKey.signPkceExchange(code,verifier,userId,orgId,teamId);
             if(!proof.deviceId.equals(approvedDevice))throw new IllegalStateException("Dispositivo divergente.");
+            if(generation!=AxeNativeSessionVault.currentWriteGeneration())
+                throw new IllegalStateException("Autorização local cancelada.");
             byte[] material=null;
             try{
                 material=transport.exchange(code,verifier,proof);
                 handle(material);
-                if(!AxeNativeSessionVault.storeIfGeneration(context,generation,material))
-                    throw new IllegalStateException("Sessão local alterada durante a autorização.");
+                try {
+                    if(!AxeNativeSessionVault.storeIfGeneration(context,generation,material))
+                        throw new IllegalStateException("Sessão local alterada durante a autorização.");
+                } catch(Exception notStored) {
+                    // Central has already issued a session. Close exactly that
+                    // family without writing over a newer vault generation.
+                    AxeNativeDeviceKey.Proof revoke=AxeNativeDeviceKey.signRevocation(handle(material),userId,orgId,teamId);
+                    if(!approvedDevice.equals(revoke.deviceId))throw notStored;
+                    recordReceipt(material,revoke);
+                    // If unreachable, keep only the existing short-lived digest
+                    // receipt for explicit recovery. Never retry the exchange.
+                    retryPendingLogout(context,(RevocationRecoveryTransport)transport);
+                    throw notStored;
+                }
             }finally{if(material!=null)Arrays.fill(material,(byte)0);}
         });
     }
@@ -173,8 +189,10 @@ final class AxeNativeBoundSession {
             String fingerprint=AxeNativeDeviceProof.fingerprint(java.util.Base64.getUrlDecoder().decode(spki));
             if(!approvedDevice.equals(fingerprint))throw new IllegalStateException("Dispositivo divergente.");
             String nonce=transport.challenge(material,spki);
+            if(generation!=AxeNativeSessionVault.currentWriteGeneration())return false;
             AxeNativeDeviceKey.Proof proof=AxeNativeDeviceKey.signSessionProbe(credential,nonce,userId,orgId,teamId);
             if(!proof.deviceId.equals(approvedDevice))throw new IllegalStateException("Dispositivo divergente.");
+            if(generation!=AxeNativeSessionVault.currentWriteGeneration())return false;
             boolean authorized=transport.probe(material,nonce,proof);
             // A successful response is only relevant to the session that started it.
             return authorized && generation==AxeNativeSessionVault.currentWriteGeneration();
