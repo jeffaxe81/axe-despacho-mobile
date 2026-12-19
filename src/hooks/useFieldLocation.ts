@@ -10,9 +10,10 @@ import {appendGpsQualitySample,type GpsQualitySample} from "../lib/gpsQualityInt
 export { shouldTransmitLocation, validLocation, shouldAttemptFreshLocation } from "../lib/gpsAttemptLedger";
 
 type Args = { enabled:boolean; teamId:number|null|undefined; organizationId:number|null; sessionEpoch?:SessionEpoch; incidentId?:number|null;
-  onAccessRevoked?:()=>void; onUnconfirmedTransmission?:(cause:unknown)=>void };
-export function useFieldLocation({enabled,teamId,organizationId,sessionEpoch,incidentId,onAccessRevoked,onUnconfirmedTransmission}:Args) {
+  onWatchFailed?:()=>void; onAccessRevoked?:()=>void; onUnconfirmedTransmission?:(cause:unknown)=>void };
+export function useFieldLocation({enabled,teamId,organizationId,sessionEpoch,incidentId,onWatchFailed,onAccessRevoked,onUnconfirmedTransmission}:Args) {
   const [status,setStatus]=useState<"idle"|"requesting"|"sharing"|"error">("idle");
+  const [watchReady,setWatchReady]=useState(false);
   const [message,setMessage]=useState("");
   // Expose quality only; an ambiguous write may use the bounded private RAM slot below.
   const [accuracyMeters,setAccuracyMeters]=useState<number|null>(null);
@@ -46,6 +47,7 @@ export function useFieldLocation({enabled,teamId,organizationId,sessionEpoch,inc
     };
   },[recovery]);
   useEffect(()=>{
+    setWatchReady(false);
     const screen=lifetime.current;
     const screenCurrent=()=>screen!==null&&lifetime.current===screen;
     const generation=++requestRef.current;
@@ -103,7 +105,7 @@ export function useFieldLocation({enabled,teamId,organizationId,sessionEpoch,inc
           }
           return;
         }
-        stopped=true;
+        stopped=true;setWatchReady(false);
         if(watchId){void Geolocation.clearWatch({id:watchId}).catch(()=>{});watchId=undefined;}
         setAccuracyMeters(null);setMeasuredAt(null);setStatus("error");
         if(isAccessRevoked(cause)){
@@ -118,6 +120,7 @@ export function useFieldLocation({enabled,teamId,organizationId,sessionEpoch,inc
     // Explicit action only, after the parent freshly validates Central and
     // the user re-enables foreground sharing. Consume BEFORE dispatch.
     retryRef.current=()=>{
+      if(watchId===undefined)return;
       if(stop()||!networkAvailable()||!scopeCurrent()||!recovery.has(recoveryScope,Date.now()))return;
       const ticket=transmissionGate.tryAcquire();if(ticket===null)return;
       const capture=recovery.take(recoveryScope,Date.now());
@@ -127,7 +130,19 @@ export function useFieldLocation({enabled,teamId,organizationId,sessionEpoch,inc
         ticket,recovery.snapshot(),false);
     };
 
-    void Geolocation.watchPosition({ enableHighAccuracy:true, timeout:20_000, maximumAge:0 },(position,error)=>{
+    const failWatch=()=>{
+      if(stop())return;
+      stopped=true;
+      retryRef.current=()=>{};
+      setWatchReady(false);
+      if(watchId!==undefined){void Geolocation.clearWatch({id:watchId}).catch(()=>{});watchId=undefined;}
+      setAccuracyMeters(null);setMeasuredAt(null);setStatus("error");
+      setMessage("Não foi possível iniciar o GPS. Verifique a permissão e reative o compartilhamento.");
+      onWatchFailed?.();
+    };
+    const startWatch=async()=>Geolocation.watchPosition({ enableHighAccuracy:true, timeout:20_000, maximumAge:0 },(position,error)=>{
+      if(stop())return;
+      if(error&&(error.code===1||error.code==="OS-PLUG-GLOC-0003")){failWatch();return;}
       if(stop()||!networkAvailable()) return;
       if(error){
         setAccuracyMeters(null);setMeasuredAt(null);
@@ -189,22 +204,18 @@ export function useFieldLocation({enabled,teamId,organizationId,sessionEpoch,inc
       const capture=captureId?{latitude:point.latitude,longitude:point.longitude,
         accuracyMeters:point.accuracy,capturedAtMs:point.timestamp,captureId}:null;
       submit(capture,point,ticket,recovery.snapshot(),true);
-    }).then(id=>{
-      if(stop())void Geolocation.clearWatch({id}).catch(()=>{});
-      else watchId=id;
-    }).catch((cause:unknown)=>{
-      if(stop())return;
-      setAccuracyMeters(null);setMeasuredAt(null);
-      setStatus("error");
-      setMessage(cause instanceof Error?cause.message:"Não foi possível iniciar GPS.");
     });
+    void startWatch().then(id=>{
+      if(stop())void Geolocation.clearWatch({id}).catch(()=>{});
+      else {watchId=id;setWatchReady(true);}
+    }).catch(failWatch);
     return ()=>{
       stopped=true;
       retryRef.current=()=>{};
       if(watchId)void Geolocation.clearWatch({id:watchId}).catch(()=>{});
       setStatus("idle");
     };
-  },[enabled,teamId,organizationId,sessionEpoch,incidentId,onAccessRevoked,onUnconfirmedTransmission,attemptLedger,transmissionGate,recovery]);
-  return {status,message,accuracyMeters,measuredAt,qualityHistory,pendingRecovery,
+  },[enabled,teamId,organizationId,sessionEpoch,incidentId,onWatchFailed,onAccessRevoked,onUnconfirmedTransmission,attemptLedger,transmissionGate,recovery]);
+  return {status,message,watchReady,accuracyMeters,measuredAt,qualityHistory,pendingRecovery,
     retryPending:()=>retryRef.current(),discardPending:()=>recovery.clear()};
 }

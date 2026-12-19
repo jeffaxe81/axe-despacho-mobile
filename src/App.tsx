@@ -149,7 +149,12 @@ export default function App() {
   const recoveryIncidentId=foreground&&canField&&!logoutPending&&gpsBinding&&
     gpsBinding.organizationId===orgId&&gpsBinding.teamId===user?.teamId&&
     sessionEpoch.isAuthorizedScope(gpsBinding.authorization)?gpsBinding.incidentId:null;
+  const onWatchFailed=useCallback(()=>{
+    setSharing(false);
+    setMessage("GPS indisponível. Verifique a permissão de localização e reative o compartilhamento.");
+  },[]);
   const location=useFieldLocation({
+    onWatchFailed,
     enabled:canSendGPS&&recoveryIncidentId!==null,teamId:user?.teamId,organizationId:orgId,sessionEpoch,
     incidentId:recoveryIncidentId,
     onAccessRevoked:onLocationAccessRevoked,onUnconfirmedTransmission:onLocationUnconfirmed
@@ -603,7 +608,7 @@ export default function App() {
             <label className="toggle"><input type="checkbox" checked={sharing&&controlsEnabled} disabled={!controlsEnabled||active.length!==1} onChange={e=>{if(!e.target.checked)location.discardPending();setSharing(e.target.checked);}}/>Compartilhar localização enquanto o aplicativo estiver ativo</label>
             {location.pendingRecovery&&<div role="status" className="location-message">
               <p>Há um envio GPS sem confirmação, válido por até 30 segundos. Valide a central e reative o compartilhamento antes de tentar novamente.</p>
-              <button type="button" disabled={!canSendGPS} onClick={location.retryPending}>Confirmar nova tentativa</button>{" "}
+              <button type="button" disabled={!canSendGPS||!location.watchReady} onClick={location.retryPending}>Confirmar nova tentativa</button>{" "}
               <button type="button" onClick={location.discardPending}>Descartar</button>
             </div>}
             <Suspense fallback={<p role="status">Carregando…</p>}><GpsPrecisionMonitor active={canSendGPS} accuracyMeters={location.accuracyMeters}
