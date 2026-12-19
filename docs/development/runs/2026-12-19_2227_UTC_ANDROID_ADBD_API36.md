@@ -16,3 +16,6 @@ O helper anterior usava `tr -d '\r[:space:]'`: a saída inválida `20 00` era no
 
 ## Homologação remota
 [50547843476](https://github.com/jeffaxe81/axe-despacho-mobile/actions/runs/50547843476) no SHA `a8fa8066da42034704128e39e1a83af3175bbe17` IN_PROGRESS na consulta de 22:27 UTC, incluindo novo step de recuperação; acompanhar especificamente API 36, exigir `ANDROID_CENTRAL_ADBD_SHELL_UID_CONFIRMED` e `ANDROID_CENTRAL_E2E_PASS: API 36`, com GPS/lifecycle e evidência JSON, além dos demais jobs. Sem nova aprovação de produção; nenhum deploy/merge. Main preservada.
+
+## Adendo: APK e teste ADB em runner real
+[Job 155970007594](https://github.com/jeffaxe81/axe-despacho-mobile/actions/runs/50547843476/job/155970007594) SUCCESS: `ANDROID_ADBD_UID_TRANSITION_CHECK_PASS` às 22:27:52 UTC, testes whitespace_uid/multiline_uid/transient_first_uid PASS, Vitest 3760 PASS às 22:28:04 e BUILD SUCCESSFUL às 22:29:52. APK construído com sucesso no SHA a8fa8066da42034704128e39e1a83af3175bbe17. APIs 34/35 em andamento, job API 36 155970744601 ainda queued na consulta; não confundir APK/regras de mock com aprovação do emulador real.
