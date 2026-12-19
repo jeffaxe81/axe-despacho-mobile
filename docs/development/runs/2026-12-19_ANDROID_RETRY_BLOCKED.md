@@ -1,0 +1,2 @@
+# Tentativa de reexecução — 2026-12-19
+Workflow 50501197238: chamada de reexecução de jobs falhos retornou HTTP 403, This workflow run cannot be retried. Nenhum job novo confirmado. Ambiente local consultado sem executáveis docker, mysql, mysqld ou adb no PATH. MySQL 8.4 real e Android API 34/35/36 continuam BLOCKED neste ambiente; homologação PENDING. Nenhuma falha funcional nova comprovada; nenhum código alterado. Necessário runner autorizado com Docker e emuladores ou nova execução CI autorizada. Main e produção não modificadas.
