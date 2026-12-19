@@ -1,6 +1,6 @@
 import {afterEach,describe,expect,it,vi} from "vitest";
 import {Capacitor} from "@capacitor/core";
-import {api,ApiError} from "./api";
+import {api,ApiError,ClosureFormError} from "./api";
 import {isAccessRevoked} from "./sessionAccess";
 afterEach(()=>{vi.unstubAllGlobals();vi.restoreAllMocks();});
 describe("Frente 09 — mensagens de API sem segredos nem dados de outro tenant",()=>{
@@ -67,4 +67,16 @@ describe("redação de mensagens RPC não relacionadas à autenticação",()=>{
       expect((failure as Error).message).not.toMatch(/SECRET|tenant=99|SQL|password/);
       expect(fetchMock).toHaveBeenCalledTimes(1);
     });
+});
+
+it("identifica a pendência apenas no encerramento com HTTP 412 e código esperado",async()=>{
+  vi.stubGlobal("window",{location:{origin:"https://central.example"}});
+  vi.spyOn(Capacitor,"isNativePlatform").mockReturnValue(false);
+  const send=vi.fn().mockResolvedValue({
+    ok:false,status:412,json:async()=>({error:{json:{message:"SECRET",data:{code:"PRECONDITION_FAILED"}}}}),
+  });
+  vi.stubGlobal("fetch",send);
+  await expect(api.transition(10,123,"em_atendimento","concluida","Fim",7)).rejects.toBeInstanceOf(ClosureFormError);
+  await expect(api.transition(10,123,"em_atendimento","pausada","Pausa",7)).rejects.not.toBeInstanceOf(ClosureFormError);
+  expect(send).toHaveBeenCalledTimes(2);
 });

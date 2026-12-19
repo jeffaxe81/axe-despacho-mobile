@@ -1,7 +1,7 @@
 import { Capacitor } from "@capacitor/core";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { incidentDraftKey } from "./lib/incidentDraft";
-import { api } from "./lib/api";
+import { api, ClosureFormError } from "./lib/api";
 import { activeAssigned, isFieldUser, statusLabels } from "./lib/contracts";
 import type { Access, AssignmentRow, FieldUser, IncidentStatus, TenantSelection } from "./lib/contracts";
 import { agentOfflineKey, discardStoredAssignmentSummaries, loadAuthorizedAssignmentSnapshot, saveLastAuthorizedAssignments } from "./lib/agentOffline";
@@ -451,7 +451,7 @@ export default function App() {
           setRows([]);setTotalOccurrences(0);setActiveCount(0);setSelectedId(null);
           discardOfflineSummary();setDraft(null);
         }
-        setMessage("Resultado da ação não confirmado. Consulte a central antes de tentar novamente.");
+        setMessage(cause instanceof ClosureFormError ? cause.message : "Resultado da ação não confirmado. Consulte a central antes de tentar novamente.");
       }
     } finally {
       // Scope changes invalidate results, but do not transfer command ownership.

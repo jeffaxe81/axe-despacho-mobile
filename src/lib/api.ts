@@ -7,6 +7,9 @@ import {validLocation} from "./gpsAttemptLedger";
 export class ApiError extends Error {
   constructor(message:string, public readonly code:string = "UNKNOWN") { super(message); this.name = "ApiError"; }
 }
+export class ClosureFormError extends ApiError {
+  constructor(){super("Conclusão bloqueada. Regularize o formulário obrigatório na central e atualize os dados.","FORM_REQUIRED");}
+}
 type RpcErrorShape = { message?:string; json?:{ message?:string; data?:{ code?:string } }; data?:{ code?:string } };
 type RpcEnvelope = { result?:{data?:unknown}; error?:RpcErrorShape };
 
@@ -116,6 +119,10 @@ async function rpc<T>(method:"GET"|"POST",path:string,input?:unknown,organizatio
         : (nested!==undefined&&!validCode(nested))||(flat!==undefined&&!validCode(flat)) ? "INVALID_RESPONSE"
         : nested!==undefined&&flat!==undefined&&nested!==flat ? "INVALID_RESPONSE"
         : validCode(nested) ? nested : validCode(flat) ? flat : "RPC_ERROR";
+      if(response.status===412 && code==="PRECONDITION_FAILED" && method==="POST" &&
+        path==="incidents.transition" && (input as {nextStatus?:unknown})?.nextStatus==="concluida"){
+        throw new ClosureFormError();
+      }
       // Remote messages may contain database details or data from another tenant.
       // Display only local, bounded messages, even for non-authentication errors.
       const safeMessage = ["401","UNAUTHORIZED","UNAUTHENTICATED","SESSION_EXPIRED"].includes(code)
