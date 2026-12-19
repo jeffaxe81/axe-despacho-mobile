@@ -16,6 +16,10 @@ on:
       - '.github/workflows/android-debug.yml'
   push:
     branches: [main, "integration/master-30-frentes"]
+    # Development evidence updates do not change the APK or emulator inputs.
+    # Keep Mobile quality (including evidence audit) on those pushes.
+    paths-ignore:
+      - 'docs/development/**'
   workflow_dispatch:
 permissions:
   contents: read
