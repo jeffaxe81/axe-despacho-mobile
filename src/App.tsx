@@ -19,7 +19,7 @@ import { markPendingLogout,hasPendingLogout,clearPendingLogout,assertSessionFenc
 import { loadVerifiedTeamSnapshot } from "./lib/teamSnapshot";
 import { isAccessRevoked, shouldDiscardAssignmentSnapshot } from "./lib/sessionAccess";
 import { SessionEpoch } from "./lib/sessionEpoch";
-import { FIELD_REFRESH_INTERVAL_MS,isFieldSnapshotFresh,offlineSummaryVerificationTime,shouldQueryLiveAssignments,timeSinceVerification } from "./lib/clientFreshness";
+import { FIELD_REFRESH_INTERVAL_MS,isFieldSnapshotFresh,operationalFieldVerificationTime,shouldQueryLiveAssignments,timeSinceVerification } from "./lib/clientFreshness";
 import {fieldOperationalState} from "./lib/fieldOperationalState";
 const GpsPrecisionMonitor = lazy(() => import("./components/GpsPrecisionMonitor").then(m => ({default:m.GpsPrecisionMonitor})));
 const GpsQualityAssistant = lazy(() => import("./components/GpsQualityAssistant").then(m => ({default:m.GpsQualityAssistant})));
@@ -51,6 +51,10 @@ export default function App() {
     catch { return true; } // refuse a session when logout state is unreadable
   });
   const [lastVerifiedAt,setLastVerifiedAt]=useState<number|null>(null);
+  // Bind the timestamp and rendered incidents to the epoch which actually
+  // verified them. A fresh epoch created by a network/scope event is not a
+  // substitute for a new verified snapshot before React commits its updates.
+  const [verifiedSnapshotEpoch,setVerifiedSnapshotEpoch]=useState<symbol|null>(null);
   const [clock,setClock]=useState(Date.now());
   const [refreshSequence,setRefreshSequence]=useState(0);
   const [totalOccurrences,setTotalOccurrences]=useState(0);
@@ -93,7 +97,8 @@ export default function App() {
     visibleRows.find(r=>r.incident.status==="despachada") ?? visibleRows[0];
   const draftKey=incidentDraftKey(orgId,user,selected?.incident);
   const note=draft && draft.key===draftKey ? draft.text : "";
-  const recentlyVerified=isFieldSnapshotFresh(lastVerifiedAt,clock);
+  const recentlyVerified=verifiedSnapshotEpoch!==null&&
+    sessionEpoch.isOperational(verifiedSnapshotEpoch)&&isFieldSnapshotFresh(lastVerifiedAt,clock);
   const controlsEnabled=Boolean(!native && !logoutPending && canField && online && foreground && recentlyVerified && !mustValidate && !working && !conflict);
   const operationState=fieldOperationalState({
     native,logoutPending,online,foreground,authorized:canField,
@@ -305,6 +310,7 @@ export default function App() {
         setActiveCount(result.activeCount);
         setClock(Date.now());
         setLastVerifiedAt(Date.now());
+        setVerifiedSnapshotEpoch(ticket);
         setMustValidate(false);
         setMessage(current=>current.startsWith("Atualizando as ocorrências") ||
           current.startsWith("Não foi possível validar as atribuições") ? "" : current);
@@ -412,8 +418,12 @@ export default function App() {
     }
   }
   async function command(fn:()=>Promise<unknown>) {
-    const previousTicket=sessionEpoch.snapshot();
-    if(!controlsEnabled || commandOwner.current!==null || !sessionEpoch.isOperational(previousTicket))return;
+    // Do not rely solely on previously rendered controls: the authorization
+    // epoch, browser connectivity, visibility or wall clock may have changed.
+    if(commandOwner.current!==null || operationalFieldVerificationTime(
+      controlsEnabled,!document.hidden,networkAvailable(),lastVerifiedAt,Date.now(),
+      verifiedSnapshotEpoch,sessionEpoch
+    )===null)return;
     const owner=Symbol("field-command");
     commandOwner.current=owner;
     // Fence an already in-flight poll synchronously, before React effect cleanup.
@@ -438,6 +448,7 @@ export default function App() {
       setTotalOccurrences(updated.total);
       setActiveCount(updated.activeCount);
       setLastVerifiedAt(Date.now());setClock(Date.now());
+      setVerifiedSnapshotEpoch(ticket);
       setMustValidate(false);
       setDraft(null);
       setMessage("Ação registrada. Situação atualizada com dados do servidor.");
@@ -462,8 +473,10 @@ export default function App() {
     }
   }
   function saveSummary() {
-    const verifiedAt=offlineSummaryVerificationTime(controlsEnabled,!document.hidden,lastVerifiedAt,Date.now());
-    if(!scope || verifiedAt===null || !sessionEpoch.isOperational(sessionEpoch.snapshot()))return;
+    const verifiedAt=operationalFieldVerificationTime(
+      controlsEnabled,!document.hidden,networkAvailable(),lastVerifiedAt,Date.now(),
+      verifiedSnapshotEpoch,sessionEpoch);
+    if(!scope || verifiedAt===null)return;
     try {
       const key=agentOfflineKey(scope,"list");
       if(invalidatedSummaries.current.has(key) &&
