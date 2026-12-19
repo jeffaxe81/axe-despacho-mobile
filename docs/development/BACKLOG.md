@@ -13,3 +13,6 @@ IDs iniciais deste registro; reconciliar com registros anteriores antes de expan
 Mobile 8c69cd24f8d36cc157a4ade754ddd9686fadf9cf · [Qualidade](https://github.com/jeffaxe81/axe-despacho-mobile/actions/runs/50521711350) PASS (3734 testes) · [Android](https://github.com/jeffaxe81/axe-despacho-mobile/actions/runs/50521711345) PASS no laboratório, APIs 34/35/36, MySQL 8.4 e GPS com precisão de 1 ms. [Relatório](runs/2026-12-19_180303_UTC_F04_GPS.md).
 
 Os itens 1 a 3 continuam abertos apenas quanto ao escopo adicional não coberto pelo ensaio. PENDING: medição em aparelho físico, login institucional fora do laboratório, cenários de despacho em campo e regressão concorrente completa. Produção NO-GO.
+
+## 2026-12-19 · PWA integrada
+[AXD-TEST-000005](runs/2026-12-19_190716_UTC_F05_PWA.md) PASS em Chrome com Mobile a8afc339c3c7, Central f4cafc2e4838 e MySQL 8.4.13. Verificado o ciclo desde o aceite até a conclusão, inclusive descarte de rascunho após alteração externa. Despacho preparado pelo backend. Android nativo permanece em laboratório. Produção NO-GO. Pendências de AXD-REQ-000003: formulário obrigatório, interrupção de rede durante comando e observação em campo.
