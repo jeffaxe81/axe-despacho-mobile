@@ -155,6 +155,7 @@ NODE
       echo "GPS_UNEXPECTED_SERVICE"; exit 1
     fi
   }
+  source scripts/android/gps-process.sh
   for scenario in force_stop permission_loss; do
     echo "GPS_ACTIVE_CASE $scenario"
     adb shell am force-stop "$pkg"
@@ -173,8 +174,7 @@ NODE
     grep -q 'gps_lab=ACTIVE_READY' "$instrument_log" || { echo "GPS_ACTIVE_START_FAILED"; exit 1; }
     state="$(gps_dump)"
     grep -Eq 'ServiceRecord\{[^}]*AxeLocationLabService' <<<"$state" || { echo "GPS_NOT_ACTIVE"; exit 1; }
-    original="$(adb shell pidof "$pkg" | tr -d '\r[:space:]')"
-    [[ "$original" =~ ^[0-9]+$ ]]
+    original="$(gps_pid)" || { echo GPS_INITIAL_PID_UNKNOWN; exit 1; }
     if [[ "$scenario" == force_stop ]]; then
       adb shell am force-stop "$pkg"
       [[ -z "$(adb shell pidof "$pkg" || true)" ]] || { echo "GPS_PROCESS_STILL_RUNNING"; exit 1; }
@@ -196,10 +196,8 @@ NODE
     # proving the service stopped independently may we clean up the runner.
     adb shell am force-stop "$pkg"
     wait "$runner" || true
-    adb shell am start -W -n "$pkg/.MainActivity" >/dev/null
-    sleep 3
-    relaunched="$(adb shell pidof "$pkg" | tr -d '\r[:space:]')"
-    [[ "$relaunched" =~ ^[0-9]+$ && "$relaunched" != "$original" ]]
+    adb shell am start -W -n "$pkg/.MainActivity" >/dev/null || { echo GPS_RELAUNCH_FAILED; exit 1; }
+    gps_relaunched "$original"
     assert_stopped
     echo "ANDROID_GPS_INTERRUPTION_PASS $scenario"
   done
