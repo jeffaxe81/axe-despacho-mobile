@@ -53,6 +53,10 @@ describe("GPS recovery only after fresh consent in the same work scope",()=>{
     const online=render(epoch,true,11);
     expect(online.pendingRecovery).toBe(true);
     expect(mock.record).toHaveBeenCalledTimes(1);
+    // Re-enabling sharing is insufficient until watchPosition resolves.
+    online.retryPending();
+    expect(mock.record).toHaveBeenCalledTimes(1);
+    await new Promise<void>(resolve=>setImmediate(resolve));
     // The physical network disappears before React processes the offline
     // event. The explicit retry must not consume the exact pending UUID.
     vi.stubGlobal("navigator",{onLine:false});
