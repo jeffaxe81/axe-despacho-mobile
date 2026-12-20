@@ -3,6 +3,7 @@ import { validateAssignmentResult } from "./assignmentValidation";
 import type { AssignmentResult, AssignmentRow } from "./contracts";
 
 export const FIELD_ACTIVE_STATUSES = ["aceita", "em_atendimento", "pausada"] as const;
+export const TEAM_SNAPSHOT_PAGE_SIZE = 100;
 export type FieldActiveStatus = typeof FIELD_ACTIVE_STATUSES[number];
 export type TeamSnapshot = AssignmentResult & { activeCount: number };
 export type FetchAssignments = (status?:FieldActiveStatus, signal?:AbortSignal)=>Promise<unknown>;
@@ -22,7 +23,7 @@ function sameIncident(a:AssignmentRow,b:AssignmentRow):boolean {
 }
 
 /**
- * The first unfiltered page can contain 50 closed/historical incidents while
+ * The first unfiltered page can contain 100 closed/historical incidents while
  * another active incident is on page 2+. Check separate server-side status
  * totals for ALL three active states before enabling operations or GPS.
  *
@@ -43,7 +44,7 @@ export async function loadVerifiedTeamSnapshot(
   if(signal?.aborted)throw new ApiError("Consulta cancelada.","ABORTED");
 
   const main=validateAssignmentResult(rawMain,teamId);
-  if(main.rows.length !== Math.min(50,main.total)){
+  if(main.rows.length !== Math.min(TEAM_SNAPSHOT_PAGE_SIZE,main.total)){
     invalid("A central devolveu uma primeira página incompleta da equipe.");
   }
   const statuses=rawActive.map((payload,index)=>{
@@ -52,9 +53,9 @@ export async function loadVerifiedTeamSnapshot(
     if(verified.rows.some(row=>row.incident.status!==expected)) {
       invalid("A central misturou situações de ocorrências no filtro ativo.");
     }
-    // A first page of at most 50 cannot be short unless the result count
+    // A first page of at most 100 cannot be short unless the result count
     // actually matches; otherwise the central's pagination is inconsistent.
-    if(verified.rows.length !== Math.min(50,verified.total)){
+    if(verified.rows.length !== Math.min(TEAM_SNAPSHOT_PAGE_SIZE,verified.total)){
       invalid("A central devolveu uma página incompleta de ocorrências ativas.");
     }
     return verified;
@@ -74,7 +75,7 @@ export async function loadVerifiedTeamSnapshot(
   // If the whole team fits in one page, filtered active incidents MUST
   // already be present in that same page. A fabricated/stale extra active row
   // cannot be treated as an authorized assignment in this case.
-  if(main.total<=50 && activeRows.some(row=>!seen.has(row.incident.id))){
+  if(main.total<=TEAM_SNAPSHOT_PAGE_SIZE && activeRows.some(row=>!seen.has(row.incident.id))){
     invalid("Filtro ativo retornou ocorrência ausente da listagem completa da equipe.");
   }
   for(const row of main.rows){
@@ -83,11 +84,11 @@ export async function loadVerifiedTeamSnapshot(
       invalid("A ocorrência mudou durante a validação de equipe.");
     }
     if(FIELD_ACTIVE_STATUSES.some(status=>status===row.incident.status) &&
-       !filtered && activeCount<=50){
+       !filtered && activeCount<=TEAM_SNAPSHOT_PAGE_SIZE){
       invalid("Ocorrência ativa não encontrada nos filtros de validação.");
     }
   }
-  // Ensure an active incident beyond the first 50 historical rows is
+  // Ensure an active incident beyond the first 100 historical rows is
   // visible to the agent, without fabricating/duplicating any assignment.
   const extra=activeRows.filter(row=>!seen.has(row.incident.id));
   const rows=[...extra,...main.rows];

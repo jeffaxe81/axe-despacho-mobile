@@ -33,12 +33,18 @@ describe("fail-closed field assignment response", () => {
       { rows: [item], total: 0 },
       { rows: [item], total: Number.NaN },
       { rows: [item, item], total: 2 },
-      { rows: Array.from({ length: 51 }, () => item), total: 51 },
+      { rows: Array.from({ length: 101 }, (_, index) => ({ ...item, incident: { ...item.incident, id: index + 1 } })), total: 101 },
       { rows: [null], total: 1 },
       { rows: [{ incident: { ...item.incident, status: "desconhecida" } }], total: 1 },
       { rows: [{ incident: { ...item.incident, statusRevision: -1 } }], total: 1 },
       { rows: [{ incident: { ...item.incident, priority: "urgentissima" } }], total: 1 },
     ]) expect(() => validateAssignmentResult(value, 9)).toThrow();
+  });
+  it("accepts the central page limit of 100 unique assignments", () => {
+    const rows = Array.from({ length: 100 }, (_, index) => ({
+      incident: { ...fixture().rows[0].incident, id: index + 1 },
+    }));
+    expect(validateAssignmentResult({ rows, total: 100 }, 9).rows).toHaveLength(100);
   });
   it("reports scope violations separately from corrupt data", () => {
     try { validateAssignmentResult(fixture(), 8); }

@@ -10,7 +10,7 @@
 | --- | ---: | --- | --- |
 | A | 200 | RBAC: usuário ativo, papéis, permissões e organização | isFieldUser |
 | B | 200 | DTO de ocorrências, formato, prioridade, revisão e isolamento de equipe | validateAssignmentResult |
-| C | 200 | Lista com mais de 50 ocorrências, conflitos, filtros, paginação e cancelamento | loadVerifiedTeamSnapshot |
+| C | 200 | Lista com mais de 100 ocorrências, conflitos, filtros, paginação e cancelamento | loadVerifiedTeamSnapshot |
 | D | 200 | Sessão, logout, troca de equipe, login concorrente e respostas tardias | SessionEpoch |
 | E | 200 | GPS: latitude, longitude, precisão, timestamps e limites de validade | validLocation |
 | F | 200 | GPS: replay, cadência, troca de organização/equipe e falhas de captura | GpsAttemptLedger |

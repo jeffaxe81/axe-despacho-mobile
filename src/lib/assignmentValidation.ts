@@ -4,7 +4,7 @@ import type { AssignmentResult } from "./contracts";
 
 const VALID_STATUSES = new Set<string>(statuses);
 const VALID_PRIORITIES = new Set<string>(["baixa", "media", "alta", "critica"]);
-const MAX_PAGE_SIZE = 50;
+const MAX_PAGE_SIZE = 100;
 
 function validId(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value > 0;

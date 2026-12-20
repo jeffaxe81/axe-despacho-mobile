@@ -28,7 +28,7 @@ Esta é uma prova de infraestrutura para teste com tela bloqueada, distinta de r
 
 ## Persistência
 
-A PWA deste ciclo salva, opcionalmente, **apenas** código, categoria e status de até 50 ocorrências durante 15 minutos, por usuário/empresa/equipe. A cópia não substitui uma sessão válida e nunca autoriza mutações offline.
+A PWA deste ciclo salva, opcionalmente, **apenas** código, categoria e status de até 100 ocorrências durante 15 minutos, por usuário/empresa/equipe. A cópia não substitui uma sessão válida e nunca autoriza mutações offline.
 
 A futura versão nativa poderá usar banco local **criptografado** (por exemplo SQLite + chave protegida pelo Keystore/Keychain) e retentativas com idempotência, desde que exista política de retenção aprovada. Não haverá buffer de GPS ou reenvio automático antes de o backend lidar com pontos antigos, duplicatas e ordem dos eventos.
 
