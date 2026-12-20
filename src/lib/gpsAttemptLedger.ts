@@ -23,7 +23,7 @@ type LocationFix = {
   accuracy: number;
   timestamp: number;
 };
-type Attempt = { sentAt: number; fixAt: number };
+type Attempt = { sentAt: number; fixAt: number; monotonicAt: number };
 
 export function shouldTransmitLocation(lastSentAt:number, now:number) {
   return Number.isFinite(now) && now>=0 &&
@@ -69,26 +69,32 @@ export function shouldAttemptFreshLocation(
 export class GpsAttemptLedger {
   private readonly attempts = new Map<string, Attempt>();
   private latestNow: number | null = null;
+  private latestMonotonic: number | null = null;
+  constructor(private readonly monotonicNow:()=>number=()=>globalThis.performance?.now()??NaN){}
 
   beginAttempt(organizationId:number, teamId:number, fix:LocationFix, now:number):boolean {
     if (!Number.isSafeInteger(organizationId) || organizationId<=0 ||
         !Number.isSafeInteger(teamId) || teamId<=0) return false;
     if(!Number.isFinite(now)||now<0||(this.latestNow!==null&&now<this.latestNow))return false;
     if(!validLocation(fix,now))return false;
+    const elapsed=this.monotonicNow();
+    if(!Number.isFinite(elapsed)||elapsed<0||(this.latestMonotonic!==null&&elapsed<this.latestMonotonic))return false;
+    this.latestMonotonic=elapsed;
     // Clock rollback must not reopen a freshness window after pruning.
     this.latestNow=now;
     const key=`${organizationId}:${teamId}`;
     const previous=this.attempts.get(key);
     if (!shouldAttemptFreshLocation(previous?.sentAt??null, previous?.fixAt??null, fix, now)) return false;
+    if(previous&&elapsed-previous.monotonicAt<INTERVAL_MS)return false;
     // Never evict a scope whose previous fix is still eligible for replay.
     // Only reclaim a record once both its throttle and freshness windows end.
     for(const [scope,attempt] of this.attempts){
-      if(now-attempt.sentAt>=INTERVAL_MS && now-attempt.fixAt>MAX_AGE_MS)
+      if(elapsed-attempt.monotonicAt>=MAX_AGE_MS && now-attempt.sentAt>=INTERVAL_MS && now-attempt.fixAt>MAX_AGE_MS)
         this.attempts.delete(scope);
     }
     if(!this.attempts.has(key) && this.attempts.size>=MAX_SCOPES)return false;
     // Book before asynchronous I/O; an uncertain response must not replay.
-    this.attempts.set(key,{sentAt:now,fixAt:fix.timestamp});
+    this.attempts.set(key,{sentAt:now,fixAt:fix.timestamp,monotonicAt:elapsed});
     return true;
   }
 }
