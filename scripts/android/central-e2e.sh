@@ -9,6 +9,10 @@ set -Eeuo pipefail
 [[ "${EXPECTED_CENTRAL_SHA:-}" =~ ^[0-9a-f]{40}$ ]] || { echo "ANDROID_CENTRAL_PIN_INVALID"; exit 1; }
 central_head="$(git -C .ci-central rev-parse HEAD 2>/dev/null)" || { echo "ANDROID_CENTRAL_CHECKOUT_MISSING"; exit 1; }
 [[ "$central_head" == "$EXPECTED_CENTRAL_SHA" ]] || { echo "ANDROID_CENTRAL_PIN_MISMATCH"; exit 1; }
+# Do not label runtime evidence with an unverified workflow SHA.
+[[ "${GITHUB_SHA:-}" =~ ^[0-9a-f]{40}$ ]] || { echo "ANDROID_MOBILE_PIN_INVALID"; exit 1; }
+mobile_head="$(git rev-parse HEAD 2>/dev/null)" || { echo "ANDROID_MOBILE_CHECKOUT_MISSING"; exit 1; }
+[[ "$mobile_head" == "$GITHUB_SHA" ]] || { echo "ANDROID_MOBILE_PIN_MISMATCH"; exit 1; }
 API="$(adb shell getprop ro.build.version.sdk | tr -d '\r[:space:]')"
 case "$API" in 34|35|36) ;; *) exit 1 ;; esac
 export AXE_ANDROID_E2E=1
@@ -133,6 +137,10 @@ import mysql from "mysql2/promise";
 import assert from "node:assert/strict";
 const db=await mysql.createConnection(process.env.DATABASE_URL);
 try {
+  const [versionRows]=await db.query("SELECT VERSION() AS version");
+  assert.equal(versionRows.length,1);
+  assert.match(String(versionRows[0].version),/^8\.4\.\d+(?:$|[-+][A-Za-z0-9._-]+$)/);
+  console.log("ANDROID_MYSQL_8_4_CONFIRMED");
   const [rows]=await db.query(`
     SELECT MICROSECOND(l.captured_at) AS micros,
            l.captured_at = t.last_location_at AS current_fix,
@@ -239,7 +247,8 @@ NODE
   done
 )
 echo "ANDROID_GPS_LIFECYCLE_PASS"
+[[ "$(git rev-parse HEAD)" == "$mobile_head" && "$(git -C .ci-central rev-parse HEAD)" == "$central_head" ]] || { echo "ANDROID_CANDIDATE_CHANGED"; exit 1; }
 mkdir -p artifacts/android-emulator-smoke
-printf '{"result":"PASS","api_level":%s,"central_sha":"%s","mobile_sha":"%s","mysql":"8.4","checks":["adb_shell_uid","native_pkce","cancelled_exchange_revocation","keystore_enrollment","nonce_replay","nonce_single_outstanding","rotation","rbac_withdrawal","concurrent_device_revocation","native_family_revocation","rotation_ack_recovery","digest_logout_recovery","connectivity_recovery_generation_fence","gps_lost_ack_cookie_trpc","gps_idempotency","gps_millisecond_order","gps_lab_screen_provider_recovery","gps_active_permission_loss","gps_active_force_stop","gps_battery_transition","tenant_denial","logout"],"production_approved":false}\n' \
-  "$API" "$central_head" "$GITHUB_SHA" > artifacts/android-emulator-smoke/central-e2e.json
+printf '{"result":"PASS","api_level":%s,"central_sha":"%s","mobile_sha":"%s","mysql":"8.4","checks":["adb_shell_uid","native_pkce","cancelled_exchange_revocation","keystore_enrollment","nonce_replay","nonce_single_outstanding","rotation","rbac_withdrawal","concurrent_device_revocation","native_family_revocation","rotation_ack_recovery","digest_logout_recovery","connectivity_recovery_generation_fence","gps_lost_ack_cookie_trpc","gps_idempotency","mysql_version_confirmed","gps_millisecond_order","gps_lab_screen_provider_recovery","gps_active_permission_loss","gps_active_force_stop","gps_battery_transition","tenant_denial","logout"],"production_approved":false}\n' \
+  "$API" "$central_head" "$mobile_head" > artifacts/android-emulator-smoke/central-e2e.json
 echo "ANDROID_CENTRAL_E2E_PASS: API $API; Central $central_head; MySQL 8.4; native auth + cookie GPS lab"

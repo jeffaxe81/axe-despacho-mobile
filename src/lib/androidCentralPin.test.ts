@@ -20,6 +20,11 @@ describe("Android Central E2E candidate identity",()=>{
   });
   it("requires MySQL chronology evidence before reporting GPS success",()=>{
     expect(workflow).toContain('e.checks.includes("gps_millisecond_order")');
+    expect(workflow).toContain('e.checks.includes("mysql_version_confirmed")');
+    expect(shell).toContain('SELECT VERSION() AS version');
+    expect(shell).toContain('ANDROID_MYSQL_8_4_CONFIRMED');
+    expect(shell.indexOf('ANDROID_MYSQL_8_4_CONFIRMED')).toBeLessThan(shell.indexOf('ANDROID_GPS_MILLISECOND_ORDER_PASS'));
+    expect(shell).toContain('"mysql_version_confirmed"');
     const proof=shell.indexOf("ANDROID_GPS_MILLISECOND_ORDER_PASS");
     expect(proof).toBeGreaterThan(0);
     expect(shell.indexOf('"gps_millisecond_order"')).toBeGreaterThan(proof);
@@ -41,7 +46,10 @@ describe("Android Central E2E candidate identity",()=>{
     expect(shell).toContain('[[ "${EXPECTED_CENTRAL_SHA:-}" =~ ^[0-9a-f]{40}$ ]]');
     expect(shell).toContain('[[ "$central_head" == "$EXPECTED_CENTRAL_SHA" ]]');
     expect(shell.indexOf("ANDROID_CENTRAL_PIN_MISMATCH")).toBeLessThan(shell.indexOf("adb shell getprop"));
-    expect(shell).toContain('"$API" "$central_head" "$GITHUB_SHA"');
+    expect(shell).toContain('"$API" "$central_head" "$mobile_head"');
+    expect(shell).toContain('[[ "$mobile_head" == "$GITHUB_SHA" ]]');
+    expect(shell.indexOf("ANDROID_MOBILE_PIN_MISMATCH")).toBeLessThan(shell.indexOf("adb shell getprop"));
+    expect(shell).toContain("ANDROID_CANDIDATE_CHANGED");
     expect(shell).toContain('"nonce_single_outstanding"');
     expect(shell).toContain('"native_family_revocation"');
     expect(shell).toContain('"rotation_ack_recovery"');
