@@ -12,6 +12,7 @@ const doubles=vi.hoisted(()=>{
     stateIndex:0,refIndex:0,now:1_000_000,rejectWatch:false,
     effectCleanup:undefined as (()=>void)|undefined,
     layoutCleanup:undefined as (()=>void)|undefined,
+    layoutIndex:0,layouts:[] as {deps:readonly unknown[];cleanup?:()=>void}[],
   };
   class ApiError extends Error {
     constructor(message:string,public readonly code:string){super(message);}
@@ -34,8 +35,13 @@ const doubles=vi.hoisted(()=>{
         d.effectCleanup?.();
         d.effectCleanup=callback()||undefined;
       },
-      useLayoutEffect(callback:()=>void|(()=>void)){
-        if(!d.layoutCleanup)d.layoutCleanup=callback()||undefined;
+      useLayoutEffect(callback:()=>void|(()=>void),deps:readonly unknown[]){
+        const i=d.layoutIndex++;
+        const previous=d.layouts[i];
+        if(previous&&deps.length===previous.deps.length&&deps.every((value,j)=>Object.is(value,previous.deps[j])))return;
+        previous?.cleanup?.();
+        d.layouts[i]={deps,cleanup:callback()||undefined};
+        d.layoutCleanup=()=>{for(const layout of d.layouts)layout.cleanup?.();d.layouts=[];};
       },
     },
     geolocation:{
@@ -65,7 +71,7 @@ const originalClock=Date.now;
 let session:SessionEpoch;
 const flush=async()=>{for(let i=0;i<8;i++)await Promise.resolve();};
 const render=async()=>{
-  d.stateIndex=0;d.refIndex=0;
+  d.stateIndex=0;d.refIndex=0;d.layoutIndex=0;
   const result=useFieldLocation({enabled:true,teamId:9,organizationId:7,incidentId:11,sessionEpoch:session});
   await flush();
   return result;
@@ -77,13 +83,14 @@ const reject=async(code:string)=>{d.attempts.at(-1)!.reject(new doubles.ApiError
 // The seventh useState slot is the hook's returned pendingRecovery flag.
 const pending=()=>d.values[6]===true;
 beforeEach(()=>{
-  d.values=[];d.refs=[];d.callbacks=[];d.attempts=[];d.effectCleanup=undefined;d.layoutCleanup=undefined;
+  d.values=[];d.refs=[];d.callbacks=[];d.attempts=[];d.effectCleanup=undefined;d.layoutCleanup=undefined;d.layouts=[];
+  vi.stubGlobal("navigator",{onLine:true});
   d.now=1_000_000;d.rejectWatch=false;
   Date.now=()=>d.now;
   session=new SessionEpoch();session.grant(session.beginAuthentication());
 });
 afterEach(()=>{
-  d.effectCleanup?.();d.layoutCleanup?.();Date.now=originalClock;
+  d.layoutCleanup?.();d.effectCleanup?.();Date.now=originalClock;vi.unstubAllGlobals();
 });
 
 describe("GPS watcher failure invalidates ambiguous recovery without revoking session",()=>{

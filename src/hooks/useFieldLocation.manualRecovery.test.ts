@@ -3,6 +3,7 @@ const mock=vi.hoisted(()=>({
   refs:[] as {current:unknown}[], states:[] as unknown[],refIndex:0,stateIndex:0,
   cleanup:undefined as undefined|(()=>void),
   layoutCleanup:undefined as undefined|(()=>void),
+  layoutIndex:0, layouts:[] as {deps:readonly unknown[];cleanup?:()=>void}[],
   watch:vi.fn(),clear:vi.fn(),record:vi.fn(),
 }));
 vi.mock("react",()=>({
@@ -15,7 +16,14 @@ vi.mock("react",()=>({
     if(!(index in mock.states))mock.states[index]=initial;
     return [mock.states[index],(value:unknown)=>{mock.states[index]=typeof value==="function"?(value as (old:unknown)=>unknown)(mock.states[index]):value;}];
   },
-  useLayoutEffect:(run:()=>undefined|void|(()=>void))=>{if(!mock.layoutCleanup)mock.layoutCleanup=run()||undefined;},
+  useLayoutEffect:(run:()=>undefined|void|(()=>void),deps:readonly unknown[])=>{
+    const i=mock.layoutIndex++;
+    const previous=mock.layouts[i];
+    if(previous&&deps.length===previous.deps.length&&deps.every((value,j)=>Object.is(value,previous.deps[j])))return;
+    previous?.cleanup?.();
+    mock.layouts[i]={deps,cleanup:run()||undefined};
+    mock.layoutCleanup=()=>{for(const layout of mock.layouts)layout.cleanup?.();mock.layouts=[];};
+  },
   useEffect:(run:()=>undefined|void|(()=>void))=>{mock.cleanup?.();mock.cleanup=run()||undefined;},
 }));
 vi.mock("@capacitor/geolocation",()=>({Geolocation:{watchPosition:mock.watch,clearWatch:mock.clear}}));
@@ -26,12 +34,13 @@ import {useFieldLocation} from "./useFieldLocation";
 
 describe("GPS recovery only after fresh consent in the same work scope",()=>{
   beforeEach(()=>{
-    vi.clearAllMocks();mock.refs=[];mock.states=[];mock.cleanup=undefined;mock.layoutCleanup=undefined;
+    vi.resetAllMocks();mock.refs=[];mock.states=[];mock.cleanup=undefined;mock.layoutCleanup=undefined;mock.layouts=[];
+    vi.stubGlobal("navigator",{onLine:true});
     mock.watch.mockResolvedValue("watch");mock.clear.mockResolvedValue(undefined);
   });
   afterEach(()=>{mock.layoutCleanup?.();mock.cleanup?.();mock.cleanup=undefined;mock.layoutCleanup=undefined;vi.unstubAllGlobals();});
   const render=(epoch:SessionEpoch,enabled:boolean,incidentId:number)=>{
-    mock.refIndex=0;mock.stateIndex=0;
+    mock.refIndex=0;mock.stateIndex=0;mock.layoutIndex=0;
     return useFieldLocation({enabled,teamId:9,organizationId:8,sessionEpoch:epoch,incidentId});
   };
   it("does not reopen recovery after a stalled Central request and frozen wall clock",async()=>{

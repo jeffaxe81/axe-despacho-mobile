@@ -7,13 +7,21 @@ const harness=vi.hoisted(()=>({
   refs:[] as {current:unknown}[], index:0,
   cleanup:undefined as undefined|(()=>void),
   unmount:undefined as undefined|(()=>void),
+  layoutIndex:0,layouts:[] as {deps:readonly unknown[];cleanup?:()=>void}[],
   watch:vi.fn(), clear:vi.fn(), send:vi.fn(), failed:vi.fn(),
 }));
 vi.mock("react",()=>({
   useState:(initial:unknown)=>[initial,()=>{}],
   useRef:(current:unknown)=>harness.refs[harness.index++]??={current},
   useEffect:(start:()=>()=>void)=>{harness.cleanup=start();},
-  useLayoutEffect:(start:()=>()=>void)=>{harness.unmount??=start();},
+  useLayoutEffect:(start:()=>()=>void,deps:readonly unknown[])=>{
+    const i=harness.layoutIndex++;
+    const previous=harness.layouts[i];
+    if(previous&&deps.length===previous.deps.length&&deps.every((value,j)=>Object.is(value,previous.deps[j])))return;
+    previous?.cleanup?.();
+    harness.layouts[i]={deps,cleanup:start()};
+    harness.unmount=()=>{for(const layout of harness.layouts)layout.cleanup?.();harness.layouts=[];};
+  },
 }));
 vi.mock("@capacitor/geolocation",()=>({Geolocation:{watchPosition:harness.watch,clearWatch:harness.clear}}));
 vi.mock("../lib/api",()=>({
@@ -26,7 +34,7 @@ const flush=()=>new Promise<void>(resolve=>setImmediate(resolve));
 let epoch:SessionEpoch;
 function mount(){
   harness.cleanup?.();
-  harness.index=0;
+  harness.index=0;harness.layoutIndex=0;
   return useFieldLocation({enabled:true,organizationId:3,teamId:2,incidentId:4,
     sessionEpoch:epoch,onWatchFailed:harness.failed});
 }
@@ -40,24 +48,19 @@ beforeEach(()=>{
   harness.send.mockResolvedValue(undefined);
 });
 afterEach(()=>{
-  harness.cleanup?.();harness.unmount?.();
+  harness.unmount?.();harness.cleanup?.();
   harness.cleanup=harness.unmount=undefined;
   harness.refs.length=0;
   vi.unstubAllGlobals();
 });
 
-it("retains one ambiguous capture through a failed restart until explicit online retry",async()=>{
+it("retains one ambiguous capture through successful restart until explicit online retry",async()=>{
   harness.send.mockRejectedValueOnce(new ApiError("offline"));
   mount();await flush();
   harness.watch.mock.calls[0][1]({coords:{latitude:-27,longitude:-48,accuracy:5},timestamp:Date.now()});
   await flush();
   expect(harness.send).toHaveBeenCalledTimes(1);
   epoch.invalidateSnapshot();
-  harness.watch.mockRejectedValueOnce(new Error("GPS unavailable"));
-  const failed=mount();await flush();
-  failed.retryPending();
-  expect(harness.failed).toHaveBeenCalledTimes(1);
-  expect(harness.send).toHaveBeenCalledTimes(1);
   const restarted=mount();
   restarted.retryPending();
   await flush();
@@ -68,6 +71,22 @@ it("retains one ambiguous capture through a failed restart until explicit online
   restarted.retryPending();restarted.retryPending();await flush();
   expect(harness.send).toHaveBeenCalledTimes(2);
   expect(harness.send.mock.calls[1]).toEqual(harness.send.mock.calls[0]);
+});
+
+it("discards an ambiguous capture after a failed watcher restart even if a later start succeeds",async()=>{
+  harness.send.mockRejectedValueOnce(new ApiError("offline"));
+  mount();await flush();
+  harness.watch.mock.calls[0][1]({coords:{latitude:0,longitude:0,accuracy:5},timestamp:Date.now()});
+  await flush();
+  expect(harness.send).toHaveBeenCalledTimes(1);
+  epoch.invalidateSnapshot();
+  harness.watch.mockRejectedValueOnce(new Error("GPS unavailable"));
+  const failed=mount();await flush();
+  failed.retryPending();
+  expect(harness.failed).toHaveBeenCalledTimes(1);
+  const restarted=mount();await flush();
+  restarted.retryPending();await flush();
+  expect(harness.send).toHaveBeenCalledTimes(1);
 });
 
 it("closes a late watch after permission denial and ignores its callbacks",async()=>{
