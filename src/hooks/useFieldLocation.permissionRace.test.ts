@@ -9,7 +9,7 @@ const doubles=vi.hoisted(()=>{
     refs:[] as {current:unknown}[],
     callbacks:[] as ((position:unknown,error?:unknown)=>void)[],
     attempts:[] as {reject:(error:unknown)=>void;resolve:(value:unknown)=>void}[],
-    stateIndex:0,refIndex:0,now:1_000_000,rejectWatch:false,
+    stateIndex:0,refIndex:0,now:1_000_000,elapsed:0,rejectWatch:false,
     effectCleanup:undefined as (()=>void)|undefined,
     layoutCleanup:undefined as (()=>void)|undefined,
     layoutIndex:0,layouts:[] as {deps:readonly unknown[];cleanup?:()=>void}[],
@@ -85,12 +85,13 @@ const pending=()=>d.values[6]===true;
 beforeEach(()=>{
   d.values=[];d.refs=[];d.callbacks=[];d.attempts=[];d.effectCleanup=undefined;d.layoutCleanup=undefined;d.layouts=[];
   vi.stubGlobal("navigator",{onLine:true});
-  d.now=1_000_000;d.rejectWatch=false;
+  d.now=1_000_000;d.elapsed=0;d.rejectWatch=false;
+  vi.spyOn(globalThis.performance,"now").mockImplementation(()=>d.elapsed);
   Date.now=()=>d.now;
   session=new SessionEpoch();session.grant(session.beginAuthentication());
 });
 afterEach(()=>{
-  d.layoutCleanup?.();d.effectCleanup?.();Date.now=originalClock;vi.unstubAllGlobals();
+  d.layoutCleanup?.();d.effectCleanup?.();Date.now=originalClock;vi.restoreAllMocks();vi.unstubAllGlobals();
 });
 
 describe("GPS watcher failure invalidates ambiguous recovery without revoking session",()=>{
@@ -141,7 +142,7 @@ describe("GPS watcher failure invalidates ambiguous recovery without revoking se
   it("allows a NEW fresh capture and recovery after permission is restored",async()=>{
     await render();fix();deny(1);await reject("NETWORK_ERROR");
     assert.equal(pending(),false);
-    d.now+=20_001;await render();fix();
+    d.now+=20_001;d.elapsed+=20_001;await render();fix();
     assert.equal(d.attempts.length,2);
     await reject("TIMEOUT");
     assert.equal(pending(),true);
