@@ -124,3 +124,13 @@ body{background:#edf3f5;color:var(--ink)}
 .android-demo{border-color:#c6c7e2}.demo-banner{background:linear-gradient(120deg,#2e2962,#45408a);border-radius:11px}.touch-signature-canvas{border-color:#81aeba;border-radius:12px}
 @media(max-width:800px){.main{padding:16px 14px 32px}.hero{padding:24px}.panel{padding:18px;border-radius:16px}.topbar{padding:11px 14px}}
 @media(max-width:420px){.button-grid{grid-template-columns:1fr}}
+
+
+/* Quick operational overview */
+.overview-strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:14px 0 2px}
+.overview-item{display:grid;gap:4px;min-width:0;padding:13px 14px;border:1px solid #d5e4e8;border-radius:14px;background:#ffffff;box-shadow:0 5px 15px #143d5109}
+.overview-label{color:#6a818d;font-size:10px;font-weight:800;letter-spacing:.1em;text-transform:uppercase}
+.overview-value{color:#123d56;font-size:19px;line-height:1.15;font-variant-numeric:tabular-nums}.overview-value.online{color:#08766f}.overview-value.offline,.overview-value.attention{color:#a95d13}.overview-value.pending{color:#8b671b}
+.overview-item small{overflow:hidden;color:#718792;font-size:11px;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:720px){.overview-strip{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:380px){.overview-strip{gap:8px}.overview-item{padding:11px}.overview-value{font-size:17px}}
