@@ -48,7 +48,10 @@ export class GpsRecoveryBuffer {
     if(this.entry)return Symbol("gps-busy");
     const started=this.observeClock(now);
     if(started===null||!isGpsTimestamp(capturedAtMs)||capturedAtMs>now||
-       now-capturedAtMs>=MAX_AGE)return Symbol("gps-expired");
+       now-capturedAtMs>=MAX_AGE){
+      this.clear();
+      return Symbol("gps-expired");
+    }
     this.generation=Symbol("gps-transmission");
     this.transmissionDeadline=started+(MAX_AGE-(now-capturedAtMs));
     return this.generation;
