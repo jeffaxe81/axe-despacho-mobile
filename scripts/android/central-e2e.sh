@@ -208,7 +208,7 @@ NODE
     original="$(gps_pid)" || { echo GPS_INITIAL_PID_UNKNOWN; exit 1; }
     if [[ "$scenario" == force_stop ]]; then
       adb shell am force-stop "$pkg"
-      [[ -z "$(adb shell pidof "$pkg" || true)" ]] || { echo "GPS_PROCESS_STILL_RUNNING"; exit 1; }
+      gps_wait_stopped || exit 1
     else
       adb shell pm revoke "$pkg" android.permission.ACCESS_FINE_LOCATION
       adb shell pm revoke "$pkg" android.permission.ACCESS_COARSE_LOCATION
@@ -229,8 +229,11 @@ NODE
     wait "$runner" || true
     gps_wait_stopped || exit 1
     assert_stopped
-    adb shell am start -W -n "$pkg/.MainActivity" >/dev/null || { echo GPS_RELAUNCH_FAILED; exit 1; }
-    gps_relaunched "$original"
+    gps_launch_activity || exit 1
+    if ! gps_relaunched "$original"; then
+      gps_exit_reason "${GPS_RELAUNCH_PID:-}"
+      exit 1
+    fi
     assert_stopped
     echo "ANDROID_GPS_INTERRUPTION_PASS $scenario"
   done

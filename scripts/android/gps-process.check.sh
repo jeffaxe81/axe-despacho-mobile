@@ -13,33 +13,63 @@ adb() {
   [[ -f "$tmp/$n" ]] || return 1
   cat "$tmp/$n"
 }
-check() {
-  local expected="$1" value n=0 actual
-  shift
+prepare() {
+  local value n=0
   rm -f "$tmp"/[0-9]*
   echo 0 >"$tmp/index"
   for value in "$@"; do
     printf '%s\n' "$value" >"$tmp/$n"
     n=$((n+1))
   done
-  if actual="$("${probe:-gps_relaunched}" 123)"; then actual=OK; fi
-  [[ "$actual" == "$expected" ]] || { echo "Expected $expected, got $actual"; exit 1; }
 }
-check OK $'456\r' 456
-check OK "" 123 456 456
-check GPS_RELAUNCH_UNSTABLE 456 789
-check GPS_RELAUNCH_UNSTABLE 456
-check GPS_RELAUNCH_NOT_CONFIRMED "123 456" "123 456"
-check GPS_RELAUNCH_NOT_CONFIRMED 123 123
-check GPS_RELAUNCH_NOT_CONFIRMED 0
-check GPS_RELAUNCH_NOT_CONFIRMED
-probe=gps_wait_stopped
+check() {
+  local expected="$1" actual
+  shift
+  prepare "$@"
+  if actual="$("${probe:-gps_relaunched}" 123 2>&1)"; then
+    [[ "$expected" == OK ]] || { echo "Expected $expected, got success"; exit 1; }
+  else
+    [[ "$expected" != OK ]] && grep -Fxq "$expected" <<<"$actual" ||
+      { echo "Expected $expected, got $actual"; exit 1; }
+  fi
+  [[ "$actual" != *SYNTHETIC_SECRET* ]] || { echo "Unsanitized output"; exit 1; }
+}
 clean=$' PID NAME\r\n 1 init\r\n 27 lab.other\r'
-busy=$' PID NAME\n 1 init\n 78 lab'
+old=$' PID NAME\n 1 init\n 123 lab'
+new=$' PID NAME\r\n 1 init\r\n 456 lab\r'
+changed=$' PID NAME\n 1 init\n 789 lab'
 child=$' PID NAME\n 1 init\n 89 lab:service'
-check OK "$busy" "$clean" "$child" "$clean" "$clean"
+duplicate=$' PID NAME\n 1 init\n 456 lab\n 789 lab'
+check OK "$new" "$new" "$new" "$new"
+check OK "$clean" "$old" "$new" "$new" "$new" "$new"
+check GPS_RELAUNCH_UNSTABLE "$new" "$changed"
+check GPS_RELAUNCH_UNSTABLE "$new" "$new" "$clean"
+check GPS_RELAUNCH_OBSERVATION_FAILED "$new"
+check GPS_RELAUNCH_OBSERVATION_FAILED "$new" "PID NAME"
+check GPS_RELAUNCH_OBSERVATION_FAILED "$duplicate"
+check GPS_RELAUNCH_OBSERVATION_FAILED $' PID NAME\n 1 init\n malformed lab'
+check GPS_RELAUNCH_NOT_CONFIRMED "$old" "$old" "$old" "$old" "$old" "$old" "$old" "$old" "$old" "$old"
+check GPS_RELAUNCH_NOT_CONFIRMED "$clean" "$clean" "$clean" "$clean" "$clean" "$clean" "$clean" "$clean" "$clean" "$clean"
+probe=gps_launch_activity
+check OK $'Starting: Intent\r\nStatus: ok\r\nComplete\r'
+check GPS_RELAUNCH_ACTIVITY_FAILED $'Status: timeout\nComplete'
+check GPS_RELAUNCH_ACTIVITY_FAILED $'Status: ok\nError: SYNTHETIC_SECRET'
+check GPS_RELAUNCH_ACTIVITY_FAILED $'Warning: SYNTHETIC_SECRET\nComplete'
+check GPS_RELAUNCH_COMMAND_FAILED
+probe=gps_wait_stopped
+check OK "$new" "$clean" "$child" "$clean" "$clean"
 check GPS_PROCESS_LIST_FAILED "$clean"
 check GPS_PROCESS_LIST_INVALID "PID NAME"
 check GPS_PROCESS_LIST_INVALID ""
-check GPS_PROCESS_STILL_RUNNING "$busy" "$busy" "$busy" "$busy" "$busy" "$busy" "$busy" "$busy" "$busy" "$busy" "$busy" "$busy"
+check GPS_PROCESS_STILL_RUNNING "$new" "$new" "$new" "$new" "$new" "$new" "$new" "$new" "$new" "$new" "$new" "$new"
+
+# Exit reasons are numeric only, scoped to the failed candidate; descriptions
+# and all other process records must not leak into workflow logs.
+prepare 'pid=456 reason=4 subreason=0 description=SYNTHETIC_SECRET' 
+[[ "$(gps_exit_reason 456)" == 'GPS_EXIT_INFO pid=456 reason=4 subreason=0' ]]
+prepare 'pid=789 reason=4 subreason=0 description=SYNTHETIC_SECRET'
+[[ "$(gps_exit_reason 456)" == GPS_EXIT_INFO_NO_MATCH ]]
+prepare
+[[ "$(gps_exit_reason 456)" == GPS_EXIT_INFO_UNAVAILABLE ]]
+[[ "$(gps_exit_reason "")" == GPS_EXIT_INFO_NO_CANDIDATE ]]
 echo GPS_PROCESS_CHECKS_PASS
