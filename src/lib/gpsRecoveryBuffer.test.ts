@@ -8,6 +8,14 @@ describe("bounded GPS recovery",()=>{
     captureId:"b65f1ca9-b22c-4fac-94b9-73291cee8ba1"};
   beforeEach(()=>{vi.useFakeTimers();});
   afterEach(()=>{vi.useRealTimers();});
+  it.each([now+1,now-30_000,NaN])("invalidates an earlier transmission when a new capture is rejected (%s)",badTimestamp=>{
+    const b=new GpsRecoveryBuffer(()=>{},()=>100);
+    const old=b.beginTransmission(capture.capturedAtMs,now);
+    const rejected=b.beginTransmission(badTimestamp,now);
+    expect(b.offer(old,scope,capture,now)).toBe(false);
+    expect(b.offer(rejected,scope,capture,now)).toBe(false);
+    expect(b.has(scope,now)).toBe(false);
+  });
   it("counts time spent waiting for the Central even when wall time freezes",()=>{
     let elapsed=100;
     const b=new GpsRecoveryBuffer(()=>{},()=>elapsed);
