@@ -32,6 +32,14 @@ export function useFieldLocation({enabled,teamId,organizationId,sessionEpoch,inc
   if(nextScope&&!sameGpsRecoveryScope(previousScope,nextScope))nextScope.contextVersion=Symbol("gps-context");
   currentScope.current=nextScope;
   const requestRef=useRef(0);
+  // Fence the previous watcher at commit time, before passive effect cleanup.
+  // Do not release its in-flight transmission gate: only the POST owns it.
+  useLayoutEffect(()=>{
+    return ()=>{
+      requestRef.current++;
+      retryRef.current=()=>{};
+    };
+  },[enabled,teamId,organizationId,sessionEpoch,incidentId]);
   // Volatile across GPS toggle, reconnection and foreground effect restarts.
   const attemptLedger=useRef(new GpsAttemptLedger()).current;
   const transmissionGate=useRef(new GpsTransmissionGate()).current;
