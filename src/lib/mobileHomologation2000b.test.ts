@@ -34,10 +34,12 @@ const location=(timestamp:number,accuracy=10)=>({
 
 describe("Homologation F: 200 GPS no-replay, retry, isolation and rate-limit cases",()=>{
   it.each(attemptCases)("$label",({mode,delay})=>{
-    const ledger=new GpsAttemptLedger();
+    let elapsed=0;
+    const ledger=new GpsAttemptLedger(()=>elapsed);
     const now=1_000_000;
     expect(ledger.beginAttempt(4,7,location(now),now)).toBe(true);
     const nextAt=now+delay;
+    elapsed=delay;
     const scopeOrg=mode==="other-org"?5:mode==="invalid-org"?0:4;
     const scopeTeam=mode==="other-team"?8:mode==="invalid-team"?0:7;
     const sample=mode==="same-fix"||mode==="old-replay"||
