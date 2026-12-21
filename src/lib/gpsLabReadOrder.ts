@@ -38,3 +38,24 @@ export class GpsLabReadOrder {
     this.action=null;
   }
 }
+
+export type GpsLabObservation<T> =
+  | {kind:"available";status:T}
+  | {kind:"unavailable"};
+
+/** A transient read failure is an observation, not the result of a command. */
+export async function pollGpsLabStatus<T>(
+  order:GpsLabReadOrder,
+  read:()=>Promise<T>,
+  publish:(observation:GpsLabObservation<T>)=>void
+):Promise<void> {
+  const ticket=order.beginPoll();
+  if(ticket===null)return;
+  let observation:GpsLabObservation<T>;
+  try {
+    observation={kind:"available",status:await read()};
+  } catch {
+    observation={kind:"unavailable"};
+  }
+  if(order.finishPoll(ticket))publish(observation);
+}

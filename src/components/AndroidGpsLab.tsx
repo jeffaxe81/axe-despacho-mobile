@@ -2,7 +2,7 @@ import { Capacitor, registerPlugin } from "@capacitor/core";
 import { Geolocation } from "@capacitor/geolocation";
 import { useEffect, useRef, useState } from "react";
 import { gpsLabDisplayLabels, gpsLabDisplayState } from "../lib/gpsLabStatus";
-import { GpsLabReadOrder } from "../lib/gpsLabReadOrder";
+import { GpsLabReadOrder, pollGpsLabStatus } from "../lib/gpsLabReadOrder";
 
 type LabStatus = {
   running:boolean;
@@ -23,6 +23,7 @@ const EMPTY:LabStatus = {running:false,lastFixAt:0,uploadsEnabled:false};
  */
 export function AndroidGpsLab() {
   const [status,setStatus]=useState<LabStatus>(EMPTY);
+  const [readState,setReadState]=useState<"pending"|"available"|"unavailable">("pending");
   const [busy,setBusy]=useState(false);
   const [message,setMessage]=useState("");
   const android=Capacitor.getPlatform()==="android";
@@ -30,12 +31,9 @@ export function AndroidGpsLab() {
   useEffect(()=>{
     if(!android)return;
     const read=()=>{
-      const ticket=readOrder.beginPoll();
-      if(ticket===null)return;
-      void Lab.status().then(result=>{
-        if(readOrder.finishPoll(ticket))setStatus(result);
-      },()=>{
-        if(readOrder.finishPoll(ticket))setMessage("Laboratório GPS indisponível neste APK.");
+      void pollGpsLabStatus(readOrder,()=>Lab.status(),observation=>{
+        if(observation.kind==="available")setStatus(observation.status);
+        setReadState(observation.kind);
       });
     };
     read();
@@ -46,8 +44,16 @@ export function AndroidGpsLab() {
   const fixState=gpsLabDisplayState(status.running,status.lastFixAt,Date.now());
 
   const refresh=async(ticket:number)=>{
-    const result=await Lab.status();
-    if(readOrder.currentAction(ticket))setStatus(result);
+    try {
+      const result=await Lab.status();
+      if(readOrder.currentAction(ticket)){
+        setStatus(result);
+        setReadState("available");
+      }
+    } catch(error) {
+      if(readOrder.currentAction(ticket))setReadState("unavailable");
+      throw error;
+    }
   };
   const start=async()=>{
     if(busy)return;
@@ -95,15 +101,15 @@ export function AndroidGpsLab() {
       longitude, histórico, identificação ou credenciais e não transmite à central.
     </p>
     <p className="detail" role="status">
-      <strong>Serviço:</strong> {status.running?"ativo, com notificação do Android":"desligado"}
+      <strong>Serviço:</strong> {readState==="pending"?"consultando":readState==="unavailable"?"não confirmado":status.running?"ativo, com notificação do Android":"desligado"}
     </p>
     <p className="detail" role="status">
-      <strong>Qualidade da captura:</strong> {gpsLabDisplayLabels[fixState]}.
-      {fixState==="stale"?" Uma captura antiga não deve ser apresentada como posição atual.":""}
+      <strong>Qualidade da captura:</strong> {readState==="available"?gpsLabDisplayLabels[fixState]:"Não confirmada"}.
+      {readState==="available"&&fixState==="stale"?" Uma captura antiga não deve ser apresentada como posição atual.":""}
     </p>
     <p className="detail">
       <strong>Última captura válida:</strong>{" "}
-      {status.running && status.lastFixAt>0 && Number.isFinite(status.lastFixAt) && status.lastFixAt<=Date.now()
+      {readState==="available" && status.running && status.lastFixAt>0 && Number.isFinite(status.lastFixAt) && status.lastFixAt<=Date.now()
         ?new Date(status.lastFixAt).toLocaleTimeString("pt-BR"):"nenhuma posição recente confirmada"}
     </p>
     <p className="detail"><strong>Envio à central:</strong> desabilitado</p>
@@ -113,6 +119,7 @@ export function AndroidGpsLab() {
       <button className="secondary" type="button" onClick={()=>void stop()}
         disabled={busy||!status.running}>Encerrar teste GPS</button>
     </div>
+    {readState==="unavailable"&&<p className="notice" role="status">Não foi possível consultar o GPS de laboratório. Nova tentativa automática em breve.</p>}
     {message&&<p className="notice" role="status">{message}</p>}
     <p className="hint">
       O rastreamento operacional permanece bloqueado até autenticação nativa,
