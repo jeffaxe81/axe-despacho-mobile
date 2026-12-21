@@ -5,6 +5,13 @@
  */
 export type SignaturePoint = { x: number; y: number };
 export type SignatureStroke = SignaturePoint[];
+
+/** Only the pointer that started a stroke can update or cancel it. */
+export function ownsSignaturePointer<T extends {pointerId:number}>(
+  active:T|null,pointerId:number,
+):active is T {
+  return active!==null && active.pointerId===pointerId;
+}
 export const SIGNATURE_WIDTH = 600;
 export const SIGNATURE_HEIGHT = 220;
 export const MAX_SIGNATURE_STROKES = 40;

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import {
-  appendSignaturePoint, canvasSignaturePoint, isMeaningfulSignature,
+  appendSignaturePoint, canvasSignaturePoint, isMeaningfulSignature, ownsSignaturePointer,
   MAX_SIGNATURE_STROKES, SIGNATURE_HEIGHT, SIGNATURE_WIDTH,
   type SignatureStroke,
 } from "../lib/touchSignature";
@@ -51,7 +51,7 @@ export function TouchSignaturePad({ code, onConfirm }: Props) {
   }
 
   function move(event: ReactPointerEvent<HTMLCanvasElement>) {
-    if (!active.current || active.current.pointerId !== event.pointerId) return;
+    if (!ownsSignaturePointer(active.current, event.pointerId)) return;
     event.preventDefault();
     const point = canvasSignaturePoint(event.clientX, event.clientY, event.currentTarget.getBoundingClientRect());
     const before = active.current.points;
@@ -62,7 +62,7 @@ export function TouchSignaturePad({ code, onConfirm }: Props) {
   }
 
   function up(event: ReactPointerEvent<HTMLCanvasElement>) {
-    if (!active.current || active.current.pointerId !== event.pointerId) return;
+    if (!ownsSignaturePointer(active.current, event.pointerId)) return;
     move(event);
     const points = active.current.points;
     active.current = null;
@@ -72,8 +72,8 @@ export function TouchSignaturePad({ code, onConfirm }: Props) {
     }
   }
 
-  function cancel() {
-    if (!active.current) return;
+  function cancel(event: ReactPointerEvent<HTMLCanvasElement>) {
+    if (!ownsSignaturePointer(active.current, event.pointerId)) return;
     active.current = null;
     repaint(strokes);
     setNotice("Traço interrompido; desenhe novamente.");
