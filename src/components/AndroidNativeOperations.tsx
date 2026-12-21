@@ -1,3 +1,4 @@
+import {reconcileDraft,type FieldDraft} from "../lib/nativeFieldDraft";
 import {Capacitor,registerPlugin} from "@capacitor/core";
 import {Geolocation} from "@capacitor/geolocation";
 import {useCallback,useEffect,useRef,useState} from "react";
@@ -33,7 +34,7 @@ export function AndroidNativeOperations(){
   const [scope,setScope]=useState<NativeFieldScope|null>(null);
   const [snapshot,setSnapshot]=useState<TeamSnapshot|null>(null);
   const [selected,setSelected]=useState<number|null>(null);
-  const [note,setNote]=useState("");
+  const [draft,setDraft]=useState<FieldDraft|null>(null);
   const [busy,setBusy]=useState(false);
   const [message,setMessage]=useState("");
   const [verified,setVerified]=useState<number|null>(null);
@@ -43,7 +44,7 @@ export function AndroidNativeOperations(){
   const verifiedScope=useRef<NativeFieldScope|null>(null),permissionPending=useRef(false);
   const invalidate=useCallback(()=>{
     recovery.invalidate();verifiedScope.current=null;setScope(null);setSnapshot(null);
-    setVerified(null);setSelected(null);setNote("");
+    setVerified(null);setSelected(null);setDraft(null);
   },[recovery]);
   const read=useCallback(async(operation?:Operation):Promise<void>=>{
     if(!android||!mounted.current||!usable()||(operation&&recovery.needsReconciliation))return;
@@ -61,7 +62,7 @@ export function AndroidNativeOperations(){
         !sameNativeScope(verifiedScope.current,before)||
         ("action" in operation&&operation.action==="close"&&!before.canClose)))throw Error("Escopo alterado.");
       if(!sameNativeScope(verifiedScope.current,before)){
-        verifiedScope.current=null;setScope(null);setSnapshot(null);setSelected(null);setNote("");
+        verifiedScope.current=null;setScope(null);setSnapshot(null);setSelected(null);setDraft(null);
       }
       if(!current())return;
       const gps=operation!==undefined&&"kind" in operation;
@@ -79,7 +80,9 @@ export function AndroidNativeOperations(){
       if(!sameNativeScope(before,after)||after===null)throw Error("Escopo alterado.");
       const confirmed=validateCandidateFieldSnapshot(raw,after.teamId);
       const reconciled=recovery.confirm(ticket);
-      verifiedScope.current=after;setScope(after);setSnapshot(confirmed);setVerified(Date.now());setNote("");
+      verifiedScope.current=after;setScope(after);setSnapshot(confirmed);setVerified(Date.now());
+      const command=operation!==undefined&&"action" in operation;
+      setDraft(previous=>reconcileDraft(previous,expectedScope,confirmed.rows,command));
       if(reconciled)setMessage("Estado atualizado pela Central. A operação anterior ficou sem confirmação; confira o estado antes de uma nova ação.");
       else if(gps)setMessage("Posição confirmada pela Central.");
       else setMessage("");
@@ -116,6 +119,8 @@ export function AndroidNativeOperations(){
   const now=Date.now();
   const visibleSnapshot=scope!==null&&scope.expiresAtMs>now&&usable()&&isFieldSnapshotFresh(verified,now)?snapshot:null;
   const incident=visibleSnapshot?.rows.find(row=>row.incident.id===selected)?.incident??visibleSnapshot?.rows[0]?.incident;
+  const note=draft&&scope&&incident&&draft.scope===nativeScopeKey(scope)&&
+    draft.id===incident.id&&draft.revision===incident.statusRevision?draft.text:"";
   const enabled=scope!==null&&!busy&&!recovery.needsReconciliation&&visibleSnapshot!==null&&visibleSnapshot.activeCount<=1;
   async function requestGps(){
     if(!enabled||!scope||permissionPending.current||recovery.busy)return;
@@ -146,9 +151,13 @@ export function AndroidNativeOperations(){
       <p>{visibleSnapshot.total} ocorrência(s) confirmada(s)</p>
       <button className="secondary" type="button" disabled={!enabled} onClick={()=>void requestGps()}>Enviar posição GPS atual</button>
       <p className="hint">Captura única, com sua confirmação. Sem envio em segundo plano.</p>
-      {visibleSnapshot.rows.map(({incident:i})=><button type="button" className="incident-card" key={i.id} disabled={busy} onClick={()=>{setSelected(i.id);setNote("");}}>{i.code} · {statusLabels[i.status]}</button>)}
+      {visibleSnapshot.rows.map(({incident:i})=><button type="button" className="incident-card" key={i.id} disabled={busy} onClick={()=>{setSelected(i.id);if(i.id!==incident?.id)setDraft(null);}}>{i.code} · {statusLabels[i.status]}</button>)}
       {incident&&<><h3>{incident.code} · {incident.category}</h3><p>{incident.address}</p><p>{incident.description}</p>
-        <label>Registro<textarea value={note} maxLength={1000} onChange={e=>setNote(e.target.value)}/></label>
+        <label>Registro<textarea value={note} maxLength={1000} onChange={e=>{
+          if(!scope)return;
+          setSelected(incident.id);
+          setDraft({scope:nativeScopeKey(scope),id:incident.id,revision:incident.statusRevision,text:e.target.value});
+        }}/></label>
         <div className="button-grid">{actions(incident).filter(action=>action!=="close"||scope?.canClose===true).map(action=><button key={action} type="button" className="secondary"
           disabled={!enabled||!isNativeWireId(incident.id)||!isNativeCommandRevision(incident.statusRevision)||(!["accept","decline"].includes(action)&&note.trim().length<3)}
           onClick={()=>{
