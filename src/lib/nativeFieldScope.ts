@@ -34,3 +34,11 @@ export function confirmedNativeGpsAck(ack:unknown):boolean{
   return !!ack&&typeof ack==="object"&&!Array.isArray(ack)&&
     Object.keys(ack).join(",")==="confirmed"&&(ack as {confirmed?:unknown}).confirmed===true;
 }
+
+/** Only a compiled block is permanent. Lost focus must remain recoverable. */
+export function nativeBuildDisabled(state:unknown):boolean{
+  if(!state||typeof state!=="object"||Array.isArray(state))return false;
+  const value=state as Record<string,unknown>;
+  return Object.keys(value).sort().join(",")==="buildDisabled,ready" &&
+    value.ready===false && value.buildDisabled===true;
+}

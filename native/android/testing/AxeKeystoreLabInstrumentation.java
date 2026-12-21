@@ -39,6 +39,9 @@ public final class AxeKeystoreLabInstrumentation extends Instrumentation {
         try {
             debug=(context.getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE)!=0;
             check(debug);
+            phase="field-build-policy";
+            com.getcapacitor.JSObject status=AxeNativeFieldPlugin.unavailableStatus();
+            check(status.length()==2 && Boolean.FALSE.equals(status.opt("ready")) && Boolean.TRUE.equals(status.opt("buildDisabled")));
             phase="clean";
             AxeNativeSessionVault.clear(context);
             AxeDeviceProofSigner.clearLabKey(context);

@@ -7,7 +7,7 @@ import {statusLabels,type Incident} from "../lib/contracts";
 import type {TeamSnapshot} from "../lib/teamSnapshot";
 import {FIELD_REFRESH_INTERVAL_MS,isFieldSnapshotFresh} from "../lib/clientFreshness";
 import {NativeFieldRecovery} from "../lib/nativeFieldRecovery";
-import {trustedNativeScope,nativeScopeKey,sameNativeScope,confirmedNativeGpsAck,isNativeWireId,isNativeCommandRevision,type NativeFieldScope} from "../lib/nativeFieldScope";
+import {nativeBuildDisabled,trustedNativeScope,nativeScopeKey,sameNativeScope,confirmedNativeGpsAck,isNativeWireId,isNativeCommandRevision,type NativeFieldScope} from "../lib/nativeFieldScope";
 
 type Action="accept"|"decline"|"start"|"pause"|"resume"|"close";
 type Command={incidentId:number;revision:number;action:Action;note:string;expectedScope:string};
@@ -35,6 +35,7 @@ export function AndroidNativeOperations(){
   const [snapshot,setSnapshot]=useState<TeamSnapshot|null>(null);
   const [selected,setSelected]=useState<number|null>(null);
   const [draft,setDraft]=useState<FieldDraft|null>(null);
+  const [buildDisabled,setBuildDisabled]=useState(false);
   const [busy,setBusy]=useState(false);
   const [message,setMessage]=useState("");
   const [verified,setVerified]=useState<number|null>(null);
@@ -47,16 +48,17 @@ export function AndroidNativeOperations(){
     setVerified(null);setSelected(null);setDraft(null);
   },[recovery]);
   const read=useCallback(async(operation?:Operation):Promise<void>=>{
-    if(!android||!mounted.current||!usable()||(operation&&recovery.needsReconciliation))return;
+    if(!android||buildDisabled||!mounted.current||!usable()||(operation&&recovery.needsReconciliation))return;
     const ticket=recovery.begin();
     if(ticket===null)return;
     const current=()=>mounted.current&&recovery.current(ticket)&&usable();
     // Invalidate displayed data while the new identity and snapshot are verified.
     setBusy(true);setVerified(null);if(operation)setMessage("");
     try{
-      const before=trustedNativeScope(await Bridge.status(),Date.now());
+      const status=await Bridge.status();
+      const before=trustedNativeScope(status,Date.now());
       if(!current())return;
-      if(before===null){invalidate();return;}
+      if(before===null){invalidate();setMessage("");setBuildDisabled(nativeBuildDisabled(status));return;}
       const expectedScope=nativeScopeKey(before);
       if(operation&&(operation.expectedScope!==expectedScope||
         !sameNativeScope(verifiedScope.current,before)||
@@ -100,9 +102,9 @@ export function AndroidNativeOperations(){
         if(refresh&&usable())void read();
       }
     }
-  },[android,invalidate,recovery]);
+  },[android,buildDisabled,invalidate,recovery]);
   useEffect(()=>{
-    if(!android)return;
+    if(!android||buildDisabled)return;
     mounted.current=true;
     const requestRefresh=()=>{if(usable()&&recovery.requestRead())void read();};
     const change=()=>{recovery.cancelRead();invalidate();requestRefresh();};
@@ -114,7 +116,7 @@ export function AndroidNativeOperations(){
     return()=>{mounted.current=false;recovery.cancelRead();recovery.invalidate();verifiedScope.current=null;
       window.removeEventListener("online",change);window.removeEventListener("offline",change);
       document.removeEventListener("visibilitychange",change);window.clearInterval(timer);window.clearInterval(clock);};
-  },[android,invalidate,read,recovery]);
+  },[android,buildDisabled,invalidate,read,recovery]);
   if(!android)return null;
   const now=Date.now();
   const visibleSnapshot=scope!==null&&scope.expiresAtMs>now&&usable()&&isFieldSnapshotFresh(verified,now)?snapshot:null;
@@ -144,6 +146,10 @@ export function AndroidNativeOperations(){
       if(mounted.current)setMessage("Permissão de localização precisa não confirmada.");
     }finally{permissionPending.current=false;}
   }
+  if(buildDisabled)return <section className="panel" aria-label="Operações nativas Android">
+    <h2>Integração operacional Android</h2>
+    <p role="status">Esta versão do aplicativo tem as operações de campo desativadas. Para consultar ocorrências ou enviar GPS, use uma versão habilitada pela equipe técnica.</p>
+  </section>;
   return <section className="panel" aria-label="Operações nativas Android">
     <h2>Integração operacional Android</h2>
     <button className="secondary" type="button" disabled={busy||!usable()} onClick={()=>void read()}>Atualizar ocorrências</button>

@@ -1,5 +1,5 @@
 import {describe,it,expect} from "vitest";
-import {trustedNativeScope,nativeScopeKey,sameNativeScope,confirmedNativeGpsAck,isNativeWireId,isNativeCommandRevision} from "../lib/nativeFieldScope";
+import {nativeBuildDisabled,trustedNativeScope,nativeScopeKey,sameNativeScope,confirmedNativeGpsAck,isNativeWireId,isNativeCommandRevision} from "../lib/nativeFieldScope";
 const now=1_800_000_000_000;
 const complete={ready:true,userId:31,organizationId:44,teamId:55,canClose:false,expiresAtMs:now+60_000};
 
@@ -131,4 +131,14 @@ describe("native reconnect and ambiguous mutation reconciliation",()=>{
     expect(gate.finish(true)).toBe(false);
     expect(gate.needsReconciliation).toBe(false);
   });
+});
+
+it("stops polling only for an explicit compiled block and never grants a scope",()=>{
+  const blocked={ready:false,buildDisabled:true};
+  expect(nativeBuildDisabled(blocked)).toBe(true);
+  expect(trustedNativeScope(blocked,now)).toBeNull();
+  for(const value of [null,complete,{ready:false},{...blocked,ready:true},
+    {...blocked,buildDisabled:"true"},{...blocked,teamId:1}]){
+    expect(nativeBuildDisabled(value)).toBe(false);
+  }
 });

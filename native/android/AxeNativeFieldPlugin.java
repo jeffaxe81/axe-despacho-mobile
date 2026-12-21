@@ -43,10 +43,16 @@ public final class AxeNativeFieldPlugin extends Plugin {
     private boolean operationAllowed(long ticket){
         return ready()&&visible()&&lifecycle.get()==ticket;
     }
+    static JSObject unavailableStatus(){
+        JSObject result=new JSObject();
+        result.put("ready",false);
+        if(!ready())result.put("buildDisabled",true);
+        return result;
+    }
     @PluginMethod public void status(PluginCall call){
         final long ticket=lifecycle.get();
         if(!operationAllowed(ticket)){
-            JSObject result=new JSObject();result.put("ready",false);call.resolve(result);return;
+            call.resolve(unavailableStatus());return;
         }
         if(!busy.compareAndSet(false,true)){call.reject("Operação Android ocupada.");return;}
         try{
