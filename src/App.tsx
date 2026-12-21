@@ -15,6 +15,7 @@ import { AndroidAuthLab } from "./components/AndroidAuthLab";
 import { HelpCenter } from "./components/HelpCenter";
 import { filterLoadedAssignments,MAX_ASSIGNMENT_QUERY_CHARS } from "./lib/assignmentSearch";
 import {selectOccurrenceCard} from "./lib/occurrenceCardSelection";
+import {occurrenceNoteContext,occurrenceNoteText,reconcileOccurrenceNote,type OccurrenceNote} from "./lib/occurrenceNote";
 import type { AssignmentViewFilter } from "./lib/assignmentSearch";
 import { markPendingLogout,hasPendingLogout,clearPendingLogout,assertSessionFenceWritable,shouldRevokeForLogoutFenceEvent } from "./lib/sessionFence";
 import { loadFieldAssignments } from "./lib/fieldSnapshotLoader";
@@ -69,7 +70,7 @@ export default function App() {
   const [copyMessage,setCopyMessage]=useState("");
   const [username,setUsername]=useState("");
   const [password,setPassword]=useState("");
-  const [note,setNote]=useState("");
+  const [noteDraft,setNoteDraft]=useState<OccurrenceNote|null>(null);
   const [incidentQuery,setIncidentQuery]=useState("");
   const [incidentView,setIncidentView]=useState<AssignmentViewFilter>("all");
   const native=Capacitor.isNativePlatform();
@@ -85,6 +86,8 @@ export default function App() {
   const selected=visibleRows.find(r=>r.incident.id===selectedId) ??
     visibleRows.find(r=>r.incident.status==="aceita"||r.incident.status==="em_atendimento"||r.incident.status==="pausada") ??
     visibleRows.find(r=>r.incident.status==="despachada") ?? visibleRows[0];
+  const noteContext=occurrenceNoteContext(selected?.incident);
+  const note=occurrenceNoteText(noteDraft,noteContext);
   const recentlyVerified=isFieldSnapshotFresh(lastVerifiedAt,clock);
   const controlsEnabled=Boolean(!native && !logoutPending && canField && online && foreground && recentlyVerified && !mustValidate && !working && !conflict);
   const operationState=fieldOperationalState({
@@ -109,7 +112,7 @@ export default function App() {
     setUser(null);setTenant(null);setOrgId(null);setAccess(null);
     setRows([]);setTotalOccurrences(0);setActiveCount(0);setSelectedId(null);
     setSavedRows(null);setSavedUntil(null);
-    setCopyMessage("");setNote("");setPassword("");
+    setCopyMessage("");setNoteDraft(null);setPassword("");
     setIncidentQuery("");setIncidentView("all");
     clearFieldSession();
     setMessage(reason);
@@ -289,7 +292,7 @@ export default function App() {
       window.clearInterval(timer);
     };
   },[canField,orgId,online,foreground,native,user?.id,user?.teamId,working,refreshSequence,revokeLocalAccess,sessionEpoch]);
-  useEffect(()=>{setNote("");},[selected?.incident.id]);
+  useEffect(()=>{setNoteDraft(current=>reconcileOccurrenceNote(current,noteContext));},[noteContext]);
   useEffect(()=>{
     if(savedUntil===null)return;
     const remaining=Math.max(0,savedUntil-Date.now());
@@ -377,7 +380,7 @@ export default function App() {
       setActiveCount(updated.activeCount);
       setLastVerifiedAt(startedAt);setClock(receivedAt);
       setMustValidate(false);
-      setNote("");
+      setNoteDraft(null);
       setMessage("Ação registrada. Situação atualizada com dados do servidor.");
     } catch(cause) {
       if(!sessionEpoch.isOperational(ticket))return;
@@ -504,7 +507,7 @@ export default function App() {
             onClick={()=>{setIncidentQuery("");setIncidentView("all");setSelectedId(null);}}>
             Limpar filtros
           </button>}
-          <div className="assignment-list">{visibleRows.map(({incident})=><button key={incident.id} type="button" className={"incident-card "+(selected?.incident.id===incident.id?"selected":"")} aria-pressed={selected?.incident.id===incident.id} aria-label={`Abrir ocorrência ${incident.code}, prioridade ${incident.priority}, situação ${incident.status}`} onClick={()=>selectOccurrenceCard(selected?.incident.id,incident.id,setSelectedId,()=>setNote(""))}>
+          <div className="assignment-list">{visibleRows.map(({incident})=><button key={incident.id} type="button" className={"incident-card "+(selected?.incident.id===incident.id?"selected":"")} aria-pressed={selected?.incident.id===incident.id} aria-label={`Abrir ocorrência ${incident.code}, prioridade ${incident.priority}, situação ${incident.status}`} onClick={()=>selectOccurrenceCard(selected?.incident.id,incident.id,setSelectedId,()=>setNoteDraft(null))}>
             <span className="incident-heading"><strong>{incident.code}</strong><span className="priority">{incident.priority}</span></span>
             <span className="incident-category">{incident.category}</span><span className="incident-status">{statusLabels[incident.status]}</span>
           </button>)}</div>
@@ -519,7 +522,7 @@ export default function App() {
               <p className="detail description">{selected.incident.description}</p>
               {selected.incident.status==="despachada"&&<div className="button-grid"><button className="primary" disabled={!controlsEnabled||!selected.incident.statusRevision} onClick={()=>void command(()=>api.respond(orgId!,selected.incident.id,true,selected.incident.statusRevision))}>Aceitar despacho</button><button className="secondary" disabled={!controlsEnabled||!selected.incident.statusRevision} onClick={()=>{if(window.confirm("Confirma recusar o despacho real?"))void command(()=>api.respond(orgId!,selected.incident.id,false,selected.incident.statusRevision));}}>Recusar</button></div>}
               {["aceita","em_atendimento","pausada"].includes(selected.incident.status)&&<>
-                <label className="note-label">Registro da ocorrência<textarea value={note} onChange={e=>setNote(e.target.value)} maxLength={1000} placeholder="Descreva a ação (mínimo 3 caracteres)" rows={3}/></label>
+                <label className="note-label">Registro da ocorrência<textarea value={note} onChange={e=>{if(noteContext!==null)setNoteDraft({context:noteContext,text:e.target.value});}} maxLength={1000} placeholder="Descreva a ação (mínimo 3 caracteres)" rows={3}/></label>
                 <div className="button-grid">{(selected.incident.status==="aceita"?["em_atendimento"]:selected.incident.status==="pausada"?["em_atendimento"]:["pausada",...(access?.permissions.includes("occurrences.close")?["concluida"]:[])]).map(next=><button className={next==="concluida"?"primary":"secondary"} key={next} type="button" disabled={!controlsEnabled||note.trim().length<3} onClick={()=>{if(next!=="concluida"||window.confirm("Confirma concluir a ocorrência real?"))void command(()=>api.transition(orgId!,selected.incident.id,selected.incident.status,next as IncidentStatus,note,selected.incident.statusRevision));}}>{next==="em_atendimento"?"Iniciar/Retomar":next==="pausada"?"Pausar":"Concluir"}</button>)}</div>
               </>}
             </>:<p className="empty">Selecione uma ocorrência para consultar detalhes.</p>}
