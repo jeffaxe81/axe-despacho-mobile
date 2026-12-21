@@ -1,7 +1,8 @@
 import { Capacitor, registerPlugin } from "@capacitor/core";
 import { Geolocation } from "@capacitor/geolocation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { gpsLabDisplayLabels, gpsLabDisplayState } from "../lib/gpsLabStatus";
+import { GpsLabReadOrder } from "../lib/gpsLabReadOrder";
 
 type LabStatus = {
   running:boolean;
@@ -25,50 +26,65 @@ export function AndroidGpsLab() {
   const [busy,setBusy]=useState(false);
   const [message,setMessage]=useState("");
   const android=Capacitor.getPlatform()==="android";
+  const readOrder=useRef(new GpsLabReadOrder()).current;
   useEffect(()=>{
     if(!android)return;
-    let disposed=false;
     const read=()=>{
-      void Lab.status().then(result=>{if(!disposed)setStatus(result);})
-        .catch(()=>{if(!disposed)setMessage("Laboratório GPS indisponível neste APK.");});
+      const ticket=readOrder.beginPoll();
+      if(ticket===null)return;
+      void Lab.status().then(result=>{
+        if(readOrder.finishPoll(ticket))setStatus(result);
+      },()=>{
+        if(readOrder.finishPoll(ticket))setMessage("Laboratório GPS indisponível neste APK.");
+      });
     };
     read();
     const interval=window.setInterval(read,5000);
-    return()=>{disposed=true;window.clearInterval(interval);};
-  },[android]);
+    return()=>{readOrder.reset();window.clearInterval(interval);};
+  },[android,readOrder]);
   if(!android)return null;
   const fixState=gpsLabDisplayState(status.running,status.lastFixAt,Date.now());
 
-  const refresh=async()=>setStatus(await Lab.status());
+  const refresh=async(ticket:number)=>{
+    const result=await Lab.status();
+    if(readOrder.currentAction(ticket))setStatus(result);
+  };
   const start=async()=>{
     if(busy)return;
     const confirmed=window.confirm(
       "Iniciar o teste local de GPS? O Android exibirá uma notificação enquanto o serviço estiver ativo. " +
       "Nenhuma coordenada será enviada à central nem armazenada.");
     if(!confirmed)return;
+    const ticket=readOrder.beginAction();
+    if(ticket===null)return;
     setBusy(true);setMessage("");
     try {
       const permissions=await Geolocation.requestPermissions();
       if(permissions.location!=="granted"&&permissions.coarseLocation!=="granted"){
         throw new Error("Autorize a localização durante o uso do aplicativo para iniciar o teste.");
       }
+      if(!readOrder.currentAction(ticket))return;
       await Lab.start();
-      await refresh();
-      setMessage("Início solicitado. Confira a notificação Android e o estado do serviço.");
+      if(!readOrder.currentAction(ticket))return;
+      await refresh(ticket);
+      if(readOrder.currentAction(ticket))setMessage("Início solicitado. Confira a notificação Android e o estado do serviço.");
     } catch(e) {
-      setMessage(e instanceof Error?e.message:"Não foi possível iniciar o teste de GPS.");
-    } finally {setBusy(false);}
+      if(readOrder.currentAction(ticket))setMessage(e instanceof Error?e.message:"Não foi possível iniciar o teste de GPS.");
+    } finally {if(readOrder.finishAction(ticket))setBusy(false);}
   };
   const stop=async()=>{
     if(busy)return;
+    const ticket=readOrder.beginAction();
+    if(ticket===null)return;
     setBusy(true);setMessage("");
     try {
       await Lab.stop();
-      await refresh();
-      setMessage("Solicitação de encerramento enviada ao Android.");
+      if(!readOrder.currentAction(ticket))return;
+      await refresh(ticket);
+      if(readOrder.currentAction(ticket))setMessage("Solicitação de encerramento enviada ao Android.");
     } catch(e){
-      setMessage(e instanceof Error?e.message:"Não foi possível encerrar o teste.");
-    } finally {setBusy(false);}
+      if(readOrder.currentAction(ticket))setMessage(e instanceof Error?e.message:"Não foi possível encerrar o teste.");
+    } finally {if(readOrder.finishAction(ticket))setBusy(false);}
   };
 
   return <section className="panel login-panel" aria-label="GPS Android de laboratório">
