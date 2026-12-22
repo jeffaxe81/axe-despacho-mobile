@@ -68,7 +68,7 @@ export function AndroidFieldDemo() {
     {simulateNoNetwork&&<p className="notice warning">Modo simulado sem conexão: comandos bloqueados. Os exemplos continuam disponíveis apenas para leitura.</p>}
     <div className="demo-layout">
       <div className="demo-selector" role="group" aria-label="Ocorrências demonstrativas">
-        {session.incidents.map(i=><button className={"incident-card "+(selected.id===i.id?"selected":"")} type="button" key={i.id} disabled={pdfBusy} onClick={()=>{if(pdfBusy)return;setSession(current=>selectDemo(current,i.id));setSignaturePreview(null);setPdfHash(null);setMessage("");}}>
+        {session.incidents.map(i=><button className={"incident-card "+(selected.id===i.id?"selected":"")} type="button" key={i.id} aria-pressed={selected.id===i.id} disabled={pdfBusy} onClick={()=>{if(pdfBusy)return;setSession(current=>selectDemo(current,i.id));setSignaturePreview(null);setPdfHash(null);setMessage("");}}>
           <span className="incident-heading"><strong>{i.code}</strong><span className="priority">{i.priority}</span></span>
           <span className="incident-category">{i.category}</span>
           <span className="incident-status">{statusLabels[i.status]}</span>
