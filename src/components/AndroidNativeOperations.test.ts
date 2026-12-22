@@ -1,4 +1,6 @@
 import {describe,it,expect} from "vitest";
+import {readFileSync} from "node:fs";
+import {FIELD_SNAPSHOT_MAX_AGE_MS,isFieldSnapshotFresh} from "../lib/clientFreshness";
 import {nativeBuildDisabled,trustedNativeScope,nativeScopeKey,sameNativeScope,confirmedNativeGpsAck,isNativeWireId,isNativeCommandRevision} from "../lib/nativeFieldScope";
 const now=1_800_000_000_000;
 const complete={ready:true,userId:31,organizationId:44,teamId:55,canClose:false,expiresAtMs:now+60_000};
@@ -141,4 +143,39 @@ it("stops polling only for an explicit compiled block and never grants a scope",
     {...blocked,buildDisabled:"true"},{...blocked,teamId:1}]){
     expect(nativeBuildDisabled(value)).toBe(false);
   }
+});
+
+describe("native snapshot freshness from request start",()=>{
+  it("does not extend validity by the duration of the native bridge",()=>{
+    const started=1_800_000_000_000;
+    const received=started+30_000;
+    expect(isFieldSnapshotFresh(started,received)).toBe(true);
+    expect(isFieldSnapshotFresh(started,started+FIELD_SNAPSHOT_MAX_AGE_MS)).toBe(true);
+    expect(isFieldSnapshotFresh(started,started+FIELD_SNAPSHOT_MAX_AGE_MS+1)).toBe(false);
+    expect(isFieldSnapshotFresh(started,started-1)).toBe(false);
+  });
+  it("retains ambiguity when a mutation's snapshot expires before confirmation",()=>{
+    const gate=new NativeFieldRecovery();
+    const ticket=gate.begin()!;
+    gate.markMutation(ticket);
+    const started=1_800_000_000_000;
+    expect(isFieldSnapshotFresh(started,started+FIELD_SNAPSHOT_MAX_AGE_MS+1)).toBe(false);
+    gate.fail(ticket);
+    expect(gate.finish(true)).toBe(true);
+    const freshRead=gate.begin()!;
+    expect(()=>gate.markMutation(freshRead)).toThrow();
+    expect(gate.confirm(freshRead)).toBe(true);
+    expect(gate.finish(true)).toBe(false);
+  });
+  it("bounds GPS refresh and command/read snapshots before publishing or acknowledging",()=>{
+    const app=readFileSync("src/components/AndroidNativeOperations.tsx","utf8");
+    const read=app.slice(app.indexOf("const read=useCallback("),app.indexOf("  useEffect("));
+    expect(read).toContain("snapshotStartedAt=Date.now();\n        raw=await Bridge.refresh({expectedScope});");
+    expect(read).toContain('snapshotStartedAt=Date.now();\n        raw=operation&&"action" in operation?await Bridge.command(operation):await Bridge.refresh({expectedScope});');
+    const validateAge=read.indexOf("if(!isFieldSnapshotFresh(snapshotStartedAt,Date.now()))");
+    expect(validateAge).toBeGreaterThan(read.indexOf("const after=trustedNativeScope(await Bridge.status()"));
+    expect(validateAge).toBeLessThan(read.indexOf("const reconciled=recovery.confirm(ticket)"));
+    expect(read).toContain("setVerified(snapshotStartedAt)");
+    expect(read).not.toContain("setVerified(Date.now())");
+  });
 });

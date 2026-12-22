@@ -69,20 +69,30 @@ export function AndroidNativeOperations(){
       if(!current())return;
       const gps=operation!==undefined&&"kind" in operation;
       let raw:unknown;
+      let snapshotStartedAt:number;
       if(operation)recovery.markMutation(ticket);
       if(gps){
         const ack=await Bridge.shareGps({expectedScope});
         if(!current())return;
         if(!confirmedNativeGpsAck(ack))throw Error("GPS não confirmado.");
+        snapshotStartedAt=Date.now();
         raw=await Bridge.refresh({expectedScope});
-      }else raw=operation&&"action" in operation?await Bridge.command(operation):await Bridge.refresh({expectedScope});
+      }else{
+        // Count from the bridge request, not its completion. The command
+        // includes a server snapshot; the conservative bound starts here.
+        snapshotStartedAt=Date.now();
+        raw=operation&&"action" in operation?await Bridge.command(operation):await Bridge.refresh({expectedScope});
+      }
       if(!current())return;
       const after=trustedNativeScope(await Bridge.status(),Date.now());
       if(!current())return;
       if(!sameNativeScope(before,after)||after===null)throw Error("Escopo alterado.");
       const confirmed=validateCandidateFieldSnapshot(raw,after.teamId);
+      // The final identity check also consumes the snapshot's freshness window.
+      // Do not acknowledge an expired read or clear an ambiguous mutation.
+      if(!isFieldSnapshotFresh(snapshotStartedAt,Date.now()))throw Error("Resposta de consulta fora do prazo de validade.");
       const reconciled=recovery.confirm(ticket);
-      verifiedScope.current=after;setScope(after);setSnapshot(confirmed);setVerified(Date.now());
+      verifiedScope.current=after;setScope(after);setSnapshot(confirmed);setVerified(snapshotStartedAt);
       const command=operation!==undefined&&"action" in operation;
       setDraft(previous=>reconcileDraft(previous,expectedScope,confirmed.rows,command));
       if(reconciled)setMessage("Estado atualizado pela Central. A operação anterior ficou sem confirmação; confira o estado antes de uma nova ação.");
