@@ -18,3 +18,15 @@ export function retainGpsConsent(previous:number|null,rows:readonly AssignmentRo
   const eligible=gpsEligibleIncidentId(rows,activeCount);
   return previous!==null&&previous===eligible?previous:null;
 }
+
+/** Display the user's current consent separately from permission to transmit.
+ * Suspension never grants new consent, but the user may always revoke existing consent.
+ */
+export function gpsConsentToggleState(sharing:boolean,controlsEnabled:boolean,eligibleIncidentId:number|null):{
+  checked:boolean;disabled:boolean;
+}{
+  return {
+    checked:sharing,
+    disabled:!sharing&&(!controlsEnabled||eligibleIncidentId===null)
+  };
+}

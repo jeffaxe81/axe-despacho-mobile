@@ -2,7 +2,7 @@ import { Capacitor } from "@capacitor/core";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./lib/api";
 import { isFieldUser, statusLabels } from "./lib/contracts";
-import { gpsEligibleIncidentId, retainGpsConsent } from "./lib/gpsConsent";
+import { gpsConsentToggleState, gpsEligibleIncidentId, retainGpsConsent } from "./lib/gpsConsent";
 import type { Access, AssignmentRow, FieldUser, IncidentStatus, TenantSelection } from "./lib/contracts";
 import {EncryptedSessionSnapshot} from "./lib/encryptedSessionSnapshot";
 import type { AgentOfflineAssignment, AgentOfflineScope } from "./lib/agentOffline";
@@ -107,6 +107,7 @@ export default function App() {
     conflict,needsValidation:mustValidate,snapshotFresh:recentlyVerified,working
   });
   const canSendGPS=Boolean(controlsEnabled && sharing);
+  const gpsConsentToggle=gpsConsentToggleState(sharing,controlsEnabled,gpsIncidentId);
   const scope:AgentOfflineScope|null=useMemo(()=>{
     if (!user?.teamId || !orgId || !user.active) return null;
     return {userId:user.id,organizationId:orgId,teamId:user.teamId};
@@ -554,7 +555,7 @@ export default function App() {
           <section className="panel">
             <div className="section-head"><h2>Localização da equipe</h2><span className="pill">GPS</span></div>
             <p className="hint">O GPS é compartilhado somente quando houver exatamente uma ocorrência ativa, após seu comando. Se a ocorrência mudar, autorize novamente. O mapa da central marca posições desatualizadas.</p>
-            <label className="toggle"><input type="checkbox" checked={canSendGPS} disabled={!controlsEnabled||gpsIncidentId===null} onChange={e=>setSharingIncidentId(e.target.checked&&controlsEnabled&&isFieldSnapshotFresh(lastVerifiedAt,Date.now())?gpsIncidentId:null)}/>Compartilhar localização enquanto o aplicativo estiver ativo</label>
+            <label className="toggle"><input type="checkbox" checked={gpsConsentToggle.checked} disabled={gpsConsentToggle.disabled} onChange={e=>setSharingIncidentId(e.target.checked&&controlsEnabled&&isFieldSnapshotFresh(lastVerifiedAt,Date.now())?gpsIncidentId:null)}/>Compartilhar localização enquanto o aplicativo estiver ativo</label>
             <GpsPrecisionMonitor active={canSendGPS} accuracyMeters={location.accuracyMeters}
               measuredAt={location.measuredAt} now={clock}/>
             <GpsQualityAssistant active={canSendGPS} history={location.qualityHistory} now={clock}/>
