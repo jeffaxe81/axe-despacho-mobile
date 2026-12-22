@@ -1,7 +1,8 @@
 import { Capacitor } from "@capacitor/core";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./lib/api";
-import { activeAssigned, isFieldUser, statusLabels } from "./lib/contracts";
+import { isFieldUser, statusLabels } from "./lib/contracts";
+import { gpsEligibleIncidentId, retainGpsConsent } from "./lib/gpsConsent";
 import type { Access, AssignmentRow, FieldUser, IncidentStatus, TenantSelection } from "./lib/contracts";
 import {EncryptedSessionSnapshot} from "./lib/encryptedSessionSnapshot";
 import type { AgentOfflineAssignment, AgentOfflineScope } from "./lib/agentOffline";
@@ -67,10 +68,10 @@ export default function App() {
   const [refreshSequence,setRefreshSequence]=useState(0);
   const [totalOccurrences,setTotalOccurrences]=useState(0);
   const [activeCount,setActiveCount]=useState(0);
-  const [sharing,setSharing]=useState(false);
+  const [sharingIncidentId,setSharingIncidentId]=useState<number|null>(null);
   const sessionEpoch=useRef(new SessionEpoch()).current;
   const foreground=useForegroundLifecycle(()=>{
-    setSharing(false);
+    setSharingIncidentId(null);
     setMustValidate(true);
   });
   const encryptedSnapshot=useRef(new EncryptedSessionSnapshot(()=>window.sessionStorage)).current;
@@ -87,7 +88,8 @@ export default function App() {
   const canField=isFieldUser(user,access,orgId) &&
     Array.isArray(tenant?.organizations) &&
     tenant.organizations.some(org=>org.id===orgId);
-  const active=activeAssigned(rows);
+  const gpsIncidentId=gpsEligibleIncidentId(rows,activeCount);
+  const sharing=sharingIncidentId!==null&&sharingIncidentId===gpsIncidentId;
   // Global active counts come from status-filtered reads, NOT only the first 50 rows.
   const conflict=activeCount>1;
   // Filters only affect visibility; server-derived activeCount and GPS/action
@@ -104,7 +106,7 @@ export default function App() {
     native,logoutPending,online,foreground,authorized:canField,
     conflict,needsValidation:mustValidate,snapshotFresh:recentlyVerified,working
   });
-  const canSendGPS=Boolean(controlsEnabled && activeCount===1 && active.length===1 && sharing);
+  const canSendGPS=Boolean(controlsEnabled && sharing);
   const scope:AgentOfflineScope|null=useMemo(()=>{
     if (!user?.teamId || !orgId || !user.active) return null;
     return {userId:user.id,organizationId:orgId,teamId:user.teamId};
@@ -118,7 +120,7 @@ export default function App() {
     encryptedSnapshot.clear();
     setLoading(false);setLoaded(true);
     workLock.clear();setWorking(false);
-    setSharing(false);setMustValidate(true);setLastVerifiedAt(null);
+    setSharingIncidentId(null);setMustValidate(true);setLastVerifiedAt(null);
     setUser(null);setTenant(null);setOrgId(null);setAccess(null);
     setRows([]);setTotalOccurrences(0);setActiveCount(0);setSelectedId(null);
     setSavedRows(null);setSavedUntil(null);
@@ -148,7 +150,7 @@ export default function App() {
     }
     // Identity may have changed in a different tab while this PWA was open.
     // Hide details before refreshing auth.me / tenant.selection / access.me.
-    setSharing(false);setMustValidate(true);setLastVerifiedAt(null);
+    setSharingIncidentId(null);setMustValidate(true);setLastVerifiedAt(null);
     // Never show the previous identity during an asynchronous revalidation.
     setUser(null);setTenant(null);setOrgId(null);setAccess(null);
     setRows([]);setSelectedId(null);setTotalOccurrences(0);setActiveCount(0);
@@ -229,13 +231,13 @@ export default function App() {
   useEffect(()=>{
     const offline=()=>{
       sessionEpoch.changeScope();
-      setOnline(false);setMustValidate(true);setLastVerifiedAt(null);setSharing(false);
+      setOnline(false);setMustValidate(true);setLastVerifiedAt(null);setSharingIncidentId(null);
     };
     const onlineAgain=()=>{
       // Reconnection alone is not proof that the old identity or permissions
       // remain valid. Invalidate pending work and repeat the server bootstrap.
       sessionEpoch.revoke();
-      setOnline(true);setMustValidate(true);setLastVerifiedAt(null);setSharing(false);
+      setOnline(true);setMustValidate(true);setLastVerifiedAt(null);setSharingIncidentId(null);
       void bootstrap();
     };
     window.addEventListener("offline",offline);
@@ -248,7 +250,7 @@ export default function App() {
   },[]);
   useEffect(()=>{
     if(!shouldQueryLiveAssignments(canField,online,foreground,native) || !orgId){
-      setRows([]);setSelectedId(null);setMustValidate(true);
+      setRows([]);setSelectedId(null);setMustValidate(true);setSharingIncidentId(null);
       setLastVerifiedAt(null);setTotalOccurrences(0);setActiveCount(0);
       return;
     }
@@ -269,6 +271,7 @@ export default function App() {
         if(cancelled || nextController.signal.aborted || !sessionEpoch.isOperational(ticket))return;
         const receivedAt=Date.now();
         if(!isFieldSnapshotFresh(startedAt,receivedAt))throw new ApiError("Resposta de consulta fora do prazo de validade.","INCONSISTENT_TEAM_SNAPSHOT");
+        setSharingIncidentId(previous=>retainGpsConsent(previous,result.rows,result.activeCount));
         setRows(result.rows);
         setTotalOccurrences(result.total);
         setActiveCount(result.activeCount);
@@ -283,7 +286,7 @@ export default function App() {
           revokeLocalAccess("A central revogou a sessão ou as permissões da equipe. Faça login novamente.");
           return;
         }
-        setMustValidate(true);setLastVerifiedAt(null);setSharing(false);
+        setMustValidate(true);setLastVerifiedAt(null);setSharingIncidentId(null);
         if(cause instanceof ApiError && ["UNAUTHORIZED","FORBIDDEN","TEAM_SCOPE_MISMATCH","INVALID_ASSIGNMENTS","INCONSISTENT_TEAM_SNAPSHOT"].includes(cause.code)) {
           setRows([]);setTotalOccurrences(0);setActiveCount(0);
         }
@@ -393,6 +396,7 @@ export default function App() {
       if(!sessionEpoch.isOperational(ticket))return;
       const receivedAt=Date.now();
       if(!isFieldSnapshotFresh(startedAt,receivedAt))throw new ApiError("Resposta de consulta fora do prazo de validade.","INCONSISTENT_TEAM_SNAPSHOT");
+      setSharingIncidentId(previous=>retainGpsConsent(previous,updated.rows,updated.activeCount));
       setRows(updated.rows);
       setTotalOccurrences(updated.total);
       setActiveCount(updated.activeCount);
@@ -447,7 +451,7 @@ export default function App() {
     }
     sessionEpoch.changeScope();
     encryptedSnapshot.clear();clearFieldSession();setSavedUntil(null);setCopyMessage("");
-    setSharing(false);setMustValidate(true);setLastVerifiedAt(null);setRows([]);setSavedRows(null);
+    setSharingIncidentId(null);setMustValidate(true);setLastVerifiedAt(null);setRows([]);setSavedRows(null);
     setSelectedId(null);setOrgId(value);
     setIncidentQuery("");setIncidentView("all");
   }
@@ -549,12 +553,12 @@ export default function App() {
           </section>
           <section className="panel">
             <div className="section-head"><h2>Localização da equipe</h2><span className="pill">GPS</span></div>
-            <p className="hint">O GPS é compartilhado somente quando houver exatamente uma ocorrência ativa, após seu comando. O mapa da central marca posições desatualizadas.</p>
-            <label className="toggle"><input type="checkbox" checked={sharing&&controlsEnabled} disabled={!controlsEnabled||active.length!==1} onChange={e=>setSharing(e.target.checked)}/>Compartilhar localização enquanto o aplicativo estiver ativo</label>
+            <p className="hint">O GPS é compartilhado somente quando houver exatamente uma ocorrência ativa, após seu comando. Se a ocorrência mudar, autorize novamente. O mapa da central marca posições desatualizadas.</p>
+            <label className="toggle"><input type="checkbox" checked={canSendGPS} disabled={!controlsEnabled||gpsIncidentId===null} onChange={e=>setSharingIncidentId(e.target.checked&&controlsEnabled&&isFieldSnapshotFresh(lastVerifiedAt,Date.now())?gpsIncidentId:null)}/>Compartilhar localização enquanto o aplicativo estiver ativo</label>
             <GpsPrecisionMonitor active={canSendGPS} accuracyMeters={location.accuracyMeters}
               measuredAt={location.measuredAt} now={clock}/>
             <GpsQualityAssistant active={canSendGPS} history={location.qualityHistory} now={clock}/>
-            <p className={"location-message "+(location.status==="error"?"error":"")} role="status">{sharing?location.message||"Aguardando posição...":"Compartilhamento desativado."}</p>
+            <p className={"location-message "+(location.status==="error"?"error":"")} role="status">{canSendGPS?location.message||"Aguardando posição...":sharing?"Compartilhamento suspenso até nova validação.":"Compartilhamento desativado."}</p>
             <p className="hint">Segundo plano com tela bloqueada requer serviço nativo homologado, permissões e notificação persistente. Não está ativo na versão atual.</p>
           </section>
           <section className="panel">
