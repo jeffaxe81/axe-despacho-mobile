@@ -26,9 +26,11 @@ const fieldTransport=resolve(root,"native/android/AxeNativeFieldTransport.java")
 const attempt=resolve(root,"native/android/AxeNativeAuthorizationAttempt.java");
 const attemptHarness=resolve(root,"native/android/testing/AxeNativeAuthorizationAttemptHarness.java");
 const flowClient=resolve(root,"native/android/testing/AxeNativeAuthFlowLabClient.java");
+const providers=resolve(root,"native/android/AxeLocationLabProviderState.java");
+const providersHarness=resolve(root,"native/android/testing/AxeLocationLabProviderStateHarness.java");
 const tmp=mkdtempSync(join(tmpdir(),"axe-callback-security-"));
 try {
-  const javac=spawnSync("javac",["-encoding","UTF-8","-d",tmp,code,harness,proof,proofHarness,https,policy,httpsHarness,gpsClient,centralClient,snapshotClient,identityClient,incidentClient,fieldTransport,attempt,attemptHarness,flowClient],{
+  const javac=spawnSync("javac",["-encoding","UTF-8","-d",tmp,code,harness,proof,proofHarness,https,policy,httpsHarness,gpsClient,centralClient,snapshotClient,identityClient,incidentClient,fieldTransport,attempt,attemptHarness,flowClient,providers,providersHarness],{
     stdio:"inherit",shell:false,timeout:30_000,
   });
   if(javac.error || javac.status!==0)throw Error("Compilação Java do contrato callback falhou.");
@@ -44,6 +46,8 @@ try {
   if(httpsRun.error || httpsRun.status!==0)throw Error("Validação Java HTTPS falhou.");
   const flowRun=spawnSync("java",["-cp",tmp,"com.axesistemas.axedespacho.AxeNativeAuthorizationAttemptHarness"],{stdio:"inherit",shell:false,timeout:30_000});
   if(flowRun.error || flowRun.status!==0)throw Error("Validação do fluxo PKCE/prova falhou.");
+  const providersRun=spawnSync("java",["-cp",tmp,"com.axesistemas.axedespacho.AxeLocationLabProviderStateHarness"],{stdio:"inherit",shell:false,timeout:30_000});
+  if(providersRun.error || providersRun.status!==0)throw Error("Validação dos provedores GPS de laboratório falhou.");
 } finally {
   rmSync(tmp,{recursive:true,force:true});
 }

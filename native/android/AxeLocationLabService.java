@@ -28,6 +28,7 @@ public final class AxeLocationLabService extends Service implements LocationList
     private static volatile boolean running = false;
     private static volatile long lastFixAtMillis = 0L;
     private LocationManager locationManager;
+    private final AxeLocationLabProviderState providers = new AxeLocationLabProviderState();
 
     public static boolean isRunning() { return running; }
     public static long getLastFixAtMillis() { return lastFixAtMillis; }
@@ -61,17 +62,17 @@ public final class AxeLocationLabService extends Service implements LocationList
                 startForeground(NOTIFICATION_ID, notification);
             }
             locationManager = (LocationManager) getSystemService(LOCATION_SERVICE);
-            boolean registered = false;
+            providers.clear();
             if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
                     && locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
                 locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 15_000L, 10.0f, this);
-                registered = true;
+                providers.registerGps();
             }
             if (locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) {
                 locationManager.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 20_000L, 20.0f, this);
-                registered = true;
+                providers.registerNetwork();
             }
-            if (!registered) {
+            if (!providers.hasRegistration()) {
                 stopSelf();
                 return START_NOT_STICKY;
             }
@@ -106,9 +107,13 @@ public final class AxeLocationLabService extends Service implements LocationList
     @Override
     public void onProviderDisabled(String provider) {
         try {
-            if (!hasLocationPermission() || locationManager == null ||
-                (!locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)
-                 && !locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER))) stopSelf();
+            boolean fine = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+            boolean coarse = checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+            if (locationManager == null || !providers.hasUsableProvider(fine, coarse,
+                    providers.hasGpsRegistration() && locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER),
+                    providers.hasNetworkRegistration() && locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER))) {
+                stopSelf();
+            }
         } catch (Exception ignored) { stopSelf(); }
     }
 
@@ -123,6 +128,7 @@ public final class AxeLocationLabService extends Service implements LocationList
     public void onDestroy() {
         running = false;
         lastFixAtMillis = 0L;
+        providers.clear();
         if (locationManager != null) {
             try { locationManager.removeUpdates(this); } catch (Exception ignored) {}
             locationManager = null;

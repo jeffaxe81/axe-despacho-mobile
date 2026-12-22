@@ -78,7 +78,7 @@ export function installLocationLab(root = process.cwd()) {
   const updatedManifest = injectLocationLabManifest(manifest);
   const updatedMain = generatedMainActivity();
   mkdirSync(javaDir, {recursive:true});
-  for (const source of ["AxeLocationLabPlugin.java","AxeLocationLabService.java",
+  for (const source of ["AxeLocationLabPlugin.java","AxeLocationLabService.java","AxeLocationLabProviderState.java",
     "AxeNativeAuthPolicy.java", "AxeNativeSessionVault.java", "AxeNativeAuthLabPlugin.java",
     "AxeNativeCallbackGuard.java", "AxeNativeAuthorizationAttempt.java", "AxeDeviceProofMessage.java", "AxeDeviceProofSigner.java","AxeNativeHttpsExchange.java","AxeNativeFieldTransport.java","AxeNativeFieldOperations.java","AxeNativeGpsFix.java","AxeNativeFieldPlugin.java"]) {
     const from = resolve(root,"native/android",source);
