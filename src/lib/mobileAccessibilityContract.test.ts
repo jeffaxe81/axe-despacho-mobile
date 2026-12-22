@@ -21,6 +21,17 @@ describe("Mobile field accessible controls and status",()=>{
     expect(app).not.toContain("aria-label={incident.description}");
   });
 
+  it("exposes the Android demo selection to assistive technology",()=>{
+    const demo=readFileSync("src/components/AndroidFieldDemo.tsx","utf8");
+    expect(demo).toContain('className={"incident-card "+(selected.id===i.id?"selected":"")} type="button" key={i.id} aria-pressed={selected.id===i.id}');
+  });
+
+  it("marks the incident actually displayed by native Android, including the first-row fallback",()=>{
+    const native=readFileSync("src/components/AndroidNativeOperations.tsx","utf8");
+    expect(native).toContain('const incident=visibleSnapshot?.rows.find(row=>row.incident.id===selected)?.incident??visibleSnapshot?.rows[0]?.incident;');
+    expect(native).toContain('className={"incident-card "+(incident?.id===i.id?"selected":"")} key={i.id} aria-pressed={incident?.id===i.id}');
+  });
+
   it("announces online state and operational restrictions",()=>{
     expect(app).toContain('role="status" aria-live="polite"');
     expect(app).toContain('aria-atomic="true"');

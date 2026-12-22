@@ -167,7 +167,7 @@ export function AndroidNativeOperations(){
       <p>{visibleSnapshot.total} ocorrência(s) confirmada(s)</p>
       <button className="secondary" type="button" disabled={!enabled} onClick={()=>void requestGps()}>Enviar posição GPS atual</button>
       <p className="hint">Captura única, com sua confirmação. Sem envio em segundo plano.</p>
-      {visibleSnapshot.rows.map(({incident:i})=><button type="button" className="incident-card" key={i.id} disabled={busy} onClick={()=>{setSelected(i.id);if(i.id!==incident?.id)setDraft(null);}}>{i.code} · {statusLabels[i.status]}</button>)}
+      {visibleSnapshot.rows.map(({incident:i})=><button type="button" className={"incident-card "+(incident?.id===i.id?"selected":"")} key={i.id} aria-pressed={incident?.id===i.id} disabled={busy} onClick={()=>{setSelected(i.id);if(i.id!==incident?.id)setDraft(null);}}>{i.code} · {statusLabels[i.status]}</button>)}
       {incident&&<><h3>{incident.code} · {incident.category}</h3><p>{incident.address}</p><p>{incident.description}</p>
         <label>Registro<textarea value={note} maxLength={1000} onChange={e=>{
           if(!scope)return;
