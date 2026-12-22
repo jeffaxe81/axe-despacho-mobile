@@ -1,7 +1,7 @@
 import { Capacitor, registerPlugin } from "@capacitor/core";
 import { Geolocation } from "@capacitor/geolocation";
 import { useEffect, useRef, useState } from "react";
-import { gpsLabDisplayLabels, gpsLabDisplayState } from "../lib/gpsLabStatus";
+import { gpsLabControls, gpsLabDisplayLabels, gpsLabDisplayState, type GpsLabReadState } from "../lib/gpsLabStatus";
 import { GpsLabReadOrder, pollGpsLabStatus } from "../lib/gpsLabReadOrder";
 
 type LabStatus = {
@@ -23,7 +23,7 @@ const EMPTY:LabStatus = {running:false,lastFixAt:0,uploadsEnabled:false};
  */
 export function AndroidGpsLab() {
   const [status,setStatus]=useState<LabStatus>(EMPTY);
-  const [readState,setReadState]=useState<"pending"|"available"|"unavailable">("pending");
+  const [readState,setReadState]=useState<GpsLabReadState>("pending");
   const [busy,setBusy]=useState(false);
   const [message,setMessage]=useState("");
   const android=Capacitor.getPlatform()==="android";
@@ -42,6 +42,7 @@ export function AndroidGpsLab() {
   },[android,readOrder]);
   if(!android)return null;
   const fixState=gpsLabDisplayState(status.running,status.lastFixAt,Date.now());
+  const controls=gpsLabControls(readState,status.running,busy);
 
   const refresh=async(ticket:number)=>{
     try {
@@ -56,7 +57,7 @@ export function AndroidGpsLab() {
     }
   };
   const start=async()=>{
-    if(busy)return;
+    if(!controls.canStart)return;
     const confirmed=window.confirm(
       "Iniciar o teste local de GPS? O Android exibirá uma notificação enquanto o serviço estiver ativo. " +
       "Nenhuma coordenada será enviada à central nem armazenada.");
@@ -70,6 +71,7 @@ export function AndroidGpsLab() {
         throw new Error("Autorize a localização durante o uso do aplicativo para iniciar o teste.");
       }
       if(!readOrder.currentAction(ticket))return;
+      setReadState("unavailable");
       await Lab.start();
       if(!readOrder.currentAction(ticket))return;
       await refresh(ticket);
@@ -79,11 +81,12 @@ export function AndroidGpsLab() {
     } finally {if(readOrder.finishAction(ticket))setBusy(false);}
   };
   const stop=async()=>{
-    if(busy)return;
+    if(!controls.canStop)return;
     const ticket=readOrder.beginAction();
     if(ticket===null)return;
     setBusy(true);setMessage("");
     try {
+      setReadState("unavailable");
       await Lab.stop();
       if(!readOrder.currentAction(ticket))return;
       await refresh(ticket);
@@ -115,11 +118,11 @@ export function AndroidGpsLab() {
     <p className="detail"><strong>Envio à central:</strong> desabilitado</p>
     <div className="button-grid">
       <button className="primary" type="button" onClick={()=>void start()}
-        disabled={busy||status.running}>Iniciar teste GPS</button>
+        disabled={!controls.canStart}>Iniciar teste GPS</button>
       <button className="secondary" type="button" onClick={()=>void stop()}
-        disabled={busy||!status.running}>Encerrar teste GPS</button>
+        disabled={!controls.canStop}>Encerrar teste GPS</button>
     </div>
-    {readState==="unavailable"&&<p className="notice" role="status">Não foi possível consultar o GPS de laboratório. Nova tentativa automática em breve.</p>}
+    {readState==="unavailable"&&!busy&&<p className="notice" role="status">Não foi possível consultar o GPS de laboratório. Nova tentativa automática em breve.</p>}
     {message&&<p className="notice" role="status">{message}</p>}
     <p className="hint">
       O rastreamento operacional permanece bloqueado até autenticação nativa,

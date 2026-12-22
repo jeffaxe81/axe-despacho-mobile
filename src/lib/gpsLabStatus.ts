@@ -1,3 +1,19 @@
+export type GpsLabReadState = "pending" | "available" | "unavailable";
+
+/** Unknown or stale service status cannot authorize a new GPS test.
+ * Native stop is idempotent, so keep it available when the state is unknown.
+ */
+export function gpsLabControls(
+  readState: GpsLabReadState,
+  running: boolean,
+  busy: boolean
+): { canStart: boolean; canStop: boolean } {
+  return {
+    canStart: !busy && readState === "available" && !running,
+    canStop: !busy && (readState !== "available" || running)
+  };
+}
+
 export type GpsLabDisplayState = "stopped" | "waiting" | "current" | "stale";
 
 /**
