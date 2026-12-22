@@ -1,7 +1,7 @@
 import { Capacitor, registerPlugin } from "@capacitor/core";
 import { Geolocation } from "@capacitor/geolocation";
 import { useEffect, useRef, useState } from "react";
-import { gpsLabControls, gpsLabDisplayLabels, gpsLabDisplayState, type GpsLabReadState } from "../lib/gpsLabStatus";
+import { GpsLabStartTransition, gpsLabControls, gpsLabDisplayLabels, gpsLabDisplayState, type GpsLabReadState } from "../lib/gpsLabStatus";
 import { GpsLabReadOrder, pollGpsLabStatus } from "../lib/gpsLabReadOrder";
 
 type LabStatus = {
@@ -28,18 +28,21 @@ export function AndroidGpsLab() {
   const [message,setMessage]=useState("");
   const android=Capacitor.getPlatform()==="android";
   const readOrder=useRef(new GpsLabReadOrder()).current;
+  const startTransition=useRef(new GpsLabStartTransition()).current;
   useEffect(()=>{
     if(!android)return;
     const read=()=>{
       void pollGpsLabStatus(readOrder,()=>Lab.status(),observation=>{
-        if(observation.kind==="available")setStatus(observation.status);
-        setReadState(observation.kind);
+        if(observation.kind==="available"){
+          setStatus(observation.status);
+          setReadState(startTransition.observe(observation.status.running,performance.now()));
+        }else setReadState("unavailable");
       });
     };
     read();
     const interval=window.setInterval(read,5000);
-    return()=>{readOrder.reset();window.clearInterval(interval);};
-  },[android,readOrder]);
+    return()=>{readOrder.reset();startTransition.clear();window.clearInterval(interval);};
+  },[android,readOrder,startTransition]);
   if(!android)return null;
   const fixState=gpsLabDisplayState(status.running,status.lastFixAt,Date.now());
   const controls=gpsLabControls(readState,status.running,busy);
@@ -49,7 +52,7 @@ export function AndroidGpsLab() {
       const result=await Lab.status();
       if(readOrder.currentAction(ticket)){
         setStatus(result);
-        setReadState("available");
+        setReadState(startTransition.observe(result.running,performance.now()));
       }
     } catch(error) {
       if(readOrder.currentAction(ticket))setReadState("unavailable");
@@ -72,8 +75,11 @@ export function AndroidGpsLab() {
       }
       if(!readOrder.currentAction(ticket))return;
       setReadState("unavailable");
-      await Lab.start();
+      const result=await Lab.start();
       if(!readOrder.currentAction(ticket))return;
+      if(!result.requested)throw new Error("Início do serviço GPS não confirmado pelo Android.");
+      startTransition.requested(performance.now());
+      setReadState("pending");
       await refresh(ticket);
       if(readOrder.currentAction(ticket))setMessage("Início solicitado. Confira a notificação Android e o estado do serviço.");
     } catch(e) {
@@ -89,6 +95,7 @@ export function AndroidGpsLab() {
       setReadState("unavailable");
       await Lab.stop();
       if(!readOrder.currentAction(ticket))return;
+      startTransition.clear();
       await refresh(ticket);
       if(readOrder.currentAction(ticket))setMessage("Solicitação de encerramento enviada ao Android.");
     } catch(e){

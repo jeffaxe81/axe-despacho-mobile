@@ -40,3 +40,23 @@ export const gpsLabDisplayLabels: Record<GpsLabDisplayState, string> = {
   current: "Captura recente",
   stale: "Sem captura recente (atrasada)"
 };
+
+/** The native start response confirms scheduling, not service activation.
+ * Allow one bounded startup window; an explicit stop cancels it immediately.
+ * Use monotonic time so wall-clock corrections cannot extend the window.
+ */
+export const GPS_LAB_START_GRACE_MS = 10_000;
+
+export class GpsLabStartTransition {
+  private requestedAt:number|null=null;
+
+  requested(now:number):void { this.requestedAt=now; }
+  clear():void { this.requestedAt=null; }
+
+  observe(running:boolean,now:number):GpsLabReadState {
+    if(!running && this.requestedAt!==null &&
+       now-this.requestedAt<GPS_LAB_START_GRACE_MS) return "pending";
+    this.clear();
+    return "available";
+  }
+}
