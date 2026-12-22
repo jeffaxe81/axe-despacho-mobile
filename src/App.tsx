@@ -22,6 +22,7 @@ import { loadFieldAssignments } from "./lib/fieldSnapshotLoader";
 import { ApiError } from "./lib/api";
 import { isAccessRevoked } from "./lib/sessionAccess";
 import { SessionEpoch } from "./lib/sessionEpoch";
+import { FieldWorkLock } from "./lib/fieldWorkLock";
 import { FIELD_REFRESH_INTERVAL_MS,isFieldSnapshotFresh,shouldQueryLiveAssignments,timeSinceVerification } from "./lib/clientFreshness";
 import {fieldOperationalState} from "./lib/fieldOperationalState";
 import {GpsPrecisionMonitor} from "./components/GpsPrecisionMonitor";
@@ -46,6 +47,15 @@ export default function App() {
   const [loaded,setLoaded]=useState(false);
   const [loading,setLoading]=useState(true);
   const [working,setWorking]=useState(false);
+  const workLock=useRef(new FieldWorkLock()).current;
+  function beginWorking():symbol|null {
+    const ticket=workLock.begin();
+    if(ticket!==null)setWorking(true);
+    return ticket;
+  }
+  function finishWorking(ticket:symbol) {
+    if(workLock.finish(ticket))setWorking(false);
+  }
   const [online,setOnline]=useState(networkAvailable);
   const [mustValidate,setMustValidate]=useState(true);
   const [logoutPending,setLogoutPending]=useState(()=>{
@@ -107,7 +117,7 @@ export default function App() {
     sessionEpoch.revoke();
     encryptedSnapshot.clear();
     setLoading(false);setLoaded(true);
-    setWorking(false);
+    workLock.clear();setWorking(false);
     setSharing(false);setMustValidate(true);setLastVerifiedAt(null);
     setUser(null);setTenant(null);setOrgId(null);setAccess(null);
     setRows([]);setTotalOccurrences(0);setActiveCount(0);setSelectedId(null);
@@ -116,7 +126,7 @@ export default function App() {
     setIncidentQuery("");setIncidentView("all");
     clearFieldSession();
     setMessage(reason);
-  },[sessionEpoch,encryptedSnapshot]);
+  },[sessionEpoch,encryptedSnapshot,workLock]);
 
   const onLocationAccessRevoked=useCallback(()=>{
     revokeLocalAccess("A central revogou a sessão ou o acesso ao GPS. Faça login novamente.");
@@ -324,7 +334,9 @@ export default function App() {
       setMessage("Armazenamento seguro de sessão indisponível. Não é possível iniciar uma sessão neste navegador.");
       return;
     }
-    setWorking(true);setMessage("");
+    const workTicket=beginWorking();
+    if(workTicket===null)return;
+    setMessage("");
     try {
       await api.login(username.trim(),password);
       if(!sessionEpoch.isCurrent(ticket))return;
@@ -333,13 +345,15 @@ export default function App() {
     } catch(cause){
       if(sessionEpoch.isCurrent(ticket))setMessage(errorText(cause));
     }
-    finally{setWorking(false);}
+    finally{finishWorking(workTicket);}
   }
   async function signOut() {
+    if(workLock.busy)return;
     // Erase data immediately; remote logout may take seconds or time out.
     revokeLocalAccess("Encerrando sessão na central...");
     const ticket=sessionEpoch.snapshot();
-    setWorking(true);
+    const workTicket=beginWorking();
+    if(workTicket===null)return;
     setLogoutPending(true);
     try { markPendingLogout(window.localStorage); }
     catch { setMessage("Armazenamento indisponível: o encerramento deve ser confirmado na central."); }
@@ -354,18 +368,22 @@ export default function App() {
       setLogoutPending(true);
       setMessage("Saída remota não confirmada. A sessão foi bloqueada neste dispositivo. Reconecte e confirme o logout.");
     } finally {
-      clearFieldSession();
-      setUser(null);setAccess(null);setOrgId(null);setTenant(null);setRows([]);setTotalOccurrences(0);setActiveCount(0);setLastVerifiedAt(null);
-      setPassword("");setSelectedId(null);setSavedRows(null);setSavedUntil(null);
-      setIncidentQuery("");setIncidentView("all");
-      
-      if(sessionEpoch.isCurrent(ticket))setWorking(false);
+      // An obsolete logout must not erase the result of a newer bootstrap.
+      if(sessionEpoch.isCurrent(ticket)){
+        clearFieldSession();
+        setUser(null);setAccess(null);setOrgId(null);setTenant(null);setRows([]);setTotalOccurrences(0);setActiveCount(0);setLastVerifiedAt(null);
+        setPassword("");setSelectedId(null);setSavedRows(null);setSavedUntil(null);
+        setIncidentQuery("");setIncidentView("all");
+      }
+      finishWorking(workTicket);
     }
   }
   async function command(fn:()=>Promise<unknown>) {
     const ticket=sessionEpoch.snapshot();
     if(!controlsEnabled || !isFieldSnapshotFresh(lastVerifiedAt,Date.now()) || !sessionEpoch.isOperational(ticket))return;
-    setWorking(true);setMustValidate(true);setLastVerifiedAt(null);setMessage("");
+    const workTicket=beginWorking();
+    if(workTicket===null)return;
+    setMustValidate(true);setLastVerifiedAt(null);setMessage("");
     try {
       await fn();
       if(!sessionEpoch.isOperational(ticket))return;
@@ -390,7 +408,9 @@ export default function App() {
         setMessage("Resultado da ação não confirmado. Consulte a central antes de tentar novamente.");
       }
     } finally {
-      if(sessionEpoch.isCurrent(ticket))setWorking(false);
+      // Reconnection invalidates the data epoch, not the ownership of the busy indicator.
+      // Keep polling suspended until this request settles; then reconcile via a fresh read.
+      finishWorking(workTicket);
     }
   }
   async function saveSummary() {
