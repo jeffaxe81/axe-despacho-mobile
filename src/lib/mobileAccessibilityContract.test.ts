@@ -47,3 +47,70 @@ describe("Mobile field accessible controls and status",()=>{
     expect(css).toContain(".incident-card{min-height:44px}");
   });
 });
+
+
+/** Verify the actual final declarations for the solid-color field controls.
+ * This is a palette regression, not a full CSS engine or an accessibility audit.
+ */
+describe("Mobile field palette contrast (#32)",()=>{
+  const css=readFileSync("src/styles.css","utf8").replace(/\/\*[\s\S]*?\*\//g,"");
+  const rules=Array.from(css.matchAll(/([^{}]+)\{([^{}]*)\}/g));
+  function declaration(selector:string,property:string):string {
+    let value="";
+    for(const [,selectors,body] of rules){
+      if(!selectors.split(",").some(s=>s.trim()===selector))continue;
+      for(const item of body.split(";")){
+        const colon=item.indexOf(":");
+        if(colon>=0&&item.slice(0,colon).trim()===property)value=item.slice(colon+1).trim();
+      }
+    }
+    if(!value)throw new Error("Missing contrast declaration: "+selector+" "+property);
+    const variable=/^var\((--[\w-]+)\)$/.exec(value);
+    return variable?declaration(":root",variable[1]):value;
+  }
+  function luminance(value:string):number {
+    let hex=value.trim().replace(/^#/,"");
+    if(hex.length===3)hex=hex.split("").map(c=>c+c).join("");
+    if(!/^[\da-f]{6}$/i.test(hex))throw new Error("Expected solid hex color: "+value);
+    const [r,g,b]=[0,2,4].map(i=>{
+      const c=parseInt(hex.slice(i,i+2),16)/255;
+      return c<=0.04045?c/12.92:((c+0.055)/1.055)**2.4;
+    });
+    return .2126*r+.7152*g+.0722*b;
+  }
+  function ratio(a:string,b:string):number {
+    const x=luminance(a),y=luminance(b);
+    return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);
+  }
+  const color=(selector:string)=>declaration(selector,"color");
+  const background=(selector:string)=>declaration(selector,"background");
+  const outline=(selector:string)=>{
+    const hex=declaration(selector,"outline").match(/#[\da-f]{3,6}\b/i);
+    if(!hex)throw new Error("Missing solid focus color for "+selector);
+    return hex[0];
+  };
+
+  it("keeps enabled action and field status text at least 4.5:1",()=>{
+    const pairs:Array<[string,string,string]>=[
+      ["primary",color(".primary"),background(".primary")],
+      ["primary hover",color(".primary"),background(".primary:hover:enabled")],
+      ["overview label",color(".overview-label"),background(".overview-item")],
+      ["overview detail",color(".overview-item small"),background(".overview-item")],
+      ["empty list",color(".empty"),background(".panel")],
+      ["section description",color(".section-head p"),background(".panel")],
+      ["incident status",color(".incident-status"),background(".incident-card")],
+      ["selected incident status",color(".incident-status"),background(".incident-card.selected")],
+      ["footer",color(".footer"),background("body")]
+    ];
+    for(const [label,text,surface] of pairs)expect(ratio(text,surface),label).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("keeps keyboard focus distinguishable from light controls and the dark header",()=>{
+    const surface=background(".panel");
+    for(const selector of ["button:focus-visible","input:focus-visible","select:focus-visible","textarea:focus-visible",".help-summary:focus-visible"])
+      expect(ratio(outline(selector),surface),selector).toBeGreaterThanOrEqual(3);
+    // The sticky header is translucent; compare against a lighter navy
+    // reference than its nominal background, not the entire gradient/backdrop.
+    expect(ratio(declaration(".topbar .link-button:focus-visible","outline-color"),"#17324b")).toBeGreaterThanOrEqual(3);
+  });
+});
