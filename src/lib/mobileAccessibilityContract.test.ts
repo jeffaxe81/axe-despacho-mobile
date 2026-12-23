@@ -21,6 +21,11 @@ describe("Mobile field accessible controls and status",()=>{
     expect(app).not.toContain("aria-label={incident.description}");
   });
 
+  it("includes the visible category and translated status in the incident button name (#32)",()=>{
+    const label=app.match(/aria-label=\{`Abrir ocorrência [^`]+`\}/)?.[0];
+    expect(label).toBe('aria-label={`Abrir ocorrência ${incident.code}, categoria ${incident.category}, prioridade ${incident.priority}, situação ${statusLabels[incident.status]}`}');
+  });
+
   it("exposes the Android demo selection to assistive technology",()=>{
     const demo=readFileSync("src/components/AndroidFieldDemo.tsx","utf8");
     expect(demo).toContain('className={"incident-card "+(selected.id===i.id?"selected":"")} type="button" key={i.id} aria-pressed={selected.id===i.id}');
