@@ -111,3 +111,6 @@ Avanço concorrente posterior ao teste: Mobile `28d40d63f73e64d2ac824f492deea3c8
 
 ## 2026-12-23 BRT — F10 Mobile #32: reflow do resumo operacional
 [Relatório](runs/2026-12-23_BRT_MOBILE_32_OVERVIEW_REFLOW.md). `55787c5` remove truncamento `nowrap/ellipsis` de `.overview-item small`, habilitando quebra de linha em telas estreitas e zoom; `756775c` adiciona regressão estrutural. RED→GREEN local em Node 24. [Qualidade 51464845660](https://github.com/jeffaxe81/axe-despacho-mobile/actions/runs/51464845660) IN_PROGRESS; [Android 51464845635](https://github.com/jeffaxe81/axe-despacho-mobile/actions/runs/51464845635) PENDING. TalkBack físico, teclado/zoom real e aceite humano seguem pendentes; NO_GO. Main preservada.
+
+
+CI update: [Mobile quality 51464845660/job 159039066350](https://github.com/jeffaxe81/axe-despacho-mobile/actions/runs/51464845660/job/159039066350) **SUCCESS** for `756775c` (reflow correction). Android 51464845635 remains PENDING. This confirms automated quality only; TalkBack/device/acceptance gates remain open.
