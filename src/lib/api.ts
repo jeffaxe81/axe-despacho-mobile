@@ -5,6 +5,11 @@ import {isValidTenantSelection} from "./tenantSelectionValidation";
 import {validLocation} from "./gpsAttemptLedger";
 import {isGpsSequenceMetadata} from "./gpsSequence";
 
+/** #265: lab opt-in; never change the existing first-page contract by default. */
+export function incidentSnapshotEnabled():boolean {
+  return import.meta.env.VITE_DISPATCH_INCIDENT_SNAPSHOT_ENABLED === "1";
+}
+
 export class ApiError extends Error {
   constructor(message:string, public readonly code:string = "UNKNOWN") { super(message); this.name = "ApiError"; }
 }
@@ -207,6 +212,12 @@ export const api = {
   access:()=>rpc<Access>("GET","access.me"),
   assignments:(orgId:number,signal?:AbortSignal,status?:IncidentStatus)=>
     rpc<AssignmentResult>("GET","incidents.list",{page:1,pageSize:100,...(status?{status}:{})},orgId,signal),
+  assignmentSnapshotPage:async(orgId:number,status?:IncidentStatus,cursor?:string,signal?:AbortSignal):Promise<unknown>=>{
+    if(!incidentSnapshotEnabled())throw new ApiError("Paginação por snapshot desabilitada.","INVALID_ASSIGNMENTS");
+    return rpc<unknown>("GET","incidents.list",{
+      page:1,pageSize:100,snapshot:true,...(status?{status}:{}),...(cursor!==undefined?{cursor}:{})
+    },orgId,signal);
+  },
   respond:async(orgId:number,incidentId:number,accepted:boolean,revision?:number)=>{
     // A refused dispatch may be dispatched again to the same team. Require
     // the exact revision observed by the agent rather than accepting by ID.

@@ -2,6 +2,8 @@ import { ApiError } from "./api";
 import { isAccessRevoked } from "./sessionAccess";
 import { validateAssignmentResult } from "./assignmentValidation";
 import type { AssignmentResult, AssignmentRow } from "./contracts";
+import { loadCursorAssignments } from "./incidentCursor";
+import type { FetchCursorPage } from "./incidentCursor";
 
 export const FIELD_ACTIVE_STATUSES = ["aceita", "em_atendimento", "pausada"] as const;
 export const TEAM_SNAPSHOT_PAGE_SIZE = 100;
@@ -35,7 +37,8 @@ function sameIncident(a:AssignmentRow,b:AssignmentRow):boolean {
 export async function loadVerifiedTeamSnapshot(
   teamId:number|null|undefined,
   fetchAssignments:FetchAssignments,
-  signal?:AbortSignal
+  signal?:AbortSignal,
+  fetchCursorPage?:FetchCursorPage
 ):Promise<TeamSnapshot> {
   if(signal?.aborted)throw new ApiError("Consulta cancelada.","ABORTED");
   if(typeof teamId!=="number" || !Number.isSafeInteger(teamId) || teamId<=0){
@@ -48,11 +51,16 @@ export async function loadVerifiedTeamSnapshot(
   const cancel = () => group.abort();
   signal?.addEventListener("abort",cancel,{once:true});
   let pages:unknown[];
+  const complete=fetchCursorPage!==undefined;
+  const read=(status?:FieldActiveStatus):Promise<unknown>=>{
+    if(fetchCursorPage)return loadCursorAssignments(teamId,status,fetchCursorPage,group.signal);
+    return fetchAssignments(status,group.signal);
+  };
   try {
     if(signal?.aborted)throw new ApiError("Consulta cancelada.","ABORTED");
     pages=await Promise.all([
-      fetchAssignments(undefined,group.signal),
-      ...FIELD_ACTIVE_STATUSES.map(status=>fetchAssignments(status,group.signal))
+      read(),
+      ...FIELD_ACTIVE_STATUSES.map(status=>read(status))
     ]);
     if(signal?.aborted)throw new ApiError("Consulta cancelada.","ABORTED");
   } catch(cause) {
@@ -67,19 +75,20 @@ export async function loadVerifiedTeamSnapshot(
   }
   const [rawMain,...rawActive]=pages;
 
-  const main=validateAssignmentResult(rawMain,teamId);
-  if(main.rows.length !== Math.min(TEAM_SNAPSHOT_PAGE_SIZE,main.total)){
+  // Complete results were validated page by page by loadCursorAssignments.
+  const main=complete?rawMain as AssignmentResult:validateAssignmentResult(rawMain,teamId);
+  if(main.rows.length !== (complete?main.total:Math.min(TEAM_SNAPSHOT_PAGE_SIZE,main.total))){
     invalid("A central devolveu uma primeira página incompleta da equipe.");
   }
   const statuses=rawActive.map((payload,index)=>{
-    const verified=validateAssignmentResult(payload,teamId);
+    const verified=complete?payload as AssignmentResult:validateAssignmentResult(payload,teamId);
     const expected=FIELD_ACTIVE_STATUSES[index];
     if(verified.rows.some(row=>row.incident.status!==expected)) {
       invalid("A central misturou situações de ocorrências no filtro ativo.");
     }
     // A first page of at most 100 cannot be short unless the result count
     // actually matches; otherwise the central's pagination is inconsistent.
-    if(verified.rows.length !== Math.min(TEAM_SNAPSHOT_PAGE_SIZE,verified.total)){
+    if(verified.rows.length !== (complete?verified.total:Math.min(TEAM_SNAPSHOT_PAGE_SIZE,verified.total))){
       invalid("A central devolveu uma página incompleta de ocorrências ativas.");
     }
     return verified;
@@ -99,7 +108,7 @@ export async function loadVerifiedTeamSnapshot(
   // If the whole team fits in one page, filtered active incidents MUST
   // already be present in that same page. A fabricated/stale extra active row
   // cannot be treated as an authorized assignment in this case.
-  if(main.total<=TEAM_SNAPSHOT_PAGE_SIZE && activeRows.some(row=>!seen.has(row.incident.id))){
+  if((complete||main.total<=TEAM_SNAPSHOT_PAGE_SIZE) && activeRows.some(row=>!seen.has(row.incident.id))){
     invalid("Filtro ativo retornou ocorrência ausente da listagem completa da equipe.");
   }
   for(const row of main.rows){
@@ -108,7 +117,7 @@ export async function loadVerifiedTeamSnapshot(
       invalid("A ocorrência mudou durante a validação de equipe.");
     }
     if(FIELD_ACTIVE_STATUSES.some(status=>status===row.incident.status) &&
-       !filtered && statuses[FIELD_ACTIVE_STATUSES.findIndex(status=>status===row.incident.status)].total<=TEAM_SNAPSHOT_PAGE_SIZE){
+       !filtered && (complete||statuses[FIELD_ACTIVE_STATUSES.findIndex(status=>status===row.incident.status)].total<=TEAM_SNAPSHOT_PAGE_SIZE)){
       invalid("Ocorrência ativa não encontrada nos filtros de validação.");
     }
   }
