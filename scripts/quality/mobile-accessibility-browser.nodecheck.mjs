@@ -25,7 +25,7 @@ const rows=[1,2].map(id=>({incident:{
 test("Mobile #32: actual PWA contrast, reflow and keyboard skip link", {timeout:120_000},async()=>{
   await readFile(join(dist,"index.html"));
   const profile=await mkdtemp(join(tmpdir(),"axe-mobile-a11y-"));
-  let authenticated=false,denied=false,unexpectedWrites=0;
+  let authenticated=false,denied=false,fieldPermissions=true,unexpectedWrites=0;
   const server=createServer(async(req,res)=>{
     try{
       const url=new URL(req.url,"http://127.0.0.1");
@@ -35,7 +35,7 @@ test("Mobile #32: actual PWA contrast, reflow and keyboard skip link", {timeout:
         let data;
         if(rpc==="auth.me")data=authenticated?{id:1,name:"AGENTE-DE-HOMOLOGACAO-".repeat(5),operationalRole:"agente",teamId:1,active:true}:null;
         else if(authenticated&&rpc==="tenant.selection")data={organizations:[{id:1,code:"LAB",name:"Organização fictícia"}],activeOrganizationId:1,requiresSelection:false};
-        else if(authenticated&&rpc==="access.me")data={permissions:["occurrences.view","occurrences.transition","occurrences.close"]};
+        else if(authenticated&&rpc==="access.me")data={permissions:fieldPermissions?["occurrences.view","occurrences.transition","occurrences.close"]:[]};
         else if(authenticated&&rpc==="incidents.list"&&req.headers["x-organization-id"]==="1"){
           if(denied){res.writeHead(401,{"content-type":"application/json"});res.end(JSON.stringify({error:{json:{message:"Fixture session revoked",data:{code:"UNAUTHORIZED",httpStatus:401}}}}));return;}
           const input=JSON.parse(url.searchParams.get("input")||"{}").json;
@@ -163,6 +163,20 @@ test("Mobile #32: actual PWA contrast, reflow and keyboard skip link", {timeout:
     await waitFor("Boolean(document.querySelector('.login-form') && !document.querySelector('.field-grid'))");
     assert.equal(await evaluate("document.activeElement.matches('.help-summary')"),true,"Revocation must preserve focus in the public help");
     console.log("AXD_MOBILE_A11Y_SESSION_REVOCATION_FOCUS_PASS");
+    // An authenticated account without field permission still has a protected
+    // organization selector and sign-out action. Revocation in another tab
+    // must not strand keyboard focus when no .field-grid was rendered.
+    denied=false;
+    fieldPermissions=false;
+    await send("Page.navigate",{url:origin+"/?fixture=restricted-account-focus"});
+    await waitFor("Boolean(document.querySelector('#organization') && !document.querySelector('.field-grid'))");
+    assert.equal(await evaluate("document.querySelector('#organization').focus(); document.activeElement.id==='organization'"),true);
+    await evaluate(`localStorage.setItem("dispatch.mobile.pendingLogout.v1","pending"); window.dispatchEvent(new StorageEvent("storage",{key:"dispatch.mobile.pendingLogout.v1",newValue:"pending",storageArea:localStorage})); true`);
+    await waitFor("document.querySelector('.login-panel h2')?.textContent==='Saída remota pendente' && !document.querySelector('#organization')");
+    await delay(150);
+    const restrictedFocus=await evaluate("({tag:document.activeElement.tagName,text:document.activeElement.matches('.login-panel h2')?document.activeElement.textContent:''})");
+    assert.deepEqual(restrictedFocus,{tag:"H2",text:"Saída remota pendente"},"Restricted account revocation must restore focus to the pending sign-out heading");
+    console.log("AXD_MOBILE_A11Y_RESTRICTED_ACCOUNT_REVOCATION_FOCUS_PASS");
     assert.equal(unexpectedWrites,0,"Read-only accessibility fixture attempted a mutation");
     assert.deepEqual(defects,[],"Contrast/reflow regressions");
     console.log("AXD_MOBILE_A11Y_CONTRAST_REFLOW_KEYBOARD_PASS");
