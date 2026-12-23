@@ -82,6 +82,7 @@ export default function App() {
   const [username,setUsername]=useState("");
   const [password,setPassword]=useState("");
   const [draft,setDraft]=useState<{key:string;text:string}|null>(null);
+  const assignmentSearchInput=useRef<HTMLInputElement>(null);
   const [incidentQuery,setIncidentQuery]=useState("");
   const [incidentView,setIncidentView]=useState<AssignmentViewFilter>("all");
   const native=Capacitor.isNativePlatform();
@@ -606,7 +607,7 @@ export default function App() {
           {conflict&&<p className="notice danger">Conflito: {activeCount} ocorrências ativas encontradas na equipe, inclusive fora da primeira página. Ações e localização bloqueadas.</p>}
           <div className="assignment-filters" role="group" aria-label="Filtros locais das ocorrências carregadas">
             <label htmlFor="assignment-search">Buscar por código ou categoria
-              <input id="assignment-search" type="search" maxLength={MAX_ASSIGNMENT_QUERY_CHARS}
+              <input ref={assignmentSearchInput} id="assignment-search" type="search" maxLength={MAX_ASSIGNMENT_QUERY_CHARS}
                 autoComplete="off" value={incidentQuery} placeholder="Ex.: OCO-101 ou resgate"
                 onChange={e=>{setIncidentQuery(e.target.value);setSelectedId(null);}} />
             </label>
@@ -622,7 +623,12 @@ export default function App() {
           </div>
           <p className="hint" role="status">Exibindo {visibleRows.length} de {rows.length} registros carregados. A pesquisa não consulta outras páginas da central.</p>
           {(incidentQuery||incidentView!=="all")&&<button className="secondary filter-reset" type="button"
-            onClick={()=>{setIncidentQuery("");setIncidentView("all");setSelectedId(null);}}>
+            onClick={e=>{
+              // Keyboard/assistive activation removes this control; keep focus
+              // on the remaining input without opening the keyboard on touch.
+              if(e.detail===0)assignmentSearchInput.current?.focus();
+              setIncidentQuery("");setIncidentView("all");setSelectedId(null);
+            }}>
             Limpar filtros
           </button>}
           <div className="assignment-list">{visibleRows.map(({incident})=><button key={incident.id} type="button" className={"incident-card "+(selected?.incident.id===incident.id?"selected":"")} aria-pressed={selected?.incident.id===incident.id} aria-label={`Abrir ocorrência ${incident.code}, prioridade ${incident.priority}, situação ${incident.status}`} onClick={()=>{setSelectedId(incident.id);setDraft(null);}}>
