@@ -1,4 +1,5 @@
 import { ApiError } from "./api";
+import { isAccessRevoked } from "./sessionAccess";
 import { validateAssignmentResult } from "./assignmentValidation";
 import type { AssignmentResult, AssignmentRow } from "./contracts";
 
@@ -17,7 +18,7 @@ function sameIncident(a:AssignmentRow,b:AssignmentRow):boolean {
   // misleading view of an incident's address/category/priority. Treat any
   // mismatch within the returned first-page overlap as an unverified read.
   return x.id===y.id && x.status===y.status && x.statusRevision===y.statusRevision &&
-    x.assignedTeamId===y.assignedTeamId && x.code===y.code &&
+    x.assignedTeamId===y.assignedTeamId && x.assignedVehicleId===y.assignedVehicleId && x.code===y.code &&
     x.priority===y.priority && x.category===y.category &&
     x.address===y.address && x.description===y.description;
 }
@@ -37,11 +38,34 @@ export async function loadVerifiedTeamSnapshot(
   signal?:AbortSignal
 ):Promise<TeamSnapshot> {
   if(signal?.aborted)throw new ApiError("Consulta cancelada.","ABORTED");
-  const [rawMain,...rawActive]=await Promise.all([
-    fetchAssignments(undefined,signal),
-    ...FIELD_ACTIVE_STATUSES.map(status=>fetchAssignments(status,signal))
-  ]);
-  if(signal?.aborted)throw new ApiError("Consulta cancelada.","ABORTED");
+  if(typeof teamId!=="number" || !Number.isSafeInteger(teamId) || teamId<=0){
+    throw new ApiError("Equipe do agente não validada.","INVALID_ASSIGNMENTS");
+  }
+  // A verified snapshot is an all-or-nothing read. Abort outstanding
+  // sibling GETs if any page fails, instead of leaving old requests running
+  // alongside the next reconnect/poll. Never pass this signal to mutations.
+  const group = new AbortController();
+  const cancel = () => group.abort();
+  signal?.addEventListener("abort",cancel,{once:true});
+  let pages:unknown[];
+  try {
+    if(signal?.aborted)throw new ApiError("Consulta cancelada.","ABORTED");
+    pages=await Promise.all([
+      fetchAssignments(undefined,group.signal),
+      ...FIELD_ACTIVE_STATUSES.map(status=>fetchAssignments(status,group.signal))
+    ]);
+    if(signal?.aborted)throw new ApiError("Consulta cancelada.","ABORTED");
+  } catch(cause) {
+    group.abort();
+    // Cancelling a read epoch invalidates success, not a denial already
+    // received for the same authorization scope. The caller checks that scope.
+    if(isAccessRevoked(cause))throw cause;
+    if(signal?.aborted)throw new ApiError("Consulta cancelada.","ABORTED");
+    throw cause;
+  } finally {
+    signal?.removeEventListener("abort",cancel);
+  }
+  const [rawMain,...rawActive]=pages;
 
   const main=validateAssignmentResult(rawMain,teamId);
   if(main.rows.length !== Math.min(TEAM_SNAPSHOT_PAGE_SIZE,main.total)){
@@ -84,13 +108,28 @@ export async function loadVerifiedTeamSnapshot(
       invalid("A ocorrência mudou durante a validação de equipe.");
     }
     if(FIELD_ACTIVE_STATUSES.some(status=>status===row.incident.status) &&
-       !filtered && activeCount<=TEAM_SNAPSHOT_PAGE_SIZE){
+       !filtered && statuses[FIELD_ACTIVE_STATUSES.findIndex(status=>status===row.incident.status)].total<=TEAM_SNAPSHOT_PAGE_SIZE){
       invalid("Ocorrência ativa não encontrada nos filtros de validação.");
     }
   }
+  // Even when a filtered page is incomplete, the union of its visible
+  // incidents and same-status incidents from the main page cannot exceed
+  // the server's count for that particular status.
+  FIELD_ACTIVE_STATUSES.forEach((status,index)=>{
+    const ids=new Set(statuses[index].rows.map(row=>row.incident.id));
+    for(const row of main.rows){
+      if(row.incident.status===status)ids.add(row.incident.id);
+    }
+    if(ids.size>statuses[index].total){
+      invalid("A união de ocorrências ativas excede o total da situação informado pela central.");
+    }
+  });
   // Ensure an active incident beyond the first 100 historical rows is
   // visible to the agent, without fabricating/duplicating any assignment.
   const extra=activeRows.filter(row=>!seen.has(row.incident.id));
   const rows=[...extra,...main.rows];
+  if(rows.length>main.total){
+    invalid("A união das ocorrências excede o total informado pela central.");
+  }
   return {rows,total:main.total,activeCount};
 }

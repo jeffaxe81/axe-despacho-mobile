@@ -125,6 +125,11 @@ final class AxeNativeCallbackGuard {
         }
     }
 
+    static void validateRegisteredEndpoints(String redirect,String issuer) {
+        try { strictEndpoint(redirect,false); strictEndpoint(issuer,true); }
+        catch(Exception ignored) { throw invalid(); }
+    }
+
     private static URI strictEndpoint(String source, boolean issuer) throws Exception {
         if (source == null || source.length() > 512) throw invalid();
         URI uri = new URI(source);
@@ -132,12 +137,12 @@ final class AxeNativeCallbackGuard {
         if (!"https".equals(uri.getScheme()) || hostname == null ||
             !HOST.matcher(hostname).matches() || !hostname.contains(".") ||
             hostname.startsWith("127.") || hostname.equals("localhost") ||
+            hostname.matches("^[0-9]+(?:\\.[0-9]+)+$") ||
             uri.getUserInfo() != null || uri.getPort() != -1 ||
             uri.getRawQuery() != null || uri.getRawFragment() != null ||
             !hostname.equals(uri.getRawAuthority())) throw invalid();
         if (issuer) {
-            if (uri.getRawPath() != null && !uri.getRawPath().isEmpty() &&
-                !"/".equals(uri.getRawPath())) throw invalid();
+            if (uri.getRawPath() != null && !uri.getRawPath().isEmpty()) throw invalid();
         } else {
             String path = uri.getRawPath();
             if (path == null || !PATH.matcher(path).matches() ||

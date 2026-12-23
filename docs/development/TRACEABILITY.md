@@ -1,0 +1,119 @@
+# Matriz inicial de rastreabilidade
+| Requisito | Evidência histórica | Implementação | Homologação |
+|---|---|---|---|
+| AXD-REQ-000001 | drizzle/0030_gps_millisecond_precision.sql; schema e journal inspecionados | Observada | PENDING |
+| AXD-REQ-000002 | https://github.com/jeffaxe81/axe-despacho-mobile/actions/runs/50501197238 | Não reavaliada | PENDING |
+| AXD-REQ-000003 | https://github.com/jeffaxe81/axe-despacho-mobile/commit/214ea312fa0130f6fd8ccdd7db6a41c9689288e0 | Correção watcher publicada | PENDING integração |
+| Qualidade Mobile | https://github.com/jeffaxe81/axe-despacho-mobile/actions/runs/50501197212 | Não aplicável | PASS histórico |
+| AXD-REQ-000004 | Proteções transacionais observadas em server/dbLegacy.ts | Parcialmente inspecionada | PENDING |
+| AXD-REQ-000005 | Sem evidência consolidada atual | Não reavaliada | PENDING |
+| AXD-REQ-000006 | Gate final | Não reavaliada | PENDING |
+Não confundir inspeção estática com execução. Reconciliar IDs e evidências com registros existentes. Nenhum teste novo executado neste lote.
+
+## Evidências F04/F06 — 2026-12-19
+Mobile 8c69cd24f8d36cc157a4ade754ddd9686fadf9cf · [Qualidade](https://github.com/jeffaxe81/axe-despacho-mobile/actions/runs/50521711350) PASS (3734 testes) · [Android](https://github.com/jeffaxe81/axe-despacho-mobile/actions/runs/50521711345) PASS no laboratório, APIs 34/35/36, MySQL 8.4 e GPS com precisão de 1 ms. [Relatório](runs/2026-12-19_180303_UTC_F04_GPS.md).
+
+| Requisito | Escopo | Falha → correção → teste | Resultado |
+|---|---|---|---|
+| AXD-REQ-000001 | Ordenação MySQL 8.4 (.320/.321/.322) | Jobs das três APIs | PASS laboratório |
+| AXD-REQ-000002 | Identidade do processo | AXD-BUG-000001 → AXD-FIX-000001 → AXD-TEST-000001 | PASS |
+| AXD-REQ-000002 | Economia de energia | AXD-BUG-000002 → AXD-FIX-000002 → AXD-TEST-000002 | PASS emuladores |
+| AXD-REQ-000003 | GPS sintético e confirmação | AXD-TEST-000002 | PASS laboratório |
+
+## 2026-12-19 · atendimento em campo
+[F05/F09 · ciclo de ocorrências](runs/2026-12-19_183722_UTC_F05_OCORRENCIAS.md). PASS no escopo testado: Mobile 086a2c69a7e0 (3739 testes), Central 54f22c67b340 + f2d27ff13fb7 (4840 testes e 21 no MySQL 8.4.13). Android 50524645069 PASS (APIs 34/35/36) com a Central anterior. PENDING: fluxo integrado na interface real com a nova Central e liberação institucional. Produção NO-GO.
+
+| ID | Requisito | Falha e correção | Evidência | Estado |
+|---|---|---|---|---|
+| AXD-TEST-000003 | AXD-REQ-000003 | AXD-BUG-000003 / AXD-FIX-000003 por repositório | 50524645143, 50524893994 | PASS unitário |
+| AXD-TEST-000004 | AXD-REQ-000004 | Concorrência de conclusão e preservação do início | 50524893986 | PASS HTTP/MySQL |
+
+## 2026-12-19 · PWA integrada
+[AXD-TEST-000005](runs/2026-12-19_190716_UTC_F05_PWA.md) PASS em Chrome com Mobile a8afc339c3c7, Central f4cafc2e4838 e MySQL 8.4.13. Verificado o ciclo desde o aceite até a conclusão, inclusive descarte de rascunho após alteração externa. Despacho preparado pelo backend. Android nativo permanece em laboratório. Produção NO-GO.
+
+| ID | Requisito | Evidência | Resultado |
+|---|---|---|---|
+| AXD-TEST-000005 | AXD-REQ-000003 | [R004](https://github.com/jeffaxe81/dispatch/actions/runs/50527711249/job/155906984284) | PASS PWA/HTTP/MySQL |
+
+## 2026-12-19 · Formulário obrigatório
+[AXD-TEST-000006](runs/2026-12-19_1919_UTC_F06_FORM.md) · PASS [PWA e MySQL 8.4.13](https://github.com/jeffaxe81/dispatch/actions/runs/50528961641/job/155910890621), 21/21. HTTP 412 sem mudança de estado, revisão, evento ou auditoria de transição. Após regularização sintética e atualização, uma conclusão e uma nova auditoria.
+AXD-REQ-000003 · Central 86fa3694e3105139ebc699f1bcb52e0479d0a1d2 · Mobile a8870b77a8fbe94ea79a89fa26682e9b84ead0ef
+
+AXD-TEST-000007 · Mobile 6c3906a8b7735363ee5b1057cf05413a03ca9c81 · [GPS Android 34/35/36](https://github.com/jeffaxe81/axe-despacho-mobile/actions/runs/50529760293) PASS em emuladores com Central f47c3a9780d1. Produção NO-GO.
+
+## 2026-12-19 · AXD-20261219-2203-P10
+| Requisito | Intervenção | Commit | Evidência / resultado |
+|---|---|---|---|
+| AXD-REQ-000003 | Histórico GPS: expiração e limite também na rejeição | Mobile `65c33393cab56d12db325b62d479f001b3163820` / `c92e486b351c03c7a134796ea264004355194e03` | [Relatório de execução](runs/2026-12-19_2203_UTC_PARALLEL10.md); 10 PASS Node local |
+| AXD-REQ-000003 / 000004 | Perda do ACK de pausa após gravação, sem reenvio | Central `1d0eb45c7961d34fcb2e589bdef892aecd48b34b` | Sintaxe PASS; R004 real PENDING |
+
+## 2026-12-19 · AXD-20261219-2214-P10
+| Requisito | Intervenção | Commit / evidência | Estado |
+|---|---|---|---|
+| AXD-REQ-000003 | Perda de ACK sem replay | [50545452898](https://github.com/jeffaxe81/dispatch/actions/runs/50545452898) e [50546857369](https://github.com/jeffaxe81/dispatch/actions/runs/50546857369) | PASS Chrome/MySQL 8.4.13 |
+| AXD-REQ-000004 | Negativa de sessão durante cancelamento | `f69858cbebee94578be93263a54dbbbd92095dc1`, [50546778583](https://github.com/jeffaxe81/axe-despacho-mobile/actions/runs/50546778583) | PASS 10/10 local + 3760/3760 Vitest |
+| AXD-REQ-000004 | Status/jornada concorrente | `b966fb723c960045da321f416edfe28ed9e5027b`, `3c7ceb7f77a4e20ebd351d26b91a09ef883f6a23` · [50546857369](https://github.com/jeffaxe81/dispatch/actions/runs/50546857369) | PASS 22/22 MySQL real |
+| AXD-REQ-000002 | Reinício adbd, UID real exigido | `4bc827337d94812bbcba6e1002b84b3df0e2e264`, `56f1f57a42a3a46b26c73fa0bbb9f6c675fc06fa` | PASS 8/8 simulados; emulador PENDING |
+| AXD-REQ-000005 | Gate exige marcadores de evidência | [Relatório P10](runs/2026-12-19_2214_UTC_PARALLEL10_SECURITY.md), `ef91d85e43b3c0a91437c99a55bd555564bd93a6` | PASS 10/10 local e [50546732663](https://github.com/jeffaxe81/dispatch/actions/runs/50546732663) |
+
+## 2026-12-19 · AXD-20261219-2227-ADB36
+| Requisito | Correção | Evidência | Estado |
+|---|---|---|---|
+| AXD-REQ-000002/000003 | ADB socket closed e confirmação de UID exato/estável antes da instrumentação | `8f3db77230f24cde9983143a903cf4cfdce59d21`, `7b540596fab3b6e1fef9da89794e4126dbe35e83`, `a8fa8066da42034704128e39e1a83af3175bbe17`; [Relatório ADB API36](runs/2026-12-19_2227_UTC_ANDROID_ADBD_API36.md) | 12 cenários + ação inválida PASS local; [50547843476](https://github.com/jeffaxe81/axe-despacho-mobile/actions/runs/50547843476) em andamento |
+
+## 2026-12-19 · AXD-20261219-2227-ADB36 — homologação concluída
+| Requisito | Correção verificada | Evidência | Estado |
+|---|---|---|---|
+| AXD-REQ-000002/000003 | UID ADB exato/estável; recuperação socket closed | [Evidência final ADB API36](runs/2026-12-19_2227_UTC_ANDROID_ADBD_API36.md), [50547843476](https://github.com/jeffaxe81/axe-despacho-mobile/actions/runs/50547843476), [API36 job](https://github.com/jeffaxe81/axe-despacho-mobile/actions/runs/50547843476/job/155970744601); Mobile `a8fa8066da42034704128e39e1a83af3175bbe17` / Central `f47c3a9780d1858d9b712bd9e6d769548e494233` | PASS APK e emuladores 34/35/36, MySQL 8.4.13, GPS e gate |
+
+## 2026-12-19 · AXD-20261219-2250-P10 — pendências V1.0
+| Requisito | Falha/correção | Commit e evidência | Estado |
+|---|---|---|---|
+| AXD-REQ-000005 | Manifesto inválido com apresentação indevida e owner placeholder | Mobile `0796cf666a2768e07278f8f170679496c20df503`, `1369dabc4e9132016fda3a5dc2a98acb5450d630`; [50549786772](https://github.com/jeffaxe81/axe-despacho-mobile/actions/runs/50549786772); [Relatório P10](runs/2026-12-19_2250_UTC_P10_REMAINING_V1.md) | PASS 10/10 paralelos e CI 15/15; gate externo 0/4 |
+| AXD-REQ-000004 | Viatura órfã/auditoria indevida após falha de vínculo; concorrência tenant/equipe | Central `8467bfcec5f4e0f39cb6edbf544691e7b2892d48`, `898c515ac07bb00966f1859f1ed482c55b919c9f`, `4f81613570e88d708c26f40426f7e1bb5dbb7040` | PASS 10/10 locais; MySQL real [50549997354](https://github.com/jeffaxe81/dispatch/actions/runs/50549997354) PENDING |
+| AXD-REQ-000004 | Ação/retenção de resumo com snapshot expirado, epoch antigo, rede/visibilidade | Mobile `ec390c3ebc5c9428f0070604c5100300f0c87e2f`, `6dd183905c88df73b8d34e1ab201a013ee2fadb1`, `116c6d69fbb34f11be44777c773a64eb07ccb64c`; [50549999791](https://github.com/jeffaxe81/axe-despacho-mobile/actions/runs/50549999791) | PASS 12/12, 6/6 local, 3772 Vitest CI |
+| AXD-REQ-000003/000004 | Integração do candidato funcional recém-publicado | Central pin `664cd79307ef67d1a335d20e6038ed65f0c94d57`; [50550078033](https://github.com/jeffaxe81/dispatch/actions/runs/50550078033) | MySQL/Chrome PENDING |
+
+## AXD-20261219-2250-P10 — adendo verificado 22:52 UTC
+[Relatório atualizado](runs/2026-12-19_2250_UTC_P10_REMAINING_V1.md). [R004 50550078033/job 155976993394](https://github.com/jeffaxe81/dispatch/actions/runs/50550078033/job/155976993394) **PASS 23/23 em MySQL 8.4.13 real**; criação atômica, rollback/retry e transferência concorrente de equipe PASS; Chrome/PWA no pin exato `116c6d69fbb34f11be44777c773a64eb07ccb64c` e Central `664cd79307ef67d1a335d20e6038ed65f0c94d57`. Marcadores de integração e checkout confirmados. R004 desse candidato encerrado; não repetir. Qualidade Central cancelada nos SHAs anteriores; consultar execução do HEAD documental. Manter apenas lacunas de qualidade final, físico/institucional e gates externos. Produção NO-GO.
+
+
+## 2026-12-20 · F06 — regressão de GPS/CI
+[Relatório F06](runs/2026-12-20_103701_UTC_F06_GPS_CI.md) · Mobile `826f679c70c83905ce4672fbc614c00f679591a1`. HEAD anterior `fe01c3faeadda620ad24fac2fe5d457e576c5c51`: 18 testes FAIL em quatro suites GPS, [qualidade 50563053097](https://github.com/jeffaxe81/axe-despacho-mobile/actions/runs/50563053097), APK 50563053051 bloqueado nos testes. Corrigidos os harnesses de layout independentes, sincronização da resolução do watcher e expectativa de descarte após falha de reinício; acrescentados dois cenários sem relaxar travas de produção. [Qualidade 50614225716/job 156177228731](https://github.com/jeffaxe81/axe-despacho-mobile/actions/runs/50614225716/job/156177228731) PASS 3787/3787, 48/48 suites, TypeScript e bundle. [Android 50614225726](https://github.com/jeffaxe81/axe-despacho-mobile/actions/runs/50614225726): etapa Web compile and unit tests PASS; APK/emuladores PENDING na coleta. Central `6c52b80750bee5ace577fe9fb9ad3e3f3ff96075`: Qualidade 50552894214, R004 50552894186 e sessões MySQL 50552894178 com jobs success. Próxima prioridade: confirmar APK novo e gates externos; não repetir CI aprovada sem alteração relevante. Produção NO-GO.
+
+
+## 2026-12-20 · F04/F08 — Android confirmado e novo gate Central
+[Relatório F04/F08](runs/2026-12-20_104648_UTC_F04_ANDROID_F08_TEAM.md). [Android 50614225726](https://github.com/jeffaxe81/axe-despacho-mobile/actions/runs/50614225726) PASS 4/4 jobs (APK 156177229063; API34 156177986976, API35 156177986957, API36 156177986970). Logs verificam ANDROID_CENTRAL_E2E_PASS, GPS de milissegundos, energia, force_stop, permission_loss e UID shell. Mobile `826f679c70c83905ce4672fbc614c00f679591a1` / Central `f47c3a9780d1858d9b712bd9e6d769548e494233` / MySQL 8.4. Não repetir matriz aprovada nem confundir com aparelho físico ou HEAD Central posterior. Correção transacional Central `b325f2cfd80d4dda63a6a7b3be3fa555e27f5845` (status/jornada de equipe; sessão, RBAC, escopo e auditoria) e R004 com pin Mobile aprovado: [50617047992](https://github.com/jeffaxe81/dispatch/actions/runs/50617047992) PENDING na coleta. Produção NO-GO; autenticação institucional permanece em laboratório e gates externos abertos.
+
+
+## 2026-12-20 · F04 — GPS relaunch e evidência API34
+[Relatório](runs/2026-12-20_154857_UTC_F04_API34_RELAUNCH_EVIDENCE.md). Central `8263f79633582c6bc5de3f337fe5950fa31bfa13`: [qualidade](https://github.com/jeffaxe81/dispatch/actions/runs/50642511224) PASS 4848/4848, [R004](https://github.com/jeffaxe81/dispatch/actions/runs/50642511439) PASS 34/34 MySQL 8.4.13 e [sessões](https://github.com/jeffaxe81/dispatch/actions/runs/50642511270) PASS. Mobile [50631640979](https://github.com/jeffaxe81/axe-despacho-mobile/actions/runs/50631640979): APK/API35/API36 PASS; API34 retry FAIL GPS_RELAUNCH_UNSTABLE após permission_loss. Correção `eb858a155aeb52c3d381fcb4018b671c4d725829` no harness: estado real de lançamento, observação inequívoca de processo, três amostras consecutivas e diagnóstico numérico sanitizado, sem reduzir gates. Testes shell e YAML PASS, homologação do novo candidato PENDING. Próximo: verificar novo workflow, classificar motivo de saída Android se persistir e corrigir somente causa comprovada. Produção NO-GO.
+
+
+## 2026-12-20 · F04/F05/F20 — consolidação do par integrado
+[Relatório](runs/2026-12-20_161533_UTC_F04_CENTRAL_CANDIDATE_PAIR.md). [Android 50646203583](https://github.com/jeffaxe81/axe-despacho-mobile/actions/runs/50646203583) PASS APK e APIs34/35/36, inclusive force_stop/permission_loss, no Mobile `4bb59db32c5cd1746b4412184dd2f2d8e4ff1756` com Central anterior `f47c3a9780d1858d9b712bd9e6d769548e494233`. Central `55ac98aeafbe5f608213cbd8d4584633938ffeb9` [qualidade 50646730626](https://github.com/jeffaxe81/dispatch/actions/runs/50646730626) PASS 4848/4848 e [R004 50646730622](https://github.com/jeffaxe81/dispatch/actions/runs/50646730622) PASS 35/35. Nova correção `edd145ab37509ee1f39606926d115b14891d81e0` fixa a Central `e908a3bc66cdb3c6503d60670ed554c9350e499d`, confirma checkout Mobile contra GITHUB_SHA antes/depois e verifica MySQL 8.4 pela consulta VERSION() antes da prova GPS. R004 Central novo fixa Mobile fonte `4bb59db32c5cd1746b4412184dd2f2d8e4ff1756`; Mobile deste lote difere somente por CI/harness/testes/docs, sem mudança de runtime PWA/nativo. YAML, shell e contrato local PASS; novo APK/matriz e PWA PENDING. Próximo: validar o par efetivo e gates externos, sem repetir testes de candidatos inalterados. Produção NO-GO.
+
+
+## 2026-12-21 · F07/F08/F09/F05/F20 — consultas RBAC e homologação do par
+[Relatório](runs/2026-12-21_132000_UTC_F08_FORMS_READ_SCOPES.md). Central `dc92724dcfb252c33fd28bbbe20977c73ef08c43`: correção de list/get/forIncident com autorização transacional, grant do destino, categoria persistida e revalidação; probe local 5 PASS (3 falhas reproduzidas antes), MySQL 8.4.13 [50810061550](https://github.com/jeffaxe81/dispatch/actions/runs/50810061550) PASS 12/12, [R004 50810061321](https://github.com/jeffaxe81/dispatch/actions/runs/50810061321) PASS 36/36 com Mobile fonte 9bc548c, [Qualidade Central 50810061281](https://github.com/jeffaxe81/dispatch/actions/runs/50810061281) PASS 4904/4904 e Docker. Mobile `f7623803da1ad26f14d5376d23b851ee2166453e` muda somente pin do workflow Android para Central funcional; [Qualidade 50810422750](https://github.com/jeffaxe81/axe-despacho-mobile/actions/runs/50810422750) PASS 3793/3793; [Android 50810422684](https://github.com/jeffaxe81/axe-despacho-mobile/actions/runs/50810422684) APK PASS, matriz API34/35/36 ainda PENDING na coleta. Gates externos Central 0/3, Mobile 0/4; produção NO_GO. Conferir matriz para fechar laboratório; não repetir aprovados nem apresentar fase externa como homologada.
+
+
+### 2026-12-21 13:34 UTC — homologação Android concluída
+[Workflow 50810422684](https://github.com/jeffaxe81/axe-despacho-mobile/actions/runs/50810422684) SUCCESS: APK e três emuladores, API 34/35/36 (3/3). Logs reais ANDROID_CENTRAL_E2E_PASS confirmam Central `dc92724dcfb252c33fd28bbbe20977c73ef08c43`, Mobile workflow `f7623803da1ad26f14d5376d23b851ee2166453e`, MySQL 8.4, native auth + cookie GPS lab. Todos os três também confirmaram ANDROID_MYSQL_8_4_CONFIRMED, ANDROID_GPS_MILLISECOND_ORDER_PASS, ANDROID_GPS_BATTERY_TRANSITION_PASS, interrupção force_stop e permission_loss, ANDROID_GPS_LIFECYCLE_PASS, gate obrigatório de evidência E2E. Homologação automatizada do candidato no laboratório aprovada; gates institucionais e revisão/aceite externos continuam pendentes. Produção NO_GO. Não repetir testes aprovados sem mudança funcional pertinente.
+
+
+## 2026-12-22 — F13 conciliação seletiva das seis issues
+[Relatório](runs/2026-12-22_1730_UTC_F13_SIX_ISSUES.md). Commit corretivo `aef497e7bf2eb2db9301a8e0ae8c673163755c6b`. #32: seletor Android demonstrativo não expunha estado selecionado; portado aria-pressed e apenas a regressão correspondente de 6a43ebf. Checagem estrutural reproduziu ausência e validou diferença exata (1/1 PASS local); TalkBack/aparelho físico pendente. #4/#5: integração oficial possui evidência de laboratório Android 34/35/36 de 21/12 (50810422684); não portar componentes de arquitetura antiga indiscriminadamente. Login institucional/GPS físico pendentes. PWA já possui descarte de rascunho por chave/revisão; componente AndroidNativeOperations antigo não existe na integração atual; não duplicar.
+CI no SHA corretivo: [Android APK (debug)](https://github.com/jeffaxe81/axe-despacho-mobile/actions/runs/51124400223): in_progress; [Mobile quality](https://github.com/jeffaxe81/axe-despacho-mobile/actions/runs/51124400308): in_progress. Baselines históricas `c4ac70f` Central e `6a43ebf` Mobile preservadas; seus 12/12 workflows e 3/3 emuladores não são evidência dos novos SHAs. NO_GO; sem merge, deploy, alteração de gates, migration produtiva ou mudança de main.
+
+
+## 2026-12-22 BRT — F06 GPS persistente (Central #266)
+[Relatório e evidências](runs/2026-12-23_0124_UTC_F06_GPS_SEQUENCE.md). Central `85c52e8` preservado (rollback MySQL real 37/37 já comprovado). Mobile `fa7f37e` integra sequência/deviceId duráveis com UUID/replay original; `42a3804` e `baaab29` corrigem/reforçam exclusivamente testes. [Qualidade 51217388682](https://github.com/jeffaxe81/axe-despacho-mobile/actions/runs/51217388682) PASS 3812/3812, 48/48 arquivos, Chromium real com 64 reservas concorrentes e persistência pós-reinício. [Android 51217050322](https://github.com/jeffaxe81/axe-despacho-mobile/actions/runs/51217050322) APK PASS, matriz pendente; [Android 51217388650](https://github.com/jeffaxe81/axe-despacho-mobile/actions/runs/51217388650) pendente. Restam conclusão da matriz, integração HTTPS real do hook novo e homologação física/externa. Não repetir provas aprovadas. #266 aberta; NO_GO; sem merge/deploy.
+
+
+## 2026-12-22 BRT — F06 prova HTTPS e recuperação #266
+[Relatório](runs/2026-12-23_0134_UTC_F06_GPS_HTTPS.md). [CI direcionada 51219419250](https://github.com/jeffaxe81/dispatch/actions/runs/51219419250) PASS 1/1, Central fixada `85c52e8`, Mobile fixado `baaab29`, harness `e3cd341` (somente teste/CI). PWA real, HTTPS confiável sem bypass, MySQL 8.4: ACK perdido após commit, botão de retry preserva UUID/payload/seq sem duplicação, reload com novo consentimento preserva deviceId e avança sequência. Android 51217050322 4/4 jobs PASS (APIs 34/35/36); Android 51217388650 tentativa 1 bloqueada por Maven HTTP 429 apesar de 3812/3812 web, tentativa 2 iniciada. Qualidade Central agregada cancelada; prova exata independente aprovada. Restam tentativa 2 Android, retenção/rate limit, contrato legado, identidade física, gates institucionais e físicos. NO_GO, #266 aberta, sem merge/deploy.
+
+
+## Fechamento 22/12/2026 BRT — matriz Android e HTTPS F06
+[51217388650](https://github.com/jeffaxe81/axe-despacho-mobile/actions/runs/51217388650) tentativa 2 FINAL SUCCESS, **APK + APIs 34/35/36 4/4**. Jobs 158205804708, 158207257871, 158207257718, 158207257879; verificados marcadores de E2E Central 85c52e8, MySQL 8.4, GPS ms e lifecycle. Qualidade [51217388682](https://github.com/jeffaxe81/axe-despacho-mobile/actions/runs/51217388682) 3812/3812. [GPS HTTPS 51219419250](https://github.com/jeffaxe81/dispatch/actions/runs/51219419250) 1/1 PASS com replay manual pós-ACK perdido. Rerun resolveu Maven HTTP 429 sem patch. Encerrar lote F06 de implementação e validação automatizada; **não reexecutar evidências aprovadas sem alteração funcional relacionada**. Próximos itens comprovadamente pendentes: #253 troca de tenant/equipe/revogação durante consulta; #265 consumo de cursor no Mobile sob flag, e gates externos/identidade física/retenção/rate limit/legado. Não confundir conclusão do lote com aceite V1.0. Produção NO_GO; sem merge/deploy.

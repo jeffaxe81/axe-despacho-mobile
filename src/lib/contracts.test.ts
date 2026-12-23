@@ -5,6 +5,9 @@ describe("field scope and command gating",()=>{
     const user={id:2,name:"Agente",operationalRole:"agente",teamId:4,active:true};
     const access={permissions:["occurrences.view","occurrences.transition"]};
     expect(isFieldUser(user,access,1)).toBe(true);
+    for (const active of ["false", 1, {}, null, undefined]) {
+      expect(isFieldUser({...user,active:active as unknown as boolean},access,1)).toBe(false);
+    }
     expect(isFieldUser({...user,teamId:null},access,1)).toBe(false);
     expect(isFieldUser(user,access,null)).toBe(false);
     expect(isFieldUser(user,{permissions:["occurrences.view"]},1)).toBe(false);

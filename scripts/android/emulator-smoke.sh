@@ -61,7 +61,19 @@ start_and_verify() {
   echo "SMOKE_PASS: $label: pid=$seen"
 }
 
+adb logcat -c
 start_and_verify "cold-start"
+# The debug-only startup probe generates, signs, verifies and removes a
+# disposable AndroidKeyStore EC key. Never log public/private key material.
+proof_ok=false
+for _ in $(seq 1 30); do
+  logs="$(adb logcat -d -s AxeDeviceProofLab:I '*:S' | tr -d '\r')"
+  if grep -Fq "AXE_DEVICE_PROOF_SELFTEST_FAIL" <<< "$logs"; then fail "AndroidKeyStore proof test failed"; fi
+  if grep -Fq "AXE_DEVICE_PROOF_SELFTEST_PASS" <<< "$logs"; then proof_ok=true; break; fi
+  sleep 2
+done
+[[ "$proof_ok" == true ]] || fail "AndroidKeyStore proof test did not complete"
+echo "SMOKE_PASS: AndroidKeyStore P-256 disposable proof"
 sleep 4
 adb shell input keyevent KEYCODE_HOME
 sleep 2
@@ -90,6 +102,6 @@ adb exec-out screencap -p > "$OUT/emulator-api-$API.png" ||
   fail "Could not capture synthetic emulator screen"
 test -s "$OUT/emulator-api-$API.png" || fail "Empty screenshot"
 
-printf '{"result":"PASS","device":"android_emulator","api_level":%s,"checks":["install","debuggable","location_permission_denied","cold_start","home_return","screen_lock_return","force_stop_restart","no_automatic_gps_lab_service"],"real_environment_homologation":false,"production_approved":false}\n' "$API" \
+printf '{"result":"PASS","device":"android_emulator","api_level":%s,"checks":["install","debuggable","location_permission_denied","cold_start","android_keystore_device_proof","home_return","screen_lock_return","force_stop_restart","no_automatic_gps_lab_service"],"real_environment_homologation":false,"production_approved":false}\n' "$API" \
   > "$OUT/evidence.json"
 echo "ANDROID_EMULATOR_SMOKE_PASS: API $API; lab-only APK; no production authorization"

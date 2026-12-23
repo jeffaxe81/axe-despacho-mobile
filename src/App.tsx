@@ -1,28 +1,28 @@
 import { Capacitor } from "@capacitor/core";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api } from "./lib/api";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { incidentDraftKey } from "./lib/incidentDraft";
+import { api, ClosureFormError } from "./lib/api";
 import { activeAssigned, isFieldUser, statusLabels } from "./lib/contracts";
 import type { Access, AssignmentRow, FieldUser, IncidentStatus, TenantSelection } from "./lib/contracts";
-import { agentOfflineKey, loadAuthorizedAssignmentSnapshot, saveLastAuthorizedAssignments } from "./lib/agentOffline";
+import { agentOfflineKey, discardStoredAssignmentSummaries, loadAuthorizedAssignmentSnapshot, saveLastAuthorizedAssignments } from "./lib/agentOffline";
 import type { AgentOfflineAssignment, AgentOfflineScope } from "./lib/agentOffline";
 import { clearFieldSession } from "./lib/deviceStorage";
 import { useFieldLocation } from "./hooks/useFieldLocation";
 import { useForegroundLifecycle } from "./hooks/useForegroundLifecycle";
-import { AndroidGpsLab } from "./components/AndroidGpsLab";
-import { AndroidFieldDemo } from "./components/AndroidFieldDemo";
-import { AndroidAuthLab } from "./components/AndroidAuthLab";
-import { HelpCenter } from "./components/HelpCenter";
+const AndroidGpsLab = lazy(() => import("./components/AndroidGpsLab").then(m => ({default:m.AndroidGpsLab})));
+const AndroidFieldDemo = lazy(() => import("./components/AndroidFieldDemo").then(module => ({ default: module.AndroidFieldDemo })));
+const AndroidAuthLab = lazy(() => import("./components/AndroidAuthLab").then(m => ({default:m.AndroidAuthLab})));
+const HelpCenter = lazy(() => import("./components/HelpCenter").then(m => ({default:m.HelpCenter})));
 import { filterLoadedAssignments,MAX_ASSIGNMENT_QUERY_CHARS } from "./lib/assignmentSearch";
 import type { AssignmentViewFilter } from "./lib/assignmentSearch";
 import { markPendingLogout,hasPendingLogout,clearPendingLogout,assertSessionFenceWritable,shouldRevokeForLogoutFenceEvent } from "./lib/sessionFence";
 import { loadVerifiedTeamSnapshot } from "./lib/teamSnapshot";
-import { ApiError } from "./lib/api";
-import { isAccessRevoked } from "./lib/sessionAccess";
+import { isAccessRevoked, shouldDiscardAssignmentSnapshot } from "./lib/sessionAccess";
 import { SessionEpoch } from "./lib/sessionEpoch";
-import { FIELD_REFRESH_INTERVAL_MS,isFieldSnapshotFresh,shouldQueryLiveAssignments,timeSinceVerification } from "./lib/clientFreshness";
+import { FIELD_REFRESH_INTERVAL_MS,isFieldSnapshotFresh,operationalFieldVerificationTime,shouldQueryLiveAssignments,timeSinceVerification } from "./lib/clientFreshness";
 import {fieldOperationalState} from "./lib/fieldOperationalState";
-import {GpsPrecisionMonitor} from "./components/GpsPrecisionMonitor";
-import {GpsQualityAssistant} from "./components/GpsQualityAssistant";
+const GpsPrecisionMonitor = lazy(() => import("./components/GpsPrecisionMonitor").then(m => ({default:m.GpsPrecisionMonitor})));
+const GpsQualityAssistant = lazy(() => import("./components/GpsQualityAssistant").then(m => ({default:m.GpsQualityAssistant})));
 
 function errorText(cause:unknown):string {
   return cause instanceof Error ? cause.message : "Operação indisponível. Verifique sua conexão.";
@@ -43,6 +43,7 @@ export default function App() {
   const [loaded,setLoaded]=useState(false);
   const [loading,setLoading]=useState(true);
   const [working,setWorking]=useState(false);
+  const commandOwner=useRef<symbol|null>(null);
   const [online,setOnline]=useState(networkAvailable);
   const [mustValidate,setMustValidate]=useState(true);
   const [logoutPending,setLogoutPending]=useState(()=>{
@@ -50,24 +51,35 @@ export default function App() {
     catch { return true; } // refuse a session when logout state is unreadable
   });
   const [lastVerifiedAt,setLastVerifiedAt]=useState<number|null>(null);
+  // Bind the timestamp and rendered incidents to the epoch which actually
+  // verified them. A fresh epoch created by a network/scope event is not a
+  // substitute for a new verified snapshot before React commits its updates.
+  const [verifiedSnapshotEpoch,setVerifiedSnapshotEpoch]=useState<symbol|null>(null);
   const [clock,setClock]=useState(Date.now());
   const [refreshSequence,setRefreshSequence]=useState(0);
   const [totalOccurrences,setTotalOccurrences]=useState(0);
   const [activeCount,setActiveCount]=useState(0);
   const [sharing,setSharing]=useState(false);
   const sessionEpoch=useRef(new SessionEpoch()).current;
+  // Only a numeric binding from the last verified snapshot survives a transient
+  // network interruption; actual assignment rows are still erased offline.
+  const gpsIncidentBinding=useRef<{authorization:symbol;organizationId:number;teamId:number;incidentId:number}|null>(null);
   const foreground=useForegroundLifecycle(()=>{
+    gpsIncidentBinding.current=null;
+    sessionEpoch.invalidateSnapshot();
     setSharing(false);
     setMustValidate(true);
+    setLastVerifiedAt(null);
   });
   const [persistOnDevice,setPersistOnDevice]=useState(false);
+  const invalidatedSummaries=useRef(new Set<string>());
   const [savedRows,setSavedRows]=useState<AgentOfflineAssignment[]|null>(null);
   const [savedUntil,setSavedUntil]=useState<number|null>(null);
   const [message,setMessage]=useState("");
   const [copyMessage,setCopyMessage]=useState("");
   const [username,setUsername]=useState("");
   const [password,setPassword]=useState("");
-  const [note,setNote]=useState("");
+  const [draft,setDraft]=useState<{key:string;text:string}|null>(null);
   const [incidentQuery,setIncidentQuery]=useState("");
   const [incidentView,setIncidentView]=useState<AssignmentViewFilter>("all");
   const native=Capacitor.isNativePlatform();
@@ -75,15 +87,18 @@ export default function App() {
     Array.isArray(tenant?.organizations) &&
     tenant.organizations.some(org=>org.id===orgId);
   const active=activeAssigned(rows);
-  // Global active counts come from status-filtered reads, NOT only the first 50 rows.
+  // Global active counts come from status-filtered reads, NOT only the first page.
   const conflict=activeCount>1;
   // Filters only affect visibility; server-derived activeCount and GPS/action
   // authorization continue to use the complete verified snapshot.
-  const visibleRows=filterLoadedAssignments(rows,incidentQuery,incidentView);
+  const visibleRows=useMemo(()=>filterLoadedAssignments(rows,incidentQuery,incidentView),[rows,incidentQuery,incidentView]);
   const selected=visibleRows.find(r=>r.incident.id===selectedId) ??
     visibleRows.find(r=>r.incident.status==="aceita"||r.incident.status==="em_atendimento"||r.incident.status==="pausada") ??
     visibleRows.find(r=>r.incident.status==="despachada") ?? visibleRows[0];
-  const recentlyVerified=isFieldSnapshotFresh(lastVerifiedAt,clock);
+  const draftKey=incidentDraftKey(orgId,user,selected?.incident);
+  const note=draft && draft.key===draftKey ? draft.text : "";
+  const recentlyVerified=verifiedSnapshotEpoch!==null&&
+    sessionEpoch.isOperational(verifiedSnapshotEpoch)&&isFieldSnapshotFresh(lastVerifiedAt,clock);
   const controlsEnabled=Boolean(!native && !logoutPending && canField && online && foreground && recentlyVerified && !mustValidate && !working && !conflict);
   const operationState=fieldOperationalState({
     native,logoutPending,online,foreground,authorized:canField,
@@ -95,18 +110,28 @@ export default function App() {
     return {userId:user.id,organizationId:orgId,teamId:user.teamId};
   },[user?.id,user?.teamId,user?.active,orgId]);
 
+  const discardOfflineSummary=useCallback(()=>{
+    if(scope){
+      invalidatedSummaries.current.add(agentOfflineKey(scope,"list"));
+      discardStoredAssignmentSummaries(scope,[()=>window.sessionStorage,()=>window.localStorage]);
+    }
+    setSavedRows(null);setSavedUntil(null);setCopyMessage("");
+  },[scope]);
+
   // Revoking a session must erase incident details and all offline summaries,
   // not merely disable command buttons. No automatic write/retry is attempted.
   const revokeLocalAccess=useCallback((reason:string)=>{
     // Fence in-flight auth, incident reads and mutations before React renders.
+    gpsIncidentBinding.current=null;
     sessionEpoch.revoke();
+    commandOwner.current=null;
     setLoading(false);setLoaded(true);
     setWorking(false);
     setSharing(false);setMustValidate(true);setLastVerifiedAt(null);
     setUser(null);setTenant(null);setOrgId(null);setAccess(null);
     setRows([]);setTotalOccurrences(0);setActiveCount(0);setSelectedId(null);
     setSavedRows(null);setSavedUntil(null);setPersistOnDevice(false);
-    setCopyMessage("");setNote("");setPassword("");
+    setCopyMessage("");setDraft(null);setPassword("");
     setIncidentQuery("");setIncidentView("all");
     clearFieldSession();
     setMessage(reason);
@@ -115,13 +140,38 @@ export default function App() {
   const onLocationAccessRevoked=useCallback(()=>{
     revokeLocalAccess("A central revogou a sessão ou o acesso ao GPS. Faça login novamente.");
   },[revokeLocalAccess]);
+  const onLocationUnconfirmed=useCallback((cause:unknown)=>{
+    sessionEpoch.invalidateSnapshot();
+    setSharing(false);setMustValidate(true);setLastVerifiedAt(null);
+    // A suspicious acknowledgement cannot leave a potentially mismatched
+    // incident snapshot or its offline summary visible.
+    if(shouldDiscardAssignmentSnapshot(cause)){
+      gpsIncidentBinding.current=null;
+      setRows([]);setTotalOccurrences(0);setActiveCount(0);setSelectedId(null);
+      discardOfflineSummary();setDraft(null);
+    }
+    setRefreshSequence(current=>current+1);
+    setMessage("Envio GPS não confirmado. Valide a central e reative o compartilhamento.");
+  },[sessionEpoch,discardOfflineSummary]);
+  const gpsBinding=gpsIncidentBinding.current;
+  const recoveryIncidentId=foreground&&canField&&!logoutPending&&gpsBinding&&
+    gpsBinding.organizationId===orgId&&gpsBinding.teamId===user?.teamId&&
+    sessionEpoch.isAuthorizedScope(gpsBinding.authorization)?gpsBinding.incidentId:null;
+  const onWatchFailed=useCallback(()=>{
+    setSharing(false);
+    setMessage("GPS indisponível. Verifique a permissão de localização e reative o compartilhamento.");
+  },[]);
   const location=useFieldLocation({
-    enabled:canSendGPS,teamId:user?.teamId,organizationId:orgId,
-    onAccessRevoked:onLocationAccessRevoked
+    onWatchFailed,
+    enabled:canSendGPS&&recoveryIncidentId!==null,teamId:user?.teamId,organizationId:orgId,sessionEpoch,
+    incidentId:recoveryIncidentId,
+    onAccessRevoked:onLocationAccessRevoked,onUnconfirmedTransmission:onLocationUnconfirmed
   });
 
   const bootstrap=useCallback(async()=>{
     const ticket=sessionEpoch.beginAuthentication();
+    commandOwner.current=null;
+    setWorking(false);
     // Do not attempt API auth from a different-origin Android/iOS WebView.
     if(Capacitor.isNativePlatform()){
       setUser(null);setTenant(null);setOrgId(null);setAccess(null);
@@ -134,7 +184,7 @@ export default function App() {
     setUser(null);setTenant(null);setOrgId(null);setAccess(null);
     setRows([]);setSelectedId(null);setTotalOccurrences(0);setActiveCount(0);
     setSavedRows(null);setSavedUntil(null);setPersistOnDevice(false);
-    setCopyMessage("");
+    setCopyMessage("");setDraft(null);setIncidentQuery("");setIncidentView("all");
     setLoading(true);setMessage("");
     try {
       // Refuse all cookie-based authentication when the persistent logout fence
@@ -144,8 +194,8 @@ export default function App() {
       let pending=true;
       try{ pending=hasPendingLogout(window.localStorage); }
       catch{ pending=true; }
+      setLogoutPending(pending);
       if(pending){
-        setLogoutPending(true);
         if(!networkAvailable()) {
           setUser(null);setAccess(null);setTenant(null);setOrgId(null);
           setMessage("Saída remota pendente: conecte à central e tente confirmar o encerramento.");
@@ -209,11 +259,11 @@ export default function App() {
   },[revokeLocalAccess]);
   useEffect(()=>{
     const offline=()=>{
-      sessionEpoch.changeScope();
+      sessionEpoch.invalidateSnapshot();
       setOnline(false);setMustValidate(true);setLastVerifiedAt(null);setSharing(false);
     };
     const onlineAgain=()=>{
-      sessionEpoch.changeScope();
+      sessionEpoch.invalidateSnapshot();
       setOnline(true);setMustValidate(true);setLastVerifiedAt(null);setSharing(false);
     };
     window.addEventListener("offline",offline);
@@ -238,6 +288,7 @@ export default function App() {
     const poll=async()=>{
       const ticket=sessionEpoch.snapshot();
       if(cancelled || inFlight || !sessionEpoch.isOperational(ticket))return;
+      const authorizationTicket=sessionEpoch.authorizationSnapshot();
       const nextController=new AbortController();
       controller=nextController;
       inFlight=true;
@@ -248,23 +299,34 @@ export default function App() {
           nextController.signal
         );
         if(cancelled || nextController.signal.aborted || !sessionEpoch.isOperational(ticket))return;
+        const verifiedActive=activeAssigned(result.rows);
+        const previousBinding=gpsIncidentBinding.current;
+        const nextIncidentId=result.activeCount===1&&verifiedActive.length===1?verifiedActive[0].incident.id:null;
+        if(previousBinding&&previousBinding.incidentId!==nextIncidentId)setSharing(false);
+        gpsIncidentBinding.current=nextIncidentId&&user?.teamId&&orgId
+          ?{authorization:authorizationTicket,organizationId:orgId,teamId:user.teamId,incidentId:nextIncidentId}:null;
         setRows(result.rows);
         setTotalOccurrences(result.total);
         setActiveCount(result.activeCount);
         setClock(Date.now());
         setLastVerifiedAt(Date.now());
+        setVerifiedSnapshotEpoch(ticket);
         setMustValidate(false);
         setMessage(current=>current.startsWith("Atualizando as ocorrências") ||
           current.startsWith("Não foi possível validar as atribuições") ? "" : current);
       } catch(cause) {
-        if(cancelled || nextController.signal.aborted || !sessionEpoch.isOperational(ticket))return;
-        if(isAccessRevoked(cause)){
+        // Ignore obsolete data, not a definite denial of the still-active
+        // authorization scope that arrived during a connectivity transition.
+        if(isAccessRevoked(cause)&&sessionEpoch.isAuthorizedScope(authorizationTicket)){
           revokeLocalAccess("A central revogou a sessão ou as permissões da equipe. Faça login novamente.");
           return;
         }
+        if(cancelled || nextController.signal.aborted || !sessionEpoch.isOperational(ticket))return;
         setMustValidate(true);setLastVerifiedAt(null);setSharing(false);
-        if(cause instanceof ApiError && ["UNAUTHORIZED","FORBIDDEN","TEAM_SCOPE_MISMATCH","INVALID_ASSIGNMENTS","INCONSISTENT_TEAM_SNAPSHOT"].includes(cause.code)) {
-          setRows([]);setTotalOccurrences(0);setActiveCount(0);
+        if(shouldDiscardAssignmentSnapshot(cause)) {
+          gpsIncidentBinding.current=null;
+          setRows([]);setTotalOccurrences(0);setActiveCount(0);setSelectedId(null);
+          discardOfflineSummary();setDraft(null);
         }
         setMessage("Não foi possível validar as atribuições na central: "+errorText(cause));
       } finally {
@@ -280,8 +342,8 @@ export default function App() {
       controller?.abort();
       window.clearInterval(timer);
     };
-  },[canField,orgId,online,foreground,native,user?.id,user?.teamId,working,refreshSequence,revokeLocalAccess,sessionEpoch]);
-  useEffect(()=>{setNote("");},[selected?.incident.id]);
+  },[canField,orgId,online,foreground,native,user?.id,user?.teamId,working,refreshSequence,revokeLocalAccess,sessionEpoch,discardOfflineSummary]);
+  useEffect(()=>{setDraft(previous=>previous?.key===draftKey?previous:null);},[draftKey]);
   useEffect(()=>{
     if(savedUntil===null)return;
     const remaining=Math.max(0,savedUntil-Date.now());
@@ -291,8 +353,8 @@ export default function App() {
 
   function refresh() {
     if(!shouldQueryLiveAssignments(canField,online,foreground,native) || !orgId || working)return;
-    sessionEpoch.changeScope();
-    setMustValidate(true);setLastVerifiedAt(null);
+    sessionEpoch.invalidateSnapshot();
+    setSharing(false);setMustValidate(true);setLastVerifiedAt(null);
     setRefreshSequence(current=>current+1);
     setMessage("Atualizando as ocorrências com a central...");
   }
@@ -318,11 +380,13 @@ export default function App() {
       await api.login(username.trim(),password);
       if(!sessionEpoch.isCurrent(ticket))return;
       setPassword("");
+      // Bootstrap owns a new epoch and its own loading state.
+      setWorking(false);
       await bootstrap();
     } catch(cause){
       if(sessionEpoch.isCurrent(ticket))setMessage(errorText(cause));
     }
-    finally{setWorking(false);}
+    finally{if(sessionEpoch.isCurrent(ticket))setWorking(false);}
   }
   async function signOut() {
     // Erase data immediately; remote logout may take seconds or time out.
@@ -343,18 +407,35 @@ export default function App() {
       setLogoutPending(true);
       setMessage("Saída remota não confirmada. A sessão foi bloqueada neste dispositivo. Reconecte e confirme o logout.");
     } finally {
+      if (sessionEpoch.isCurrent(ticket)) {
       clearFieldSession();
       setUser(null);setAccess(null);setOrgId(null);setTenant(null);setRows([]);setTotalOccurrences(0);setActiveCount(0);setLastVerifiedAt(null);
       setPassword("");setSelectedId(null);setSavedRows(null);setSavedUntil(null);
       setIncidentQuery("");setIncidentView("all");
       setPersistOnDevice(false);
-      if(sessionEpoch.isCurrent(ticket))setWorking(false);
+      setWorking(false);
+      }
     }
   }
   async function command(fn:()=>Promise<unknown>) {
-    const ticket=sessionEpoch.snapshot();
-    if(!controlsEnabled || !sessionEpoch.isOperational(ticket))return;
-    setWorking(true);setMustValidate(true);setLastVerifiedAt(null);setMessage("");
+    // Do not rely solely on previously rendered controls: the authorization
+    // epoch, browser connectivity, visibility or wall clock may have changed.
+    if(commandOwner.current!==null || operationalFieldVerificationTime(
+      controlsEnabled,!document.hidden,networkAvailable(),lastVerifiedAt,Date.now(),
+      verifiedSnapshotEpoch,sessionEpoch
+    )===null)return;
+    const owner=Symbol("field-command");
+    commandOwner.current=owner;
+    // Fence an already in-flight poll synchronously, before React effect cleanup.
+    // The command must own a new epoch; a late pre-write read cannot restore controls.
+    gpsIncidentBinding.current=null;
+    location.discardPending();
+    const ticket=sessionEpoch.invalidateSnapshot();
+    const authorizationTicket=sessionEpoch.authorizationSnapshot();
+    setWorking(true);setSharing(false);setMustValidate(true);setLastVerifiedAt(null);setMessage("");
+    // Even a lost response could have committed: the pre-write offline summary
+    // is no longer reliable. Never replay automatically on reconnect.
+    discardOfflineSummary();
     try {
       await fn();
       if(!sessionEpoch.isOperational(ticket))return;
@@ -367,25 +448,44 @@ export default function App() {
       setTotalOccurrences(updated.total);
       setActiveCount(updated.activeCount);
       setLastVerifiedAt(Date.now());setClock(Date.now());
+      setVerifiedSnapshotEpoch(ticket);
       setMustValidate(false);
-      setNote("");
+      setDraft(null);
       setMessage("Ação registrada. Situação atualizada com dados do servidor.");
     } catch(cause) {
-      if(!sessionEpoch.isOperational(ticket))return;
-      if(isAccessRevoked(cause)){
+      if(isAccessRevoked(cause)&&sessionEpoch.isAuthorizedScope(authorizationTicket)){
         revokeLocalAccess("A central rejeitou a sessão ou as permissões durante a ação. Faça login novamente.");
-      } else {
-        setMessage("Resultado da ação não confirmado. Consulte a central antes de tentar novamente.");
+      } else if(sessionEpoch.isOperational(ticket)) {
+        // Unknown outcomes require an explicit fresh read and fresh GPS consent.
+        setSharing(false);
+        if(shouldDiscardAssignmentSnapshot(cause)){
+          setRows([]);setTotalOccurrences(0);setActiveCount(0);setSelectedId(null);
+          discardOfflineSummary();setDraft(null);
+        }
+        setMessage(cause instanceof ClosureFormError ? cause.message : "Resultado da ação não confirmado. Consulte a central antes de tentar novamente.");
       }
     } finally {
-      if(sessionEpoch.isCurrent(ticket))setWorking(false);
+      // Scope changes invalidate results, but do not transfer command ownership.
+      if(commandOwner.current===owner){
+        commandOwner.current=null;
+        setWorking(false);
+      }
     }
   }
   function saveSummary() {
-    if(!scope || mustValidate || !online || !canField || conflict || logoutPending ||
-      !sessionEpoch.isOperational(sessionEpoch.snapshot()))return;
+    const verifiedAt=operationalFieldVerificationTime(
+      controlsEnabled,!document.hidden,networkAvailable(),lastVerifiedAt,Date.now(),
+      verifiedSnapshotEpoch,sessionEpoch);
+    if(!scope || verifiedAt===null)return;
     try {
-      saveLastAuthorizedAssignments(persistOnDevice?localStorage:sessionStorage,scope,redacted(rows));
+      const key=agentOfflineKey(scope,"list");
+      if(invalidatedSummaries.current.has(key) &&
+        !discardStoredAssignmentSummaries(scope,[()=>window.sessionStorage,()=>window.localStorage])){
+        setCopyMessage("Não foi possível apagar a cópia inválida. O resumo permanece bloqueado.");
+        return;
+      }
+      saveLastAuthorizedAssignments(persistOnDevice?localStorage:sessionStorage,scope,redacted(rows),verifiedAt);
+      invalidatedSummaries.current.delete(key);
       setCopyMessage("Resumo mínimo salvo por até 15 minutos, sem endereços ou dados de GPS.");
     } catch {setCopyMessage("Não foi possível salvar a cópia temporária.");}
   }
@@ -393,6 +493,11 @@ export default function App() {
     if(!scope || !canField || logoutPending ||
       !sessionEpoch.isOperational(sessionEpoch.snapshot()))return;
     try {
+      if(invalidatedSummaries.current.has(agentOfflineKey(scope,"list"))){
+        setSavedRows(null);setSavedUntil(null);
+        setCopyMessage("Resumo anterior descartado. Valide e salve um novo resumo.");
+        return;
+      }
       const snapshot=loadAuthorizedAssignmentSnapshot(persistOnDevice?localStorage:sessionStorage,scope);
       setSavedRows(snapshot?.rows??null);
       setSavedUntil(snapshot?.expiresAt??null);
@@ -438,7 +543,7 @@ export default function App() {
         role="status" aria-live="polite" aria-atomic="true">
         <strong>Situação operacional</strong> <span>{operationState.message}</span>
       </p>}
-      <HelpCenter environment={native?"android":"web"} />
+      <Suspense fallback={<p role="status">Carregando…</p>}><HelpCenter environment={native?"android":"web"} /></Suspense>
       {!online&&<p className="notice warning" role="alert">Sem rede. Nenhuma alteração de status ou transmissão de GPS será iniciada. O resumo temporário só pode ser consultado após autenticação válida.</p>}
       {native&&<p className="notice warning" role="status">Prévia Android de homologação: a interface nativa está disponível, porém o login operacional e o GPS em segundo plano ainda exigem integração segura na central. Nenhuma senha será solicitada nesta versão nativa.</p>}
       {!foreground&&<p className="notice warning" role="status">O aplicativo foi colocado em segundo plano. O envio de GPS foi desligado e as ocorrências devem ser revalidadas ao retornar.</p>}
@@ -456,9 +561,9 @@ export default function App() {
         <button className="primary" type="submit" disabled={!online||working}>{working?"Conectando...":"Entrar"}</button>
       </form><p className="hint">Para acesso web, publique sob a mesma origem HTTPS da API. O acesso nativo exige integração adicional de autenticação.</p></section>}
       {native&&<section className="panel login-panel"><h2>Android · prévia técnica</h2><p>O APK de desenvolvimento permite validar instalação, layout e inicialização da WebView. Para operar ocorrências, utilize por enquanto a versão web da central em HTTPS.</p><p className="hint">Não use este APK para atendimento real. A próxima integração será a autenticação do dispositivo com credenciais protegidas e escopo de equipe.</p></section>}
-      {native&&<AndroidFieldDemo />}
-      {native&&<AndroidAuthLab />}
-      {native&&<AndroidGpsLab />}
+      {native&&<Suspense fallback={<p role="status">Carregando demonstração…</p>}><AndroidFieldDemo /></Suspense>}
+      {native&&<Suspense fallback={<p role="status">Carregando…</p>}><AndroidAuthLab /></Suspense>}
+      {native&&<Suspense fallback={<p role="status">Carregando…</p>}><AndroidGpsLab /></Suspense>}
       {user&&tenant&&tenant.organizations.length>0&&<section className="panel">
         <div className="section-head"><h2>Equipe e organização</h2><span className="pill">{user.name}</span></div>
         <div className="organization">
@@ -499,7 +604,7 @@ export default function App() {
             onClick={()=>{setIncidentQuery("");setIncidentView("all");setSelectedId(null);}}>
             Limpar filtros
           </button>}
-          <div className="assignment-list">{visibleRows.map(({incident})=><button key={incident.id} type="button" className={"incident-card "+(selected?.incident.id===incident.id?"selected":"")} aria-pressed={selected?.incident.id===incident.id} aria-label={`Abrir ocorrência ${incident.code}, prioridade ${incident.priority}, situação ${incident.status}`} onClick={()=>{setSelectedId(incident.id);setNote("");}}>
+          <div className="assignment-list">{visibleRows.map(({incident})=><button key={incident.id} type="button" className={"incident-card "+(selected?.incident.id===incident.id?"selected":"")} aria-pressed={selected?.incident.id===incident.id} aria-label={`Abrir ocorrência ${incident.code}, prioridade ${incident.priority}, situação ${incident.status}`} onClick={()=>{setSelectedId(incident.id);setDraft(null);}}>
             <span className="incident-heading"><strong>{incident.code}</strong><span className="priority">{incident.priority}</span></span>
             <span className="incident-category">{incident.category}</span><span className="incident-status">{statusLabels[incident.status]}</span>
           </button>)}</div>
@@ -512,20 +617,25 @@ export default function App() {
               <h3>{selected.incident.category}</h3><p className="detail"><strong>Prioridade:</strong> {selected.incident.priority} · {statusLabels[selected.incident.status]}</p>
               <p className="detail"><strong>Endereço:</strong> {selected.incident.address}</p>
               <p className="detail description">{selected.incident.description}</p>
-              {selected.incident.status==="despachada"&&<div className="button-grid"><button className="primary" disabled={!controlsEnabled} onClick={()=>void command(()=>api.respond(orgId!,selected.incident.id,true))}>Aceitar despacho</button><button className="secondary" disabled={!controlsEnabled} onClick={()=>{if(window.confirm("Confirma recusar o despacho real?"))void command(()=>api.respond(orgId!,selected.incident.id,false));}}>Recusar</button></div>}
+              {selected.incident.status==="despachada"&&<div className="button-grid"><button className="primary" disabled={!controlsEnabled||selected.incident.statusRevision===undefined} onClick={()=>void command(()=>api.respond(orgId!,selected.incident.id,true,selected.incident.statusRevision))}>Aceitar despacho</button><button className="secondary" disabled={!controlsEnabled||selected.incident.statusRevision===undefined} onClick={()=>{if(window.confirm("Confirma recusar o despacho real?"))void command(()=>api.respond(orgId!,selected.incident.id,false,selected.incident.statusRevision));}}>Recusar</button></div>}
               {["aceita","em_atendimento","pausada"].includes(selected.incident.status)&&<>
-                <label className="note-label">Registro da ocorrência<textarea value={note} onChange={e=>setNote(e.target.value)} maxLength={1000} placeholder="Descreva a ação (mínimo 3 caracteres)" rows={3}/></label>
-                <div className="button-grid">{(selected.incident.status==="aceita"?["em_atendimento"]:selected.incident.status==="pausada"?["em_atendimento"]:["pausada",...(access?.permissions.includes("occurrences.close")?["concluida"]:[])]).map(next=><button className={next==="concluida"?"primary":"secondary"} key={next} type="button" disabled={!controlsEnabled||note.trim().length<3} onClick={()=>{if(next!=="concluida"||window.confirm("Confirma concluir a ocorrência real?"))void command(()=>api.transition(orgId!,selected.incident.id,selected.incident.status,next as IncidentStatus,note,selected.incident.statusRevision));}}>{next==="em_atendimento"?"Iniciar/Retomar":next==="pausada"?"Pausar":"Concluir"}</button>)}</div>
+                <label className="note-label">Registro da ocorrência<textarea value={note} disabled={!draftKey||working} onChange={e=>setDraft(draftKey?{key:draftKey,text:e.target.value}:null)} maxLength={1000} placeholder="Descreva a ação (mínimo 3 caracteres)" rows={3}/></label>
+                <div className="button-grid">{(selected.incident.status==="aceita"?["em_atendimento"]:selected.incident.status==="pausada"?["em_atendimento"]:["pausada",...(access?.permissions.includes("occurrences.close")?["concluida"]:[])]).map(next=><button className={next==="concluida"?"primary":"secondary"} key={next} type="button" disabled={!controlsEnabled||selected.incident.statusRevision===undefined||note.trim().length<3} onClick={()=>{if(next!=="concluida"||window.confirm("Confirma concluir a ocorrência real?"))void command(()=>api.transition(orgId!,selected.incident.id,selected.incident.status,next as IncidentStatus,note,selected.incident.statusRevision));}}>{next==="em_atendimento"?"Iniciar/Retomar":next==="pausada"?"Pausar":"Concluir"}</button>)}</div>
               </>}
             </>:<p className="empty">Selecione uma ocorrência para consultar detalhes.</p>}
           </section>
           <section className="panel">
             <div className="section-head"><h2>Localização da equipe</h2><span className="pill">GPS</span></div>
             <p className="hint">O GPS é compartilhado somente quando houver exatamente uma ocorrência ativa, após seu comando. O mapa da central marca posições desatualizadas.</p>
-            <label className="toggle"><input type="checkbox" checked={sharing&&controlsEnabled} disabled={!controlsEnabled||active.length!==1} onChange={e=>setSharing(e.target.checked)}/>Compartilhar localização enquanto o aplicativo estiver ativo</label>
-            <GpsPrecisionMonitor active={canSendGPS} accuracyMeters={location.accuracyMeters}
-              measuredAt={location.measuredAt} now={clock}/>
-            <GpsQualityAssistant active={canSendGPS} history={location.qualityHistory} now={clock}/>
+            <label className="toggle"><input type="checkbox" checked={sharing&&controlsEnabled} disabled={!controlsEnabled||active.length!==1} onChange={e=>{if(!e.target.checked)location.discardPending();setSharing(e.target.checked);}}/>Compartilhar localização enquanto o aplicativo estiver ativo</label>
+            {location.pendingRecovery&&<div role="status" className="location-message">
+              <p>Há um envio GPS sem confirmação, válido por até 30 segundos. Valide a central e reative o compartilhamento antes de tentar novamente.</p>
+              <button type="button" disabled={!canSendGPS||!location.watchReady} onClick={location.retryPending}>Confirmar nova tentativa</button>{" "}
+              <button type="button" onClick={location.discardPending}>Descartar</button>
+            </div>}
+            <Suspense fallback={<p role="status">Carregando…</p>}><GpsPrecisionMonitor active={canSendGPS} accuracyMeters={location.accuracyMeters}
+              measuredAt={location.measuredAt} now={clock}/></Suspense>
+            <Suspense fallback={<p role="status">Carregando…</p>}><GpsQualityAssistant active={canSendGPS} history={location.qualityHistory} now={clock}/></Suspense>
             <p className={"location-message "+(location.status==="error"?"error":"")} role="status">{sharing?location.message||"Aguardando posição...":"Compartilhamento desativado."}</p>
             <p className="hint">Segundo plano com tela bloqueada requer serviço nativo homologado, permissões e notificação persistente. Não está ativo na versão atual.</p>
           </section>

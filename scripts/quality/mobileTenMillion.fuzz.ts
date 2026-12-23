@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { isFieldUser, statuses } from "../../src/lib/contracts";
 import { validateAssignmentResult } from "../../src/lib/assignmentValidation";
-import { loadVerifiedTeamSnapshot } from "../../src/lib/teamSnapshot";
+import { loadVerifiedTeamSnapshot, TEAM_SNAPSHOT_PAGE_SIZE } from "../../src/lib/teamSnapshot";
 import { SessionEpoch } from "../../src/lib/sessionEpoch";
 import { isFieldSnapshotFresh, shouldQueryLiveAssignments, timeSinceVerification } from "../../src/lib/clientFreshness";
 import { validLocation, shouldAttemptFreshLocation, GpsAttemptLedger } from "../../src/lib/gpsAttemptLedger";
@@ -284,8 +284,8 @@ async function teamSnapshot(v:number):Promise<boolean> {
       assignedTeamId:team,statusRevision:revision}
   });
   const active=make(id,"aceita");
-  const history=mode===5?Array.from({length:50},(_,i)=>make(id+1+i,"concluida")):[];
-  let main={rows:mode===0?[]:mode===5?history:[active],total:mode===0?0:mode===5?51:1};
+  const history=mode===5?Array.from({length:TEAM_SNAPSHOT_PAGE_SIZE},(_,i)=>make(id+1+i,"concluida")):[];
+  let main={rows:mode===0?[]:mode===5?history:[active],total:mode===0?0:mode===5?TEAM_SNAPSHOT_PAGE_SIZE+1:1};
   let filtered:unknown=mode===0?{rows:[],total:0}:{rows:[active],total:1};
   if(mode===2)filtered={rows:[],total:0};
   if(mode===3)filtered={rows:[active,active],total:2};

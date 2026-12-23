@@ -55,6 +55,7 @@ describe("Android native auth offline lab safety contract",()=>{
     expect(java).toContain("if (!debugApp())");
     expect(java).toContain("activity.hasWindowFocus()");
     expect(java).toContain("handleOnDestroy()");
+    expect(java).toContain("handleOnPause()");
   });
   it("never writes a plaintext credential to SharedPreferences or WebView",()=>{
     expect(vault).toContain('KeyStore.getInstance(KEYSTORE)');
@@ -62,6 +63,9 @@ describe("Android native auth offline lab safety contract",()=>{
     expect(vault).toContain("KeyProperties.KEY_ALGORITHM_AES");
     expect(vault).toContain("KeyProperties.BLOCK_MODE_GCM");
     expect(vault).toContain("new GCMParameterSpec(GCM_TAG_BITS, iv)");
+    expect(vault).toContain("cipher.init(Cipher.ENCRYPT_MODE, key(true,alias));");
+    expect(vault).toContain("byte[] iv = cipher.getIV();");
+    expect(vault).not.toContain("cipher.init(Cipher.ENCRYPT_MODE, key(true,alias),");
     expect(vault).toContain("cipher.doFinal(copy)");
     expect(vault).toContain(".putString(CIPHER_KEY, Base64.encodeToString(encrypted, Base64.NO_WRAP))");
     expect(vault).not.toMatch(/^\s*@PluginMethod\b/m);
@@ -69,9 +73,11 @@ describe("Android native auth offline lab safety contract",()=>{
     expect(vault).toContain("Arrays.fill(copy, (byte) 0)");
   });
   it("deletes ciphertext and Android Keystore key on local clear",()=>{
-    expect(vault).toContain("preferences(context).edit().clear().commit()");
-    expect(vault).toContain("store.deleteEntry(KEY_ALIAS)");
+    expect(vault).toContain("prefs.edit().clear().commit()");
+    expect(vault).toContain("store.deleteEntry(alias)");
     expect(java).toContain("AxeNativeSessionVault.clear(getContext())");
+    expect(vault).toContain("if (!erased || !keyErased)");
+    expect(java).toContain("Limpeza da sessão nativa não confirmada.");
   });
   it("installs and registers both GPS and PKCE plugins",()=>{
     const activity=androidInstaller;
@@ -87,6 +93,33 @@ describe("Android native auth offline lab safety contract",()=>{
     expect(generatedChecks).toContain("android:scheme");
     expect(generatedChecks).toContain("response");
     expect(generatedChecks).toContain("AxeNativeAuthLabPlugin.class");
+  });
+  it("fences delayed native exchange after logout and installs a debug-only wire adapter",()=>{
+    const bound=native("AxeNativeBoundSession.java");
+    const transport=native("AxeNativeLabTransport.java");
+    expect(bound).toContain("storeIfGeneration(context,generation,material)");
+    expect(vault).toContain("if(expected!=writeGeneration)return false");
+    expect(vault).toMatch(/static synchronized void clear\(Context context\)\s*\{\s*writeGeneration=new Object\(\)/);
+    expect(transport).toContain("FLAG_DEBUGGABLE");
+    expect(transport).not.toMatch(/@PluginMethod|HttpURLConnection|OkHttpClient|Socket\(/);
+    for(const operation of ["/exchange","/session/challenge","/session/probe","/session/rotate"])
+      expect(transport).toContain(operation);
+    expect(androidInstaller).toContain("AxeNativeLabTransport.java");
+    expect(generatedChecks).toContain("AxeNativeLabTransport.java");
+  });
+  it("fences native rotation by both handle and vault generation and bounds server expiry",()=>{
+    const bound=native("AxeNativeBoundSession.java");
+    const transport=native("AxeNativeLabTransport.java");
+    expect(bound).toContain("readIfGeneration(context,generation)");
+    expect(bound).toContain("replaceIfCurrent(context,generation,current,replacement)");
+    expect(bound).toContain("replaceIfCurrent(context,generation,current,null)");
+    expect(vault).toContain("if(generation!=writeGeneration)return false");
+    expect(vault).toContain("staleGenerationPreserved");
+    expect(transport).toContain("expiration(out,SESSION_TTL_MS)");
+    expect(transport).toContain("expiration(out,NONCE_TTL_MS)");
+    expect(transport).toContain("expires<=now");
+    expect(transport).toContain("expires-now>maxTtlMs");
+    expect(transport).toContain("exchangeDenied && rotateDenied");
   });
   it("has no native operational permissions or background GPS upload changes",()=>{
     const manifestInstaller=androidInstaller;

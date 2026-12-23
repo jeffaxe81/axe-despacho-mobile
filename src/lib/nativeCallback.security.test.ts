@@ -17,6 +17,22 @@ describe("native OAuth callback bridge remains offline and fail-closed",()=>{
   const lab=file("native/android/AxeNativeAuthLabPlugin.java");
   const webApi=file("src/lib/api.ts");
 
+  it("preserves running Android integration homologation across pushes",()=>{
+    expect(workflow).toMatch(/^  cancel-in-progress: false$/m);
+  });
+  it("ignores only development-documentation pushes, retaining code and manual Android triggers",()=>{
+    const push=workflow.match(/^  push:\n([\s\S]*?)(?=^  \w+:)/m)?.[1];
+    expect(push).toBeDefined();
+    expect(push).toMatch(/^    branches: \[main, "integration\/master-30-frentes"\]$/m);
+    const active=push!.split("\n").filter(line=>line.trim()&&!line.trimStart().startsWith("#"));
+    expect(active).toEqual([
+      '    branches: [main, "integration/master-30-frentes"]',
+      "    paths-ignore:",
+      "      - 'docs/development/**'",
+    ]);
+    expect(workflow).toMatch(/^  workflow_dispatch:$/m);
+    expect(workflow).toMatch(/^  pull_request:$/m);
+  });
   it("never unlocks authenticated Android API methods",()=>{
     expect(()=>assertNativeApiAuthenticationReady(true)).toThrow();
     expect(policy).toMatch(/OPERATIONAL_LOGIN_ENABLED\s*=\s*false\s*;/);
@@ -57,6 +73,47 @@ describe("native OAuth callback bridge remains offline and fail-closed",()=>{
     expect(harness).toContain("CountDownLatch");
     expect(harness).toContain("accepted.get()==1");
     expect(harness).toContain("denied.get()==workers-1");
+  });
+  it("packages native-only one-shot PKCE exchange handoff without a WebView plugin",()=>{
+    const attempt=file("native/android/AxeNativePkceAttempt.java");
+    expect(installer).toContain('"AxeNativePkceAttempt.java"');
+    expect(verify).toContain("AxeNativePkceAttempt.java");
+    expect(attempt).toContain("consumeForExchange(");
+    expect(attempt).toContain("Arrays.fill(secret,(byte)0)");
+    expect(attempt).not.toMatch(/@PluginMethod|JSObject|HttpURLConnection|OkHttpClient/);
+    expect(harness).toContain("32-way PKCE exchange handoff is single-use");
+  });
+  it("packages a non-exportable AndroidKeyStore proof and isolated debug test",()=>{
+    const key=file("native/android/AxeNativeDeviceKey.java");
+    const wire=file("native/android/AxeNativeDeviceProof.java");
+    expect(installer).toContain('"AxeNativeDeviceKey.java"');
+    expect(verify).toContain("AxeNativeDeviceKey.java");
+    expect(key).toContain('KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_EC,PROVIDER)');
+    expect(key).toContain('new ECGenParameterSpec("secp256r1")');
+    expect(key).toContain('getPrivateKey().getEncoded()!=null');
+    expect(key).toContain("ApplicationInfo.FLAG_DEBUGGABLE");
+    expect(key).toContain("store().deleteEntry(alias)");
+    expect(key).not.toMatch(/@PluginMethod|JSObject|PluginCall|HttpURLConnection|OkHttpClient/);
+    expect(wire).toContain("AXE-DISPATCH-DEVICE-PROOF-V1");
+    expect(file("scripts/android/emulator-smoke.sh")).toContain("AXE_DEVICE_PROOF_SELFTEST_PASS");
+  });
+  it("uses only native vault and signed server challenge for an isolated session probe",()=>{
+    const native=file("native/android/AxeNativeBoundSession.java");
+    expect(installer).toContain('"AxeNativeBoundSession.java"');
+    expect(verify).toContain("AxeNativeBoundSession.java");
+    expect(native).toContain("ApplicationInfo.FLAG_DEBUGGABLE");
+    expect(native).toContain("AxeNativeSessionVault.currentWriteGeneration()");
+    expect(native).toContain("AxeNativeSessionVault.storeIfGeneration(context,generation,material)");
+    expect(native).not.toContain("AxeNativeSessionVault.storeTrustedNativeOnly");
+    expect(native).toContain("authorized && generation==AxeNativeSessionVault.currentWriteGeneration()");
+    expect(native).toContain("AxeNativeSessionVault.readIfGeneration(context,generation)");
+    expect(native).not.toContain("AxeNativeSessionVault.readTrustedNativeOnly");
+    const vault=file("native/android/AxeNativeSessionVault.java");
+    expect(vault).toContain("if(expected!=writeGeneration)throw new IllegalStateException");
+    expect(vault).toContain("return readTrustedNativeOnly(context)");
+    expect(native).toContain("AxeNativeDeviceKey.signSessionProbe");
+    expect(native).toContain("Arrays.fill(material,(byte)0)");
+    expect(native).not.toMatch(/@PluginMethod|JSObject|PluginCall|HttpURLConnection|OkHttpClient/);
   });
   it("keeps native verifier and authorization code out of WebView responses",()=>{
     expect(lab).not.toMatch(/response\.put\(\s*"(?:code|verifier|codeVerifier|token|handle|refreshToken)"/i);

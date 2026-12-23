@@ -13,6 +13,8 @@ servers:
 tags:
   - name: Ocorrencias
     description: Consulta e ações de campo mediante autorização
+security:
+  - OAuth2: [field.read]
 paths:
   /v1/field/assignments:
     get:

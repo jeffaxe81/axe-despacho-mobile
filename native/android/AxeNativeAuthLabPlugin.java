@@ -93,7 +93,7 @@ public final class AxeNativeAuthLabPlugin extends Plugin {
         if (pendingVerifier != null && System.currentTimeMillis() >= pendingUntil)
             erasePending();
         JSObject result=new JSObject();
-        result.put("nativeLoginEnabled", AxeNativeAuthPolicy.isOperationalLoginReady());
+        result.put("nativeLoginEnabled", AxeNativeAuthPolicy.isOperationalLoginReady(getContext()));
         result.put("authorizationEndpointEnabled", false);
         result.put("tokenExchangeEnabled", false);
         result.put("labOnly", true);
@@ -105,11 +105,18 @@ public final class AxeNativeAuthLabPlugin extends Plugin {
     @PluginMethod
     public synchronized void clearLab(PluginCall call) {
         erasePending();
-        AxeNativeSessionVault.clear(getContext());
+        try { AxeNativeSessionVault.clear(getContext()); }
+        catch (Exception ignored) { call.reject("Limpeza da sessão nativa não confirmada."); return; }
         JSObject result=new JSObject();
         result.put("cleared", true);
         result.put("nativeLoginEnabled", false);
         call.resolve(result);
+    }
+
+    @Override
+    protected void handleOnPause() {
+        erasePending();
+        super.handleOnPause();
     }
 
     @Override

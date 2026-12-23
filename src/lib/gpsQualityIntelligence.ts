@@ -36,8 +36,10 @@ export function appendGpsQualitySample(
  candidate:GpsQualitySample,
  now:number
 ):GpsQualitySample[]{
-  if(!valid(candidate,now))return [...history];
-  const recent=history.filter(x=>valid(x,now));
+  // Prune even when the incoming sample is invalid or out of order.
+  // A rejected fix must not prolong retention of expired quality observations.
+  const recent=history.filter(x=>valid(x,now)).slice(-GPS_QUALITY_MAX_SAMPLES);
+  if(!valid(candidate,now))return recent;
   const previous=recent.at(-1);
   if(previous&&candidate.capturedAt<=previous.capturedAt)return recent;
   return [...recent,{

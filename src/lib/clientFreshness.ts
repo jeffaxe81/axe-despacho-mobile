@@ -14,3 +14,22 @@ export function timeSinceVerification(verifiedAt:number|null, now:number):string
   const seconds=Math.max(0,Math.floor((now-verifiedAt!)/1000));
   return seconds===0?"Sincronizado agora":`Sincronizado há ${seconds}s`;
 }
+
+/** Return the server verification timestamp, not the moment the user clicks.
+ * Repeated saves of the same snapshot must not extend its offline expiry. */
+export function offlineSummaryVerificationTime(
+  controlsEnabled:boolean,visible:boolean,verifiedAt:number|null,now:number,
+):number|null {
+  if(!controlsEnabled || !visible || !isFieldSnapshotFresh(verifiedAt,now))return null;
+  return verifiedAt;
+}
+
+/** Recheck at the actual action boundary. Rendered controls can be stale
+ * between React updates; only the epoch that verified the rows is valid. */
+export function operationalFieldVerificationTime(
+  controlsEnabled:boolean,visible:boolean,online:boolean,verifiedAt:number|null,now:number,
+  verifiedEpoch:symbol|null,session: {isOperational(ticket:symbol):boolean},
+):number|null {
+  if(!online || verifiedEpoch===null || !session.isOperational(verifiedEpoch))return null;
+  return offlineSummaryVerificationTime(controlsEnabled,visible,verifiedAt,now);
+}

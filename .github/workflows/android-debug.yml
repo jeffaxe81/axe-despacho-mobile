@@ -8,19 +8,25 @@ on:
       - 'native/android/**'
       - 'scripts/public-repo-guard.mjs'
       - 'package.json'
+      - 'package-lock.json'
       - 'capacitor.config.ts'
       - 'index.html'
       - 'vite.config.ts'
       - 'tsconfig.json'
       - '.github/workflows/android-debug.yml'
   push:
-    branches: [main]
+    branches: [main, "integration/master-30-frentes"]
+    # Development evidence updates do not change the APK or emulator inputs.
+    # Keep Mobile quality (including evidence audit) on those pushes.
+    paths-ignore:
+      - 'docs/development/**'
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
   group: android-debug-${{ github.ref }}
-  cancel-in-progress: true
+  # Preserve running integration evidence when a newer commit arrives.
+  cancel-in-progress: false
 jobs:
   debug-apk:
     name: Capacitor Android / debug APK
@@ -28,11 +34,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '24'
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
         with:
           distribution: temurin
           java-version: '21'
@@ -48,8 +54,14 @@ jobs:
         run: sdkmanager --install "platforms;android-36" "build-tools;36.0.0"
       - name: Public repository safety
         run: node scripts/public-repo-guard.mjs
+      - name: Check bounded ADB privilege recovery (no device needed)
+        run: bash scripts/android/adb-uid-transition.check.sh
+      - name: Check GPS launch and process evidence (no device needed)
+        run: bash scripts/android/gps-process.check.sh
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
+      - name: Verify dependency files remain unchanged
+        run: git diff --exit-code -- package.json package-lock.json
       - name: Web compile and unit tests
         run: |
           npm run check
@@ -59,10 +71,18 @@ jobs:
         run: node scripts/android/test-native-callback.mjs
       - name: Generate Capacitor Android project
         run: |
-          npx cap add android
-          npx cap sync android
+          npx --no-install cap add android
+          npx --no-install cap sync android
       - name: Install Android GPS laboratory service
         run: node scripts/android/install-location-lab.mjs
+      - name: Install standalone Android instrumentation source (integration only)
+        if: github.ref == 'refs/heads/integration/master-30-frentes'
+        run: |
+          target=android/app/src/androidTest/java/com/axesistemas/axedespacho
+          mkdir -p "$target"
+          cp native/android/testing/AxeCentralLoopbackTest.java "$target/"
+          cp native/android/testing/AxeGpsLifecycleTest.java "$target/"
+          grep -q 'androidx.test.runner.AndroidJUnitRunner' android/app/build.gradle
       - name: Verify native safety gates
         run: npm run android:verify
       - name: Build Android debug package
@@ -83,7 +103,12 @@ jobs:
           # release-CDN failures; no switching to unverified mirror builds.
           printf '\nretries=5\nretryBackOffMs=1500\nnetworkTimeout=120000\n' >> "$WRAPPER"
           chmod +x gradlew
-          if ./gradlew --no-daemon --stacktrace assembleDebug; then
+          tasks=(assembleDebug)
+          # Only the application owns our instrumentation source. Root-level
+          # assembleDebugAndroidTest also builds Cordova library test APKs,
+          # whose independent Kotlin classpaths contain duplicate stdlib classes.
+          if [[ "$GITHUB_REF" == refs/heads/integration/master-30-frentes ]]; then tasks+=(:app:assembleDebugAndroidTest); fi
+          if ./gradlew --no-daemon --stacktrace "${tasks[@]}"; then
             echo "Android built through the verified 8.14.3 Gradle wrapper."
           else
             # The official Gradle distribution URLs have repeatedly returned
@@ -104,13 +129,21 @@ jobs:
               -e HOME=/workspace/android -e ANDROID_USER_HOME=/workspace/android/.android-ci \
               -w /workspace/android \
               gradle:8.14.3-jdk21 \
-              gradle --no-daemon --stacktrace assembleDebug
+              gradle --no-daemon --stacktrace "${tasks[@]}"
           fi
       - name: Upload debug APK (not approved for operations)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: axe-despacho-android-debug
           path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
+      - name: Upload separate integration instrumentation APK
+        if: github.ref == 'refs/heads/integration/master-30-frentes'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: axe-despacho-android-instrumentation
+          path: android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
           if-no-files-found: error
           retention-days: 7
 
@@ -118,26 +151,76 @@ jobs:
     name: Emulator smoke — Android API ${{ matrix.api-level }}
     needs: debug-apk
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
+    env:
+      CI: "true"
+      NODE_ENV: test
+      AXE_DEPLOYMENT_STAGE: homologation
+      AXE_HOMOLOGATION_ENABLED: "true"
+      AXE_MOBILE_HOMOLOGATION_ENABLED: "true"
+      JWT_SECRET: disposable-ci-session-secret-not-for-production
+      DATABASE_URL: mysql://mobile_auth_ci:ci-only-mobile-auth@127.0.0.1:3306/dispatch_mobile_auth_ci
+      # Single reviewed SHA for checkout, shell guard and final evidence.
+      EXPECTED_CENTRAL_SHA: 85c52e86035e6e7dcd797417fd3bb19d598fdb94
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_DATABASE: dispatch_mobile_auth_ci
+          MYSQL_USER: mobile_auth_ci
+          MYSQL_PASSWORD: ci-only-mobile-auth
+          MYSQL_ROOT_PASSWORD: ci-only-mobile-auth-root
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 --silent"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
     strategy:
       fail-fast: false
       max-parallel: 2
       matrix:
         api-level: [34, 35, 36]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Download previously built lab APK
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: axe-despacho-android-debug
           path: artifacts/android-apk
+      - name: Download isolated instrumentation APK
+        if: github.ref == 'refs/heads/integration/master-30-frentes'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: axe-despacho-android-instrumentation
+          path: artifacts/android-test
+      - name: Checkout exact Central fixture commit
+        if: github.ref == 'refs/heads/integration/master-30-frentes'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: jeffaxe81/dispatch
+          ref: ${{ env.EXPECTED_CENTRAL_SHA }}
+          path: .ci-central
+          persist-credentials: false
+      - name: Prepare Node 24 for Central
+        if: github.ref == 'refs/heads/integration/master-30-frentes'
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Install Central pinned dependencies and migrate isolated MySQL 8.4
+        if: github.ref == 'refs/heads/integration/master-30-frentes'
+        working-directory: .ci-central
+        run: |
+          corepack enable
+          corepack pnpm install --frozen-lockfile
+          corepack pnpm db:migrate
       - name: Enable emulator hardware acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Validate installation, foreground safety and lifecycle
-        uses: reactivecircus/android-emulator-runner@v2
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
           api-level: ${{ matrix.api-level }}
           target: google_apis
@@ -145,10 +228,39 @@ jobs:
           profile: pixel_5
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot-save
-          script: bash scripts/android/emulator-smoke.sh
+          script: |
+            bash scripts/android/emulator-smoke.sh
+            if [ "$GITHUB_REF" = refs/heads/integration/master-30-frentes ]; then bash scripts/android/central-e2e.sh; fi
+      - name: Require actual Central E2E evidence (no silent skip)
+        if: github.ref == 'refs/heads/integration/master-30-frentes'
+        env:
+          EXPECTED_API: ${{ matrix.api-level }}
+        run: |
+          test -s artifacts/android-emulator-smoke/central-e2e.json
+          node --input-type=module -e '
+            import assert from "node:assert/strict";
+            import {readFileSync} from "node:fs";
+            const e=JSON.parse(readFileSync("artifacts/android-emulator-smoke/central-e2e.json","utf8"));
+            assert.equal(e.result,"PASS");
+            assert.equal(e.api_level,Number(process.env.EXPECTED_API));
+            assert.equal(e.central_sha,process.env.EXPECTED_CENTRAL_SHA);
+            assert.equal(e.mobile_sha,process.env.GITHUB_SHA);
+            assert.equal(e.mysql,"8.4");
+            assert.equal(e.production_approved,false);
+            assert(Array.isArray(e.checks) && e.checks.includes("native_pkce") && e.checks.includes("gps_lost_ack_cookie_trpc") && e.checks.includes("nonce_single_outstanding") && e.checks.includes("native_family_revocation") && e.checks.includes("rotation_ack_recovery") && e.checks.includes("digest_logout_recovery")&&e.checks.includes("connectivity_recovery_generation_fence"));
+            assert(e.checks.includes("adb_shell_uid"));
+            assert(e.checks.includes("mysql_version_confirmed"));
+            assert(e.checks.includes("gps_millisecond_order"));
+            assert(e.checks.includes("gps_lab_screen_provider_recovery"));
+            assert(e.checks.includes("gps_active_permission_loss"));
+            assert(e.checks.includes("gps_active_force_stop"));
+            assert(e.checks.includes("gps_battery_transition"));
+            assert(e.checks.includes("cancelled_exchange_revocation"));
+            console.log("ANDROID_CENTRAL_E2E_EVIDENCE_VERIFIED API "+e.api_level);
+          '
       - name: Save synthetic emulator evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: axe-despacho-emulator-api-${{ matrix.api-level }}
           path: artifacts/android-emulator-smoke/

@@ -23,29 +23,34 @@
     "test:10b:shard": "vitest run --config vitest.10b.config.ts"
   },
   "dependencies": {
-    "@capacitor/core": "8.6.0",
     "@capacitor/android": "8.6.0",
-    "@capacitor/ios": "8.6.0",
+    "@capacitor/app": "8.1.2",
+    "@capacitor/core": "8.6.0",
+    "@capacitor/filesystem": "8.1.5",
     "@capacitor/geolocation": "8.2.4",
+    "@capacitor/ios": "8.6.0",
+    "@capacitor/share": "8.0.3",
+    "pdf-lib": "1.17.1",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
-    "superjson": "^2.2.2",
-    "@capacitor/app": "8.1.2",
-    "@capacitor/filesystem": "8.1.5",
-    "@capacitor/share": "8.0.3",
-    "pdf-lib": "1.17.1"
+    "superjson": "^2.2.2"
   },
   "devDependencies": {
-    "@capacitor/cli": "8.6.0",
-    "@vitejs/plugin-react": "^5.2.0",
+    "@capacitor/cli": "8.3.7",
+    "@types/node": "^24.13.3",
     "@types/react": "^19.2.18",
     "@types/react-dom": "^19.2.5",
-    "@types/node": "^24.13.3",
+    "@vitejs/plugin-react": "^5.2.0",
     "typescript": "^5.9.3",
     "vite": "^7.3.6",
     "vitest": "^5.1.0"
   },
   "engines": {
     "node": ">=24"
+  },
+  "overrides": {
+    "@capacitor/cli": {
+      "tar": "8.1.2"
+    }
   }
 }

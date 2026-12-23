@@ -37,8 +37,8 @@ export function agentOfflineKey(scope: AgentOfflineScope, type: "list" | "note",
     "." + type + (type === "note" ? "." + incidentId : "");
 }
 function write<T>(storage: StoragePort, key: string, scope: AgentOfflineScope, payload: T, now: number) {
-  if (!Number.isFinite(now) || now < 0) throw new Error("Relógio inválido.");
-  const value: Envelope<T> = { version: 1, scope, createdAt: now, expiresAt: now + AGENT_OFFLINE_TTL_MS, payload };
+  if (!Number.isSafeInteger(now) || now < 0 || now > Number.MAX_SAFE_INTEGER - AGENT_OFFLINE_TTL_MS) throw new Error("Relógio inválido.");
+  const value: Envelope<T> = { version: 1, scope: { userId: scope.userId, organizationId: scope.organizationId, teamId: scope.teamId }, createdAt: now, expiresAt: now + AGENT_OFFLINE_TTL_MS, payload };
   storage.setItem(key, JSON.stringify(value));
 }
 function read<T>(storage: StoragePort, key: string, scope: AgentOfflineScope, validator: (value: unknown) => value is T, now: number): Envelope<T> | null {
@@ -90,6 +90,23 @@ export function loadLastAuthorizedAssignments(storage: StoragePort, scope: Agent
 export function loadAuthorizedAssignmentSnapshot(storage: StoragePort, scope: AgentOfflineScope, now = Date.now()): { rows: AgentOfflineAssignment[]; expiresAt: number } | null {
   const envelope = read(storage, agentOfflineKey(scope, "list"), scope, validList, now);
   return envelope ? { rows: envelope.payload, expiresAt: envelope.expiresAt } : null;
+}
+/** Remove a rejected assignment summary from every applicable browser store,
+ * without touching other scopes or drafts. Attempt every store even if one
+ * is unavailable; false means the caller must block reopening until recovery.
+ */
+export function discardStoredAssignmentSummaries(scope: AgentOfflineScope,
+  stores: readonly (() => Pick<Storage, "getItem" | "removeItem">)[]): boolean {
+  const key = agentOfflineKey(scope, "list");
+  let cleared = true;
+  for (const getStore of stores) {
+    try {
+      const storage = getStore();
+      storage.removeItem(key);
+      if (storage.getItem(key) !== null) cleared = false;
+    } catch { cleared = false; }
+  }
+  return cleared;
 }
 /** F042: manual in-tab note draft, never a server event or a queued mutation. */
 export function saveAgentNoteDraft(storage: StoragePort, scope: AgentOfflineScope, incidentId: number, note: string, now = Date.now()) {

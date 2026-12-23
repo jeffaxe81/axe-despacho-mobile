@@ -133,3 +133,156 @@ describe("session epoch: reject async data after identity or team changes",()=>{
     }
   );
 });
+
+describe("session epoch concurrent authentication regression",()=>{
+  it("rejects a delayed grant from a superseded authentication",()=>{
+    const epoch=new SessionEpoch();
+    const old=epoch.beginAuthentication();
+    const current=epoch.beginAuthentication();
+    expect(epoch.grant(old)).toBe(false);
+    expect(epoch.isOperational(current)).toBe(false);
+    expect(epoch.grant(current)).toBe(true);
+    expect(epoch.isOperational(old)).toBe(false);
+  });
+  it("invalidates pending work on consecutive scope changes and logout",()=>{
+    const epoch=new SessionEpoch();
+    const auth=epoch.beginAuthentication();
+    expect(epoch.grant(auth)).toBe(true);
+    const first=epoch.changeScope();
+    const second=epoch.changeScope();
+    expect(epoch.isOperational(first)).toBe(false);
+    expect(epoch.isOperational(second)).toBe(true);
+    epoch.revoke();
+    expect(epoch.grant(second)).toBe(false);
+    expect(epoch.isOperational(second)).toBe(false);
+  });
+});
+
+ it("rejects grants without a pending authentication, including after revocation",()=>{
+ const fence=new SessionEpoch();
+ expect(fence.grant(fence.snapshot())).toBe(false);
+ const ticket=fence.beginAuthentication();
+ expect(fence.grant(ticket)).toBe(true);
+ expect(fence.grant(ticket)).toBe(false);
+ fence.revoke();
+ expect(fence.grant(fence.snapshot())).toBe(false);
+ expect(fence.isOperational(fence.snapshot())).toBe(false);
+ });
+
+describe("logout cleanup race",()=>{
+  it.each([true,false])("ignores stale logout completion (success=%s)",async success=>{
+    const epoch=new SessionEpoch();
+    epoch.revoke();
+    const logout=epoch.snapshot();
+    const remote=deferred<void>();
+    let cleaned=false;
+    const pending=remote.promise.catch(()=>{}).finally(()=>{
+      if(epoch.isCurrent(logout)) cleaned=true;
+    });
+    const login=epoch.beginAuthentication();
+    expect(epoch.grant(login)).toBe(true);
+    if(success) remote.resolve(); else remote.reject(new Error("logout failed"));
+    await pending;
+    expect(cleaned).toBe(false);
+    expect(epoch.isOperational(login)).toBe(true);
+  });
+  it("permits cleanup for a current logout",()=>{
+    const epoch=new SessionEpoch();
+    epoch.revoke();
+    expect(epoch.isCurrent(epoch.snapshot())).toBe(true);
+  });
+});
+
+describe("sign-in completion ownership",()=>{
+  it.each([true,false])("does not clear newer work after stale login (success=%s)",async success=>{
+    const epoch=new SessionEpoch();
+    const ticket=epoch.snapshot();
+    const remote=deferred<void>();
+    let working=true;
+    const pending=remote.promise.catch(()=>{}).finally(()=>{
+      if(epoch.isCurrent(ticket)) working=false;
+    });
+    epoch.revoke();
+    const newer=epoch.beginAuthentication();
+    expect(epoch.grant(newer)).toBe(true);
+    if(success) remote.resolve(); else remote.reject(new Error("login failed"));
+    await pending;
+    expect(working).toBe(true);
+  });
+  it("allows current failed login to release its own working state",async()=>{
+    const epoch=new SessionEpoch();
+    const ticket=epoch.snapshot();
+    let working=true;
+    await Promise.reject(new Error("login failed")).catch(()=>{}).finally(()=>{
+      if(epoch.isCurrent(ticket)) working=false;
+    });
+    expect(working).toBe(false);
+  });
+});
+
+describe("field command and reconnect fencing",()=>{
+  it("rotates scope before a POST so an outstanding pre-write poll cannot authorize the old revision",async()=>{
+    const fence=new SessionEpoch();
+    expect(fence.grant(fence.beginAuthentication())).toBe(true);
+    const readTicket=fence.snapshot();
+    const read=deferred<number>();
+    const stale=read.promise.then(revision=>fence.isOperational(readTicket)?revision:null);
+    const commandTicket=fence.changeScope();
+    const write=deferred<void>();
+    const current=write.promise.then(()=>fence.isOperational(commandTicket));
+    read.resolve(7);
+    expect(await stale).toBeNull();
+    write.resolve();
+    expect(await current).toBe(true);
+    expect(fence.isOperational(commandTicket)).toBe(true);
+  });
+  it("rejects a delayed write confirmation on reconnect without replaying the write",async()=>{
+    const fence=new SessionEpoch();
+    expect(fence.grant(fence.beginAuthentication())).toBe(true);
+    const commandTicket=fence.changeScope();
+    const pending=deferred<void>();
+    let submissions=0;
+    const submit=()=>{submissions++;return pending.promise.then(()=>fence.isOperational(commandTicket));};
+    const confirmation=submit();
+    fence.changeScope(); // offline
+    const reconnect=fence.changeScope(); // online
+    pending.resolve();
+    expect(await confirmation).toBe(false);
+    expect(submissions).toBe(1);
+    expect(fence.isOperational(reconnect)).toBe(true);
+    fence.revoke();
+    expect(fence.isOperational(reconnect)).toBe(false);
+  });
+});
+
+
+describe("definitive denial fence during connectivity revalidation",()=>{
+  it("invalidates old successes while preserving a definite denial of the same authorized scope",()=>{
+    const fence=new SessionEpoch();expect(fence.grant(fence.beginAuthentication())).toBe(true);
+    const oldWork=fence.snapshot(),denial=fence.authorizationSnapshot();
+    fence.invalidateSnapshot();fence.invalidateSnapshot();
+    expect(fence.isOperational(oldWork)).toBe(false);
+    expect(fence.isOperational(fence.snapshot())).toBe(true);
+    expect(fence.isAuthorizedScope(denial)).toBe(true);
+    fence.changeScope();
+    expect(fence.isAuthorizedScope(denial)).toBe(false);
+  });
+  it.each(["revoke","new-login","tenant-switch"] as const)("ignores an old denial after %s",async action=>{
+    const fence=new SessionEpoch();expect(fence.grant(fence.beginAuthentication())).toBe(true);
+    const denial=fence.authorizationSnapshot(),late=deferred<void>();
+    const outcome=late.promise.catch(()=>fence.isAuthorizedScope(denial));
+    fence.invalidateSnapshot();
+    if(action==="revoke")fence.revoke();
+    else if(action==="new-login")expect(fence.grant(fence.beginAuthentication())).toBe(true);
+    else fence.changeScope();
+    late.reject(new Error("403"));
+    expect(await outcome).toBe(false);
+  });
+  it("does not authorize an old scope or interrupt an in-progress authentication",()=>{
+    const fence=new SessionEpoch(),ticket=fence.beginAuthentication(),scope=fence.authorizationSnapshot();
+    expect(fence.isAuthorizedScope(scope)).toBe(false);
+    expect(fence.invalidateSnapshot()).toBe(ticket);
+    expect(fence.grant(ticket)).toBe(true);
+    expect(fence.isAuthorizedScope(scope)).toBe(true);
+  });
+});
