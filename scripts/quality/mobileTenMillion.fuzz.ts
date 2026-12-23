@@ -74,7 +74,7 @@ function incidentContract(v:number): boolean {
     id:(v % 100000) + 1, code:"OCO-"+(v % 100000),
     status:statusOptions[(v >>> 4) % 8], priority:priorityOptions[(v >>> 7) % 4],
     category:"Synthetic",description:"Synthetic record",address:"No real address",
-    assignedTeamId:7,statusRevision:(v >>> 10) % 20
+    assignedTeamId:7,statusRevision:1 + ((v >>> 10) % 20)
   };
   const rows:Array<{incident:Record<string,unknown>}> = [{incident}];
   if (mode===7) incident.assignedTeamId=8;
@@ -82,7 +82,7 @@ function incidentContract(v:number): boolean {
   if (mode===9) incident.code="X".repeat(121);
   if (mode===10) incident.status="INVALID";
   if (mode===11) incident.priority="INVALID";
-  if (mode===12) incident.statusRevision=-1;
+  if (mode===12) incident.statusRevision=(v & 1) ? 0 : -1;
   if (mode===13) delete incident.category;
   if (mode===14) rows.push({incident:{...incident}});
   const payload={rows,total:mode===15 ? 0 : rows.length};
@@ -178,10 +178,14 @@ function gpsAntireplay(v:number): boolean {
   if(shouldAttemptFreshLocation(lastAttempt,lastFix,fix,now)!==expected)return false;
   // Additional stateful ledger check for every eighth generated scenario.
   if((v&7)===0){
-    const ledger=new GpsAttemptLedger();
+    let monotonic=0;
+    const ledger=new GpsAttemptLedger(()=>monotonic);
     const first=ledger.beginAttempt(1,2,{...fix,timestamp:now},now);
     if(!first || ledger.beginAttempt(1,2,{...fix,timestamp:now},now+20000))return false;
     const newFix={...fix,timestamp:now+20000};
+    // A wall-clock jump alone must not release the throttle.
+    if(ledger.beginAttempt(1,2,newFix,now+20000))return false;
+    monotonic=20000;
     if(!ledger.beginAttempt(1,2,newFix,now+20000))return false;
   }
   return true;
