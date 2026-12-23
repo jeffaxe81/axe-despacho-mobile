@@ -22,3 +22,7 @@ Branch exclusiva `integration/master-30-frentes`. Issue [#32](https://github.com
 ## Pendências
 
 A issue continua aberta para TalkBack em aparelho físico, teclado/zoom/fontes ampliadas em ambiente real, retomada com rede ruim, aceite de agente/suporte e evidência institucional. Não declarar conformidade WCAG nem produção GO. NO_GO.
+
+## Atualização de CI
+
+[Mobile quality 51464845660/job 159039066350](https://github.com/jeffaxe81/axe-despacho-mobile/actions/runs/51464845660/job/159039066350) **SUCCESS** no candidato `756775c`. Android 51464845635 permanece PENDING na consulta. A qualidade automatizada não substitui TalkBack, teste físico ou aceite humano.
