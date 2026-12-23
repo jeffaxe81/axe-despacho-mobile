@@ -123,11 +123,13 @@ export default function App() {
   // Revoking a session must erase incident details and all offline summaries,
   // not merely disable command buttons. No automatic write/retry is attempted.
   const revokeLocalAccess=useCallback((reason:string)=>{
-    // If the protected field view is about to disappear, remember whether
-    // keyboard focus may be stranded. Do not interrupt the persistent help or skip link.
+    // A restricted account can have protected organization/sign-out controls
+    // even without a field grid. Restore stranded focus on revocation, without
+    // interrupting the persistent help or skip link.
     const focused=document.activeElement;
-    if(document.querySelector(".field-grid") && (focused===document.body || focused===document.documentElement ||
-      focused?.closest(".field-grid,.organization,.header-actions")))focusAfterRevocation.current=true;
+    if(document.querySelector(".field-grid,.organization,.header-actions button") &&
+      (focused===document.body || focused===document.documentElement ||
+        focused?.closest(".field-grid,.organization,.header-actions button")))focusAfterRevocation.current=true;
     // Fence in-flight auth, incident reads and mutations before React renders.
     gpsIncidentBinding.current=null;
     sessionEpoch.revoke();
