@@ -1,7 +1,7 @@
 import { Capacitor } from "@capacitor/core";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { incidentDraftKey } from "./lib/incidentDraft";
-import { api, ClosureFormError } from "./lib/api";
+import { api, ClosureFormError, incidentSnapshotEnabled } from "./lib/api";
 import { activeAssigned, isFieldUser, statusLabels } from "./lib/contracts";
 import type { Access, AssignmentRow, FieldUser, IncidentStatus, TenantSelection } from "./lib/contracts";
 import { agentOfflineKey, discardStoredAssignmentSummaries, loadAuthorizedAssignmentSnapshot, saveLastAuthorizedAssignments } from "./lib/agentOffline";
@@ -296,7 +296,8 @@ export default function App() {
         const result=await loadVerifiedTeamSnapshot(
           user?.teamId,
           (status,signal)=>api.assignments(orgId,signal,status),
-          nextController.signal
+          nextController.signal,
+          incidentSnapshotEnabled()?(status,cursor,signal)=>api.assignmentSnapshotPage(orgId,status,cursor,signal):undefined
         );
         if(cancelled || nextController.signal.aborted || !sessionEpoch.isOperational(ticket))return;
         const verifiedActive=activeAssigned(result.rows);
@@ -441,7 +442,8 @@ export default function App() {
       if(!sessionEpoch.isOperational(ticket))return;
       if(!orgId)throw new Error("Organização não selecionada.");
       const updated=await loadVerifiedTeamSnapshot(
-        user?.teamId,(status,signal)=>api.assignments(orgId,signal,status)
+        user?.teamId,(status,signal)=>api.assignments(orgId,signal,status),undefined,
+        incidentSnapshotEnabled()?(status,cursor,signal)=>api.assignmentSnapshotPage(orgId,status,cursor,signal):undefined
       );
       if(!sessionEpoch.isOperational(ticket))return;
       setRows(updated.rows);
