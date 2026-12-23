@@ -239,9 +239,15 @@ NODE
   source scripts/android/gps-process.sh
   for scenario in force_stop permission_loss; do
     echo "GPS_ACTIVE_CASE $scenario"
-    adb shell am force-stop "$pkg"
+    gps_force_stop_and_wait || exit 1
+    assert_stopped
     adb shell pm grant "$pkg" android.permission.ACCESS_COARSE_LOCATION
     adb shell pm grant "$pkg" android.permission.ACCESS_FINE_LOCATION
+    grants="$(adb shell dumpsys package "$pkg")"
+    for grant in FINE COARSE; do
+      grep -Fq "android.permission.ACCESS_${grant}_LOCATION: granted=true" <<<"$grants" ||
+        { echo "GPS_GRANT_NOT_CONFIRMED"; exit 1; }
+    done
     : >"$instrument_log"
     timeout 110 adb shell am instrument -w -r -e class "$pkg.AxeGpsLifecycleTest" \
       -e disposableEmulator yes -e holdActive yes \
@@ -252,9 +258,19 @@ NODE
       kill -0 "$runner" 2>/dev/null || break
       sleep 1
     done
-    grep -q 'gps_lab=ACTIVE_READY' "$instrument_log" || { echo "GPS_ACTIVE_START_FAILED"; exit 1; }
+    if ! grep -q 'gps_lab=ACTIVE_READY' "$instrument_log"; then
+      echo "GPS_ACTIVE_START_FAILED"
+      # Keep only fixed diagnostic signatures, never raw instrumentation data.
+      grep -Eo 'AxeGpsLifecycleTest.java:[0-9]+|ForegroundServiceStartNotAllowedException|SecurityException|INSTRUMENTATION_(STATUS_)?CODE: -?[0-9]+' "$instrument_log" | head -n 12 || true
+      exit 1
+    fi
     state="$(gps_dump)"
-    grep -Eq 'ServiceRecord\{[^}]*AxeLocationLabService' <<<"$state" || { echo "GPS_NOT_ACTIVE"; exit 1; }
+    if ! grep -Eq 'ServiceRecord\{[^}]*AxeLocationLabService' <<<"$state"; then
+      echo "GPS_NOT_ACTIVE"
+      gps_exit_reason "$(gps_pid || true)"
+      grep -Eo 'AxeGpsLifecycleTest.java:[0-9]+|ForegroundServiceStartNotAllowedException|SecurityException|INSTRUMENTATION_(STATUS_)?CODE: -?[0-9]+' "$instrument_log" | head -n 12 || true
+      exit 1
+    fi
     original="$(gps_pid)" || { echo GPS_INITIAL_PID_UNKNOWN; exit 1; }
     if [[ "$scenario" == force_stop ]]; then
       adb shell am force-stop "$pkg"
