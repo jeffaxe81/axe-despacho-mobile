@@ -141,7 +141,8 @@ test("Mobile #32: actual PWA contrast, reflow and keyboard skip link", {timeout:
     await waitFor("document.querySelectorAll('.assignment-list .incident-card').length===1 && Boolean(document.querySelector('.filter-reset'))");
     for(let i=0;i<2;i++)for(const type of ["keyDown","keyUp"])await send("Input.dispatchKeyEvent",{type,key:"Tab",code:"Tab",windowsVirtualKeyCode:9});
     assert.equal(await evaluate("document.activeElement.matches('.filter-reset')"),true,"Keyboard must reach the filter reset button");
-    for(const type of ["keyDown","keyUp"])await send("Input.dispatchKeyEvent",{type,key:"Enter",code:"Enter",windowsVirtualKeyCode:13});
+    await send("Input.dispatchKeyEvent",{type:"keyDown",key:" ",code:"Space",windowsVirtualKeyCode:32,text:" ",unmodifiedText:" "});
+    await send("Input.dispatchKeyEvent",{type:"keyUp",key:" ",code:"Space",windowsVirtualKeyCode:32});
     await waitFor("document.querySelectorAll('.assignment-list .incident-card').length===2 && !document.querySelector('.filter-reset')");
     await delay(100);
     assert.deepEqual(await evaluate("({tag:document.activeElement.tagName,id:document.activeElement.id})"),{tag:"INPUT",id:"assignment-search"},"Clearing filters must restore keyboard focus to the search input");
