@@ -25,7 +25,7 @@ const rows=[1,2].map(id=>({incident:{
 test("Mobile #32: actual PWA contrast, reflow and keyboard skip link", {timeout:120_000},async()=>{
   await readFile(join(dist,"index.html"));
   const profile=await mkdtemp(join(tmpdir(),"axe-mobile-a11y-"));
-  let authenticated=false,unexpectedWrites=0;
+  let authenticated=false,denied=false,unexpectedWrites=0;
   const server=createServer(async(req,res)=>{
     try{
       const url=new URL(req.url,"http://127.0.0.1");
@@ -37,6 +37,7 @@ test("Mobile #32: actual PWA contrast, reflow and keyboard skip link", {timeout:
         else if(authenticated&&rpc==="tenant.selection")data={organizations:[{id:1,code:"LAB",name:"Organização fictícia"}],activeOrganizationId:1,requiresSelection:false};
         else if(authenticated&&rpc==="access.me")data={permissions:["occurrences.view","occurrences.transition","occurrences.close"]};
         else if(authenticated&&rpc==="incidents.list"&&req.headers["x-organization-id"]==="1"){
+          if(denied){res.writeHead(401,{"content-type":"application/json"});res.end(JSON.stringify({error:{json:{message:"Fixture session revoked",data:{code:"UNAUTHORIZED",httpStatus:401}}}}));return;}
           const input=JSON.parse(url.searchParams.get("input")||"{}").json;
           const selected=input?.status?rows.filter(row=>row.incident.status===input.status):rows;
           data={rows:selected,total:selected.length};
@@ -144,6 +145,14 @@ test("Mobile #32: actual PWA contrast, reflow and keyboard skip link", {timeout:
       assert.equal(safe,true,"Fixture conflict must keep GPS disabled and selection exposed");
       console.log("AXD_A11Y_FIELD_REFLOW",JSON.stringify(m));
     }
+    // A background revalidation denies the current authorization while the agent is focused inside the protected view.
+    assert.equal(await evaluate("document.querySelector('.assignment-list .incident-card').focus(); document.activeElement.classList.contains('incident-card')"),true);
+    denied=true;
+    await evaluate("document.querySelector('.field-grid .section-head button').click()");
+    await waitFor("Boolean(document.querySelector('.login-form') && !document.querySelector('.field-grid'))");
+    const focus=await evaluate("({tag:document.activeElement.tagName,text:document.activeElement.tagName==='H2'?document.activeElement.textContent:'',login:Boolean(document.activeElement.closest('.login-panel'))})");
+    assert.deepEqual(focus,{tag:"H2",text:"Entrar na central",login:true},"Session revocation must restore focus to the login heading");
+    console.log("AXD_MOBILE_A11Y_SESSION_REVOCATION_FOCUS_PASS");
     assert.equal(unexpectedWrites,0,"Read-only accessibility fixture attempted a mutation");
     assert.deepEqual(defects,[],"Contrast/reflow regressions");
     console.log("AXD_MOBILE_A11Y_CONTRAST_REFLOW_KEYBOARD_PASS");
