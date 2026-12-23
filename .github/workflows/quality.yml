@@ -24,6 +24,8 @@ jobs:
         run: npm run check
       - name: Unit tests
         run: npm test
+      - name: GPS sequence persistence in real Chromium
+        run: node --test scripts/quality/gps-sequence-browser.nodecheck.mjs
       - name: Release readiness — verified real-environment gate percentage
         run: |
           npm run test:readiness

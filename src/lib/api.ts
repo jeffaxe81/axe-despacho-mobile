@@ -3,6 +3,7 @@ import { Capacitor } from "@capacitor/core";
 import type { Access, AssignmentResult, FieldUser, IncidentStatus, TenantSelection } from "./contracts";
 import {isValidTenantSelection} from "./tenantSelectionValidation";
 import {validLocation} from "./gpsAttemptLedger";
+import {isGpsSequenceMetadata} from "./gpsSequence";
 
 export class ApiError extends Error {
   constructor(message:string, public readonly code:string = "UNKNOWN") { super(message); this.name = "ApiError"; }
@@ -230,7 +231,7 @@ export const api = {
     },orgId);
     return requireIncidentMutationAck(result,incidentId,nextStatus,revision);
   },
-  recordPosition:async(orgId:number,teamId:number,position:{latitude:number;longitude:number;accuracyMeters?:number;capturedAt:Date;captureId?:string})=>{
+  recordPosition:async(orgId:number,teamId:number,position:{latitude:number;longitude:number;accuracyMeters?:number;capturedAt:Date;captureId?:string;sequence?:number;deviceId?:string})=>{
     // Native operational API is still disabled. Never generate or ship a weak ID.
     assertNativeApiAuthenticationReady(Capacitor.isNativePlatform());
     if(!Number.isSafeInteger(orgId)||orgId<=0||!Number.isSafeInteger(teamId)||teamId<=0)
@@ -243,6 +244,9 @@ export const api = {
       accuracy:position.accuracyMeters??NaN,timestamp:position.capturedAt.getTime()
     },Date.now()))
       throw new ApiError("A localização não atende à janela de precisão e validade. Capture uma nova posição.","INVALID_GPS_POSITION");
+    const sequenced=position.sequence!==undefined||position.deviceId!==undefined;
+    if(sequenced&&(!isGpsSequenceMetadata(position)||typeof position.captureId!=="string"))
+      throw new ApiError("Sequência GPS inválida.","INVALID_GPS_SEQUENCE");
     const captureId=position.captureId??globalThis.crypto?.randomUUID?.();
     if(typeof captureId!=="string"||captureId.length!==36||!(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/).test(captureId))
       throw new ApiError("Identificador seguro da captura indisponível.","INVALID_GPS_CAPTURE");
@@ -250,7 +254,8 @@ export const api = {
     // override the authorized teamId or attach arbitrary extra data.
     const result=await rpc<unknown>("POST","teams.recordLocation",{
       teamId,latitude:position.latitude,longitude:position.longitude,
-      accuracyMeters:position.accuracyMeters,capturedAt:position.capturedAt,captureId
+      accuracyMeters:position.accuracyMeters,capturedAt:position.capturedAt,captureId,
+      ...(sequenced?{sequence:position.sequence,deviceId:position.deviceId}:{})
     },orgId);
     // HTTP 200 alone cannot confirm a durable GPS write. The Central's
     // operational router must acknowledge this exact capture, including retries.

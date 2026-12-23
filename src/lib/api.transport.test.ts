@@ -237,6 +237,38 @@ describe("authenticated field queries",()=>{
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(superjson.deserialize(JSON.parse(fetchMock.mock.calls[0][1].body))).toMatchObject({captureId});
   });
+  it("sends the exact durable sequence and device with the original UUID on explicit replay",async()=>{
+    prepare();
+    const captureId="b52453cb-98ca-44ca-8e7e-a6de1aa7c041";
+    const position={latitude:-27.1,longitude:-48.6,accuracyMeters:10,capturedAt:new Date(Date.now()-1234),
+      captureId,sequence:21,deviceId:"synthetic_gps_device_01"};
+    const fetchMock=vi.fn().mockRejectedValueOnce(new TypeError("response lost")).mockResolvedValueOnce({
+      ok:true,status:200,json:async()=>({result:{data:superjson.serialize({success:true,captureId})}})
+    });
+    vi.stubGlobal("fetch",fetchMock);
+    await expect(api.recordPosition(8,9,position)).rejects.toMatchObject({code:"NETWORK_ERROR"});
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await expect(api.recordPosition(8,9,position)).resolves.toEqual({success:true,captureId});
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    for(const [,options] of fetchMock.mock.calls){
+      expect(superjson.deserialize(JSON.parse(options.body))).toEqual({teamId:9,...position});
+    }
+  });
+  it.each([
+    {sequence:1},{deviceId:"synthetic_gps_device_01"},
+    {sequence:0,deviceId:"synthetic_gps_device_01"},
+    {sequence:2147483648,deviceId:"synthetic_gps_device_01"},
+    {sequence:1.5,deviceId:"synthetic_gps_device_01"},
+    {sequence:1,deviceId:"short"},
+    {sequence:1,deviceId:"synthetic_gps_device_01\n"},
+    {sequence:1,deviceId:"synthetic_gps_device_01",captureId:undefined},
+  ])("rejects invalid sequenced GPS metadata before network: %j",async(patch)=>{
+    prepare();
+    const fetchMock=vi.fn();vi.stubGlobal("fetch",fetchMock);
+    await expect(api.recordPosition(8,9,{latitude:0,longitude:0,accuracyMeters:10,capturedAt:new Date(),
+      captureId:"b52453cb-98ca-44ca-8e7e-a6de1aa7c041",...patch})).rejects.toMatchObject({code:"INVALID_GPS_SEQUENCE"});
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
   it("rejects malformed GPS capture IDs without an authenticated write",async()=>{
     prepare();
     const fetchMock=vi.fn();vi.stubGlobal("fetch",fetchMock);

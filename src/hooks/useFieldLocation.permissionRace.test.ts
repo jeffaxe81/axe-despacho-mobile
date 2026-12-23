@@ -62,6 +62,8 @@ const doubles=vi.hoisted(()=>{
 vi.mock("react",()=>doubles.react);
 vi.mock("@capacitor/geolocation",()=>({Geolocation:doubles.geolocation}));
 vi.mock("../lib/api",()=>({api:doubles.api,ApiError:doubles.ApiError}));
+vi.mock("../lib/gpsSequence",async(original)=>({...await original<typeof import("../lib/gpsSequence")>(),
+  reserveGpsSequence:()=>Promise.resolve({sequence:17,deviceId:"synthetic_gps_device_01"})}));
 
 // This harness runs the real hook's effects/callbacks against deterministic
 // in-memory hook state, a fake watcher and a deferred HTTP response. It is not
@@ -77,7 +79,7 @@ const render=async()=>{
   return result;
 };
 const emit=(position:unknown,error?:unknown)=>d.callbacks.at(-1)!(position,error);
-const fix=()=>emit({coords:{latitude:0,longitude:0,accuracy:10},timestamp:d.now});
+const fix=async()=>{emit({coords:{latitude:0,longitude:0,accuracy:10},timestamp:d.now});await flush();};
 const deny=(code:number|string)=>emit(null,{code,message:"Permission denied"});
 const reject=async(code:string)=>{d.attempts.at(-1)!.reject(new doubles.ApiError("Ambiguous HTTP",code));await flush();};
 // The seventh useState slot is the hook's returned pendingRecovery flag.
@@ -96,53 +98,53 @@ afterEach(()=>{
 
 describe("GPS watcher failure invalidates ambiguous recovery without revoking session",()=>{
   it("fences a NETWORK_ERROR that arrives after web permission denial",async()=>{
-    await render();fix();assert.equal(d.attempts.length,1);
+    await render();await fix();assert.equal(d.attempts.length,1);
     deny(1);await reject("NETWORK_ERROR");
     assert.equal(pending(),false);
     assert.equal(session.isOperational(session.snapshot()),true);
   });
   it("fences a TIMEOUT that arrives after plugin permission denial",async()=>{
-    await render();fix();
+    await render();await fix();
     deny("OS-PLUG-GLOC-0003");await reject("TIMEOUT");
     assert.equal(pending(),false);
   });
   it("drops an already retained capture if a restarted watcher loses web permission",async()=>{
-    await render();fix();await reject("NETWORK_ERROR");assert.equal(pending(),true);
+    await render();await fix();await reject("NETWORK_ERROR");assert.equal(pending(),true);
     await render();deny(1);
     assert.equal(pending(),false);
   });
   it("drops an already retained capture if a restarted watcher loses plugin permission",async()=>{
-    await render();fix();await reject("TIMEOUT");assert.equal(pending(),true);
+    await render();await fix();await reject("TIMEOUT");assert.equal(pending(),true);
     await render();deny("OS-PLUG-GLOC-0003");
     assert.equal(pending(),false);
   });
   it("drops an already retained capture when a restarted watcher cannot start",async()=>{
-    await render();fix();await reject("NETWORK_ERROR");assert.equal(pending(),true);
+    await render();await fix();await reject("NETWORK_ERROR");assert.equal(pending(),true);
     d.rejectWatch=true;await render();
     assert.equal(pending(),false);
   });
   it("never restores the old ticket after permission denial and same-scope restart",async()=>{
-    await render();fix();deny(1);
+    await render();await fix();deny(1);
     await render();await reject("NETWORK_ERROR");
     assert.equal(pending(),false);
   });
   it("preserves ordinary transport recovery when no watcher failure occurs",async()=>{
-    await render();fix();await reject("NETWORK_ERROR");
+    await render();await fix();await reject("NETWORK_ERROR");
     assert.equal(pending(),true);
   });
   it("preserves ordinary timeout recovery when no watcher failure occurs",async()=>{
-    await render();fix();await reject("TIMEOUT");
+    await render();await fix();await reject("TIMEOUT");
     assert.equal(pending(),true);
   });
   it("does not discard a pending capture for a transient position-unavailable callback",async()=>{
-    await render();fix();await reject("NETWORK_ERROR");
+    await render();await fix();await reject("NETWORK_ERROR");
     await render();deny(2);
     assert.equal(pending(),true);
   });
   it("allows a NEW fresh capture and recovery after permission is restored",async()=>{
-    await render();fix();deny(1);await reject("NETWORK_ERROR");
+    await render();await fix();deny(1);await reject("NETWORK_ERROR");
     assert.equal(pending(),false);
-    d.now+=20_001;d.elapsed+=20_001;await render();fix();
+    d.now+=20_001;d.elapsed+=20_001;await render();await fix();
     assert.equal(d.attempts.length,2);
     await reject("TIMEOUT");
     assert.equal(pending(),true);

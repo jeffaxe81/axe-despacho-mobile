@@ -28,6 +28,8 @@ vi.mock("../lib/api",()=>({
   api:{recordPosition:harness.send},
   ApiError:class extends Error {code="NETWORK_ERROR";},
 }));
+vi.mock("../lib/gpsSequence",async(original)=>({...await original<typeof import("../lib/gpsSequence")>(),
+  reserveGpsSequence:()=>Promise.resolve({sequence:17,deviceId:"synthetic_gps_device_01"})}));
 import {ApiError} from "../lib/api";
 
 const flush=()=>new Promise<void>(resolve=>setImmediate(resolve));

@@ -6,6 +6,7 @@ import type { SessionEpoch } from "../lib/sessionEpoch";
 import { GpsAttemptLedger, GpsTransmissionGate, isRecentLocationSample, validLocation } from "../lib/gpsAttemptLedger";
 import { GpsRecoveryBuffer,isGpsCaptureId,sameGpsRecoveryScope,type GpsRecoveryScope,type GpsRecoveryCapture } from "../lib/gpsRecoveryBuffer";
 import { assessGpsPrecision } from "../lib/gpsPrecision";
+import { reserveGpsSequence } from "../lib/gpsSequence";
 import {appendGpsQualitySample,type GpsQualitySample} from "../lib/gpsQualityIntelligence";
 export { shouldTransmitLocation, validLocation, shouldAttemptFreshLocation } from "../lib/gpsAttemptLedger";
 
@@ -92,7 +93,7 @@ export function useFieldLocation({enabled,teamId,organizationId,sessionEpoch,inc
       void api.recordPosition(organizationId,teamId,{
         latitude:point.latitude,longitude:point.longitude,
         accuracyMeters:point.accuracy,capturedAt:new Date(point.timestamp),
-        ...(capture?{captureId:capture.captureId}:{}),
+        ...(capture?{captureId:capture.captureId,sequence:capture.sequence,deviceId:capture.deviceId}:{}),
       }).then(()=>{
         if(stop())return;
         setStatus("sharing");
@@ -214,9 +215,33 @@ export function useFieldLocation({enabled,teamId,organizationId,sessionEpoch,inc
         setStatus("error");setMessage("Identificador seguro da captura indisponível. Nenhuma posição enviada.");
         return;
       }
-      const capture=captureId?{latitude:point.latitude,longitude:point.longitude,
-        accuracyMeters:point.accuracy,capturedAtMs:point.timestamp,captureId}:null;
-      submit(capture,point,ticket,recovery.beginTransmission(point.timestamp,now),true);
+      const recoveryTicket=recovery.beginTransmission(point.timestamp,now);
+      // Legacy callers without an incident do not have a verified recovery
+      // scope. The official field UI always supplies an authorized incident.
+      if(!isGpsCaptureId(captureId)){
+        submit(null,point,ticket,recoveryTicket,false);
+        return;
+      }
+      const started=globalThis.performance.now();
+      void reserveGpsSequence().then(metadata=>{
+        // IndexedDB is asynchronous. Recheck all consent/session/watcher and
+        // clock fences after commit; an abandoned reservation is only a gap.
+        const wall=Date.now(),elapsed=globalThis.performance.now()-started;
+        if(stop()||!scopeCurrent()||!networkAvailable()||recovery.snapshot()!==recoveryTicket||
+          wall<now||!validLocation(point,wall)||!Number.isFinite(elapsed)||elapsed<0||
+          elapsed>=30_000-(now-point.timestamp)){
+          transmissionGate.release(ticket);return;
+        }
+        const capture:GpsRecoveryCapture={latitude:point.latitude,longitude:point.longitude,
+          accuracyMeters:point.accuracy,capturedAtMs:point.timestamp,captureId,...metadata};
+        submit(capture,point,ticket,recoveryTicket,true);
+      },()=>{
+        transmissionGate.release(ticket);
+        if(stop())return;
+        // Never send in legacy mode after a failed durable reservation.
+        failWatch();
+        setMessage("Sequência GPS persistente indisponível. Nenhuma posição enviada.");
+      });
     });
     void startWatch().then(id=>{
       if(stop())void Geolocation.clearWatch({id}).catch(()=>{});

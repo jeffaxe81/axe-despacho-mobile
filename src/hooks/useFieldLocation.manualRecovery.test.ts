@@ -4,7 +4,7 @@ const mock=vi.hoisted(()=>({
   cleanup:undefined as undefined|(()=>void),
   layoutCleanup:undefined as undefined|(()=>void),
   layoutIndex:0, layouts:[] as {deps:readonly unknown[];cleanup?:()=>void}[],
-  watch:vi.fn(),clear:vi.fn(),record:vi.fn(),
+  watch:vi.fn(),clear:vi.fn(),record:vi.fn(),reserve:vi.fn(),
 }));
 vi.mock("react",()=>({
   useRef:(initial:unknown)=>{
@@ -28,6 +28,7 @@ vi.mock("react",()=>({
 }));
 vi.mock("@capacitor/geolocation",()=>({Geolocation:{watchPosition:mock.watch,clearWatch:mock.clear}}));
 vi.mock("../lib/api",async(original)=>({...await original<typeof import("../lib/api")>(),api:{recordPosition:mock.record}}));
+vi.mock("../lib/gpsSequence",async(original)=>({...await original<typeof import("../lib/gpsSequence")>(),reserveGpsSequence:mock.reserve}));
 import {ApiError} from "../lib/api";
 import {SessionEpoch} from "../lib/sessionEpoch";
 import {useFieldLocation} from "./useFieldLocation";
@@ -37,6 +38,7 @@ describe("GPS recovery only after fresh consent in the same work scope",()=>{
     vi.resetAllMocks();mock.refs=[];mock.states=[];mock.cleanup=undefined;mock.layoutCleanup=undefined;mock.layouts=[];
     vi.stubGlobal("navigator",{onLine:true});
     mock.watch.mockResolvedValue("watch");mock.clear.mockResolvedValue(undefined);
+    mock.reserve.mockResolvedValue({sequence:17,deviceId:"synthetic_gps_device_01"});
   });
   afterEach(()=>{mock.layoutCleanup?.();mock.cleanup?.();mock.cleanup=undefined;mock.layoutCleanup=undefined;vi.unstubAllGlobals();});
   const render=(epoch:SessionEpoch,enabled:boolean,incidentId:number)=>{
@@ -54,6 +56,7 @@ describe("GPS recovery only after fresh consent in the same work scope",()=>{
       render(epoch,true,11);
       await Promise.resolve();
       mock.watch.mock.calls[0][1]({timestamp:Date.now(),coords:{latitude:-27.1,longitude:-48.6,accuracy:10}});
+      await Promise.resolve();
       expect(mock.record).toHaveBeenCalledTimes(1);
       elapsed=20_000;
       reject(new ApiError("Timeout","TIMEOUT"));
@@ -74,9 +77,11 @@ describe("GPS recovery only after fresh consent in the same work scope",()=>{
     render(epoch,true,11);
     await Promise.resolve();
     mock.watch.mock.calls[0][1]({timestamp:Date.now(),coords:{latitude:-27.1,longitude:-48.6,accuracy:10}});
+    await Promise.resolve();
     expect(mock.record).toHaveBeenCalledTimes(1);
     const args=mock.record.mock.calls[0];
     expect(args[2].captureId).toMatch(/^[0-9a-f-]{36}$/);
+    expect(args[2]).toMatchObject({sequence:17,deviceId:"synthetic_gps_device_01"});
     epoch.invalidateSnapshot();render(epoch,false,11);
     reject(new ApiError("Network lost","NETWORK_ERROR"));
     await vi.waitFor(()=>expect(render(epoch,false,11).pendingRecovery).toBe(true));
@@ -99,9 +104,46 @@ describe("GPS recovery only after fresh consent in the same work scope",()=>{
     online.retryPending();
     expect(mock.record).toHaveBeenCalledTimes(2);
     expect(mock.record.mock.calls[1]).toEqual(args);
+    expect(mock.reserve).toHaveBeenCalledTimes(1);
     online.retryPending();
     expect(mock.record).toHaveBeenCalledTimes(2);
     await Promise.resolve();
+  });
+  it("holds the transmission gate until the reservation commits and sends only once",async()=>{
+    const epoch=new SessionEpoch();epoch.grant(epoch.beginAuthentication());
+    let commit!:(value:{sequence:number;deviceId:string})=>void;
+    mock.reserve.mockReturnValueOnce(new Promise(resolve=>{commit=resolve;}));
+    mock.record.mockResolvedValue({success:true});
+    render(epoch,true,11);await Promise.resolve();
+    const sample={timestamp:Date.now(),coords:{latitude:-27.1,longitude:-48.6,accuracy:10}};
+    mock.watch.mock.calls[0][1](sample);
+    mock.watch.mock.calls[0][1](sample);
+    expect(mock.reserve).toHaveBeenCalledTimes(1);
+    expect(mock.record).not.toHaveBeenCalled();
+    commit({sequence:21,deviceId:"synthetic_gps_device_01"});
+    await Promise.resolve();
+    expect(mock.record).toHaveBeenCalledTimes(1);
+    expect(mock.record.mock.calls[0][2]).toMatchObject({sequence:21,deviceId:"synthetic_gps_device_01"});
+  });
+  it("does not dispatch a reserved number after authorization is revoked",async()=>{
+    const epoch=new SessionEpoch();epoch.grant(epoch.beginAuthentication());
+    let commit!:(value:{sequence:number;deviceId:string})=>void;
+    mock.reserve.mockReturnValueOnce(new Promise(resolve=>{commit=resolve;}));
+    render(epoch,true,11);await Promise.resolve();
+    mock.watch.mock.calls[0][1]({timestamp:Date.now(),coords:{latitude:0,longitude:0,accuracy:10}});
+    epoch.revoke();
+    commit({sequence:22,deviceId:"synthetic_gps_device_01"});
+    await Promise.resolve();
+    expect(mock.record).not.toHaveBeenCalled();
+  });
+  it("fails closed when the durable reservation cannot commit",async()=>{
+    const epoch=new SessionEpoch();epoch.grant(epoch.beginAuthentication());
+    mock.reserve.mockRejectedValueOnce(new Error("Storage unavailable"));
+    render(epoch,true,11);await Promise.resolve();
+    mock.watch.mock.calls[0][1]({timestamp:Date.now(),coords:{latitude:0,longitude:0,accuracy:10}});
+    await Promise.resolve();
+    expect(mock.record).not.toHaveBeenCalled();
+    expect(mock.clear).toHaveBeenCalledWith({id:"watch"});
   });
   it("never sends a fresh capture while offline or without a secure UUID",async()=>{
     const epoch=new SessionEpoch();epoch.grant(epoch.beginAuthentication());
@@ -123,6 +165,7 @@ describe("GPS recovery only after fresh consent in the same work scope",()=>{
     vi.stubGlobal("navigator",{onLine:true});
     vi.stubGlobal("crypto",{randomUUID:()=>"b65f1ca9-b22c-4fac-94b9-73291cee8ba1\n"});
     mock.watch.mock.calls[0][1]({timestamp:Date.now(),coords:{latitude:-27.1,longitude:-48.6,accuracy:10}});
+    await Promise.resolve();
     expect(mock.record).not.toHaveBeenCalled();
   });
   it("discards a late ambiguous response when the field screen unmounts",async()=>{
@@ -131,6 +174,7 @@ describe("GPS recovery only after fresh consent in the same work scope",()=>{
     mock.record.mockReturnValueOnce(new Promise((_resolve,r)=>{reject=r;}));
     const original=render(epoch,true,11);await Promise.resolve();
     mock.watch.mock.calls[0][1]({timestamp:Date.now(),coords:{latitude:-27.1,longitude:-48.6,accuracy:10}});
+    await Promise.resolve();
     expect(mock.record).toHaveBeenCalledTimes(1);
     // Layout cleanup precedes watcher cleanup on unmount.
     mock.layoutCleanup?.();mock.layoutCleanup=undefined;
@@ -146,6 +190,7 @@ describe("GPS recovery only after fresh consent in the same work scope",()=>{
     mock.record.mockRejectedValueOnce(new ApiError("Network lost","TIMEOUT"));
     const original=render(epoch,true,11);await Promise.resolve();
     mock.watch.mock.calls[0][1]({timestamp:Date.now(),coords:{latitude:-27.1,longitude:-48.6,accuracy:10}});
+    await Promise.resolve();
     await vi.waitFor(()=>expect(render(epoch,false,11).pendingRecovery).toBe(true));
     mock.layoutCleanup?.();mock.layoutCleanup=undefined;
     expect(mock.states).not.toContain(true);
@@ -158,6 +203,7 @@ describe("GPS recovery only after fresh consent in the same work scope",()=>{
     mock.record.mockReturnValueOnce(new Promise((_resolve,r)=>{reject=r;}));
     render(epoch,true,11);await Promise.resolve();
     mock.watch.mock.calls[0][1]({timestamp:Date.now(),coords:{latitude:-27.1,longitude:-48.6,accuracy:10}});
+    await Promise.resolve();
     epoch.invalidateSnapshot();render(epoch,false,12);render(epoch,false,11);
     reject(new ApiError("Network lost","TIMEOUT"));
     await Promise.resolve();await Promise.resolve();await Promise.resolve();

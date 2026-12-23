@@ -1,7 +1,8 @@
 import {isGpsTimestamp,validLocation} from "./gpsAttemptLedger";
+import {isGpsSequenceMetadata,type GpsSequenceMetadata} from "./gpsSequence";
 
 export type GpsRecoveryScope={authorization:symbol;contextVersion:symbol;organizationId:number;teamId:number;incidentId:number};
-export type GpsRecoveryCapture={latitude:number;longitude:number;accuracyMeters:number;capturedAtMs:number;captureId:string};
+export type GpsRecoveryCapture={latitude:number;longitude:number;accuracyMeters:number;capturedAtMs:number;captureId:string}&GpsSequenceMetadata;
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const MAX_AGE=30_000;
 export function isGpsCaptureId(value:unknown):value is string {
@@ -15,7 +16,7 @@ function validScope(scope:GpsRecoveryScope){
   return typeof scope.authorization==="symbol"&&typeof scope.contextVersion==="symbol"&&[scope.organizationId,scope.teamId,scope.incidentId].every(n=>Number.isSafeInteger(n)&&n>0);
 }
 function validCapture(c: GpsRecoveryCapture, now:number){
-  return isGpsCaptureId(c.captureId)&&
+  return isGpsCaptureId(c.captureId)&&isGpsSequenceMetadata(c)&&
     Number.isSafeInteger(c.capturedAtMs)&&validLocation({latitude:c.latitude,longitude:c.longitude,
     accuracy:c.accuracyMeters,timestamp:c.capturedAtMs},now)&&now-c.capturedAtMs<MAX_AGE;
 }
