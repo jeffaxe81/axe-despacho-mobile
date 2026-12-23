@@ -161,7 +161,7 @@ jobs:
       JWT_SECRET: disposable-ci-session-secret-not-for-production
       DATABASE_URL: mysql://mobile_auth_ci:ci-only-mobile-auth@127.0.0.1:3306/dispatch_mobile_auth_ci
       # Single reviewed SHA for checkout, shell guard and final evidence.
-      EXPECTED_CENTRAL_SHA: 85c52e86035e6e7dcd797417fd3bb19d598fdb94
+      EXPECTED_CENTRAL_SHA: c7920f594037e6207a55afa5c160e180cfa820f9
     services:
       mysql:
         image: mysql:8.4
@@ -249,6 +249,7 @@ jobs:
             assert.equal(e.production_approved,false);
             assert(Array.isArray(e.checks) && e.checks.includes("native_pkce") && e.checks.includes("gps_lost_ack_cookie_trpc") && e.checks.includes("nonce_single_outstanding") && e.checks.includes("native_family_revocation") && e.checks.includes("rotation_ack_recovery") && e.checks.includes("digest_logout_recovery")&&e.checks.includes("connectivity_recovery_generation_fence"));
             assert(e.checks.includes("adb_shell_uid"));
+            assert(e.checks.includes("native_tls_trusted_ca") && e.checks.includes("native_tls_untrusted_rejected") && e.checks.includes("native_tls_wrong_host_rejected"));
             assert(e.checks.includes("mysql_version_confirmed"));
             assert(e.checks.includes("gps_millisecond_order"));
             assert(e.checks.includes("gps_lab_screen_provider_recovery"));

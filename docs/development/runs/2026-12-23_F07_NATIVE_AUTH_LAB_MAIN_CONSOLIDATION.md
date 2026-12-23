@@ -1,0 +1,12 @@
+# Mobile #4 — consolidação da correção HTTPS do laboratório (2026-12-23 UTC)
+
+Escopo: portar por identidade os seis blobs de CI/instrumentação já validados na branch autorizada, para uma PR isolada sobre main `6131bcedfed6fedc4d9642d6c60db5bf6b136fd7`. Não é implementação de login operacional. A instrumentação HTTPS corrigida em a1d4e1e e o pin Central c7920f5 permaneciam ausentes da main. O script central-e2e exige os helpers de preparação de processo aprovados em a3f66e0 para não reproduzir a falha API34 de teardown; não há novo serviço GPS nem alteração de permissão/manifesto.
+
+## Evidências de origem
+- Mobile a3f66e06078d576fd47b322be8a4f9fb50873ec0 / Central c7920f594037e6207a55afa5c160e180cfa820f9: [Android 51355701805](https://github.com/jeffaxe81/axe-despacho-mobile/actions/runs/51355701805) SUCCESS, APK e APIs 34/35/36. Jobs 158671376454, 158671376563, 158671376435 confirmam ANDROID_CENTRAL_E2E_PASS, ANDROID_MYSQL_8_4_CONFIRMED e ANDROID_CENTRAL_E2E_EVIDENCE_VERIFIED, incluindo as três asserções TLS (CA confiável, CA externa e hostname inválido rejeitados). E2E nativo HTTPS termina no relay local do runner; GPS sintético permanece cookie, não GPS nativo operacional.
+- Qualidade 51355701836: 3831/3831 unitários, falha no startup DevTools de Chromium. Sucessor 775c149 (somente docs) [51356047143](https://github.com/jeffaxe81/axe-despacho-mobile/actions/runs/51356047143) SUCCESS; não foi necessário mudar código para essa falha.
+- Central main 288f6ad: diff desde c7920f5 contém somente workflows de homologação, gerador e matriz UI; sem alterações em runtime de autenticação/MySQL. Não atribuir teste E2E ao novo SHA literalmente.
+- Consolidação: executados `bash -n`, `node --check` e `bash scripts/android/gps-process.check.sh`, GPS_PROCESS_CHECKS_PASS. Os seis blobs são os mesmos da origem aprovada. CI própria da PR deve ser confirmada; main/PR APK smoke não é o teste instrumentado da branch exclusiva de integração.
+
+## Pendências externas e gate
+Domínio HTTPS de homologação/issuer registrado, navegador do sistema, App Links com assinatura e assetlinks oficiais, fluxo nativo operacional vinculado ao cofre, homologação física e aceite de segurança/institucional permanecem pendentes. Preservar NATIVE_AUTH_PENDING e OPERATIONAL_LOGIN_ENABLED=false até aceite; sem tokens na WebView, sem bypass TLS e sem produção. NO_GO. Não fechar a issue #4 como funcionalidade operacional concluída.
