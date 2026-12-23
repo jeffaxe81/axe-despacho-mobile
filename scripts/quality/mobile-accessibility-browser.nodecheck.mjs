@@ -1,0 +1,157 @@
+// Render the actual built PWA in Chromium with a disposable, read-only RPC fixture.
+// This validates a small #32 reflow/contrast/keyboard subset, not TalkBack or WCAG certification.
+import assert from "node:assert/strict";
+import {spawn,spawnSync} from "node:child_process";
+import {once} from "node:events";
+import {mkdtemp,readFile,rm} from "node:fs/promises";
+import {createServer} from "node:http";
+import {tmpdir} from "node:os";
+import {join,resolve,sep,extname} from "node:path";
+import {fileURLToPath} from "node:url";
+import {test} from "node:test";
+import {setTimeout as delay} from "node:timers/promises";
+
+const dist=fileURLToPath(new URL("../../dist/",import.meta.url));
+const executable=process.env.ACCESSIBILITY_TEST_CHROME||["google-chrome","chromium","chromium-browser"].find(
+  x=>spawnSync(x,["--version"],{stdio:"ignore"}).status===0);
+assert.ok(executable,"A real Chrome/Chromium executable is required");
+const rows=[1,2].map(id=>({incident:{
+  id,code:"OCO-"+String(id)+"-"+"CODIGO-DE-HOMOLOGACAO".repeat(3),
+  category:"Categoria demonstrativa de ocorrência",description:"Registro sintético, sem dados reais.",
+  address:"Endereço de laboratório",priority:"alta",assignedTeamId:1,statusRevision:1,
+  status:id===1?"aceita":"em_atendimento"
+}}));
+
+test("Mobile #32: actual PWA contrast, reflow and keyboard skip link", {timeout:120_000},async()=>{
+  await readFile(join(dist,"index.html"));
+  const profile=await mkdtemp(join(tmpdir(),"axe-mobile-a11y-"));
+  let authenticated=false,unexpectedWrites=0;
+  const server=createServer(async(req,res)=>{
+    try{
+      const url=new URL(req.url,"http://127.0.0.1");
+      if(url.pathname.startsWith("/api/trpc/")){
+        if(req.method!=="GET"){unexpectedWrites++;res.writeHead(403).end();return;}
+        const rpc=url.pathname.slice("/api/trpc/".length);
+        let data;
+        if(rpc==="auth.me")data=authenticated?{id:1,name:"AGENTE-DE-HOMOLOGACAO-".repeat(5),operationalRole:"agente",teamId:1,active:true}:null;
+        else if(authenticated&&rpc==="tenant.selection")data={organizations:[{id:1,code:"LAB",name:"Organização fictícia"}],activeOrganizationId:1,requiresSelection:false};
+        else if(authenticated&&rpc==="access.me")data={permissions:["occurrences.view","occurrences.transition","occurrences.close"]};
+        else if(authenticated&&rpc==="incidents.list"&&req.headers["x-organization-id"]==="1"){
+          const input=JSON.parse(url.searchParams.get("input")||"{}").json;
+          const selected=input?.status?rows.filter(row=>row.incident.status===input.status):rows;
+          data={rows:selected,total:selected.length};
+        }else{res.writeHead(403).end();return;}
+        res.writeHead(200,{"content-type":"application/json","cache-control":"no-store"});
+        res.end(JSON.stringify({result:{data:{json:data}}}));return;
+      }
+      const file=resolve(dist,"."+ (url.pathname==="/"?"/index.html":url.pathname));
+      if(!file.startsWith(resolve(dist)+sep)){res.writeHead(403).end();return;}
+      const type={".html":"text/html",".js":"text/javascript",".css":"text/css",".json":"application/json",".svg":"image/svg+xml",".webmanifest":"application/manifest+json"}[extname(file)]||"application/octet-stream";
+      const contents=await readFile(file);
+      res.writeHead(200,{"content-type":type,"cache-control":"no-store"});res.end(contents);
+    }catch{if(!res.headersSent)res.writeHead(404);res.end();}
+  });
+  server.listen(0,"127.0.0.1");await once(server,"listening");
+  const origin="http://127.0.0.1:"+server.address().port;
+  const child=spawn(executable,["--headless","--no-sandbox","--disable-dev-shm-usage","--no-first-run",
+    "--remote-debugging-port=0","--user-data-dir="+profile,"about:blank"],{stdio:"ignore"});
+  const exited=once(child,"exit");
+  let ws,send;
+  const defects=[];
+  try{
+    for(let i=0;i<100;i++){
+      try{
+        const port=Number((await readFile(join(profile,"DevToolsActivePort"),"utf8")).split("\n")[0]);
+        const targets=await (await fetch("http://127.0.0.1:"+port+"/json/list",{signal:AbortSignal.timeout(500)})).json();
+        const page=targets.find(t=>t.type==="page");
+        if(page){ws=new WebSocket(page.webSocketDebuggerUrl);break;}
+      }catch{/* startup */}
+      await delay(100);
+    }
+    assert.ok(ws,"DevTools startup failed");
+    await once(ws,"open",{signal:AbortSignal.timeout(5000)});
+    let seq=0;const pending=new Map();
+    ws.addEventListener("message",event=>{
+      const msg=JSON.parse(event.data),callback=pending.get(msg.id);
+      if(callback){pending.delete(msg.id);callback(msg);}
+    });
+    send=async(method,params={})=>{
+      const id=++seq;
+      const result=await Promise.race([
+        new Promise(resolve=>{pending.set(id,resolve);ws.send(JSON.stringify({id,method,params}));}),
+        delay(15000,undefined,{ref:false}).then(()=>{throw Error("CDP timeout "+method);})
+      ]);
+      assert.ok(!result.error,JSON.stringify(result.error));return result.result;
+    };
+    const evaluate=async expression=>{
+      const x=await send("Runtime.evaluate",{expression,awaitPromise:true,returnByValue:true});
+      assert.ok(!x.exceptionDetails,x.exceptionDetails?.exception?.description||"Browser eval failed");
+      return x.result.value;
+    };
+    const waitFor=async expression=>{
+      for(let i=0;i<150;i++){
+        try{if(await evaluate(expression))return;}catch{/* navigation */}
+        await delay(100);
+      }
+      assert.fail("PWA did not render expected fixture");
+    };
+    const viewport=async width=>{
+      await send("Emulation.setDeviceMetricsOverride",{width,height:850,deviceScaleFactor:1,mobile:false});
+      await waitFor("innerWidth==="+width);
+      await delay(75);
+    };
+    const measure=async()=>evaluate("("+function(){
+      const rgb=v=>(v.match(/[\d.]+/g)||[]).slice(0,3).map(Number);
+      const lum=v=>rgb(v).map(x=>x/255).map(x=>x<=0.04045?x/12.92:((x+0.055)/1.055)**2.4)
+        .reduce((sum,x,i)=>sum+x*[0.2126,0.7152,0.0722][i],0);
+      const ratio=(a,b)=>(Math.max(lum(a),lum(b))+.05)/(Math.min(lum(a),lum(b))+.05);
+      const items=[...document.querySelectorAll(".primary:enabled,.overview-label,.overview-item small")];
+      const contrasts=items.map(e=>{
+        const css=getComputedStyle(e);
+        const bg=e.matches(".primary")?css.backgroundColor:getComputedStyle(e.closest(".overview-item")).backgroundColor;
+        return {text:e.textContent,ratio:ratio(css.color,bg)};
+      });
+      const overflow=[...document.querySelectorAll(".overview-item small,.section-head .pill,.incident-heading strong")]
+        .filter(e=>e.scrollWidth>e.clientWidth+1).map(e=>({text:e.textContent,width:e.clientWidth,scroll:e.scrollWidth}));
+      return {width:innerWidth,root:document.documentElement.scrollWidth,contrasts,overflow};
+    }.toString()+")()");
+    const check=(m,label)=>{
+      if(m.root>m.width+1)defects.push(label+" horizontal overflow "+m.root+"/"+m.width);
+      for(const e of m.overflow)defects.push(label+" clipped "+e.text);
+      for(const e of m.contrasts)if(e.ratio<4.5)defects.push(label+" contrast "+e.text+" "+e.ratio.toFixed(2));
+    };
+    await send("Page.navigate",{url:origin+"/"});
+    await waitFor("Boolean(document.querySelector('.login-form .primary:enabled') && document.querySelector('.overview-item small'))");
+    await viewport(320);
+    const login=await measure();
+    assert.ok(login.contrasts.some(x=>x.text==="Entrar"),"Enabled login CTA absent");
+    check(login,"login 320px");
+    // Real keyboard input, not programmatic click or forced focus.
+    for(const type of ["keyDown","keyUp"])await send("Input.dispatchKeyEvent",{type,key:"Tab",code:"Tab",windowsVirtualKeyCode:9});
+    await waitFor("document.activeElement?.classList.contains('skip-link')");
+    for(const type of ["keyDown","keyUp"])await send("Input.dispatchKeyEvent",{type,key:"Enter",code:"Enter",windowsVirtualKeyCode:13});
+    await waitFor("document.activeElement?.id==='main-content'");
+    authenticated=true;
+    await send("Page.navigate",{url:origin+"/?fixture=field"});
+    await waitFor("document.querySelectorAll('.assignment-list .incident-card').length===2 && Array.from(document.querySelectorAll('.overview-item small')).some(e=>e.textContent.includes('conflito'))");
+    for(const width of [320,360,390,430]){
+      await viewport(width);
+      const m=await measure();
+      assert.equal(m.width,width);
+      assert.ok(m.contrasts.length>=8,"Operational summary not rendered");
+      check(m,"field "+width+"px");
+      const safe=await evaluate("document.querySelector('.field-column input[type=checkbox]').disabled && document.querySelectorAll('.incident-card[aria-pressed=true]').length===1");
+      assert.equal(safe,true,"Fixture conflict must keep GPS disabled and selection exposed");
+      console.log("AXD_A11Y_FIELD_REFLOW",JSON.stringify(m));
+    }
+    assert.equal(unexpectedWrites,0,"Read-only accessibility fixture attempted a mutation");
+    assert.deepEqual(defects,[],"Contrast/reflow regressions");
+    console.log("AXD_MOBILE_A11Y_CONTRAST_REFLOW_KEYBOARD_PASS");
+  }finally{
+    try{if(send)await send("Browser.close");else child.kill("SIGKILL");}catch{child.kill("SIGKILL");}
+    await exited.catch(()=>{});
+    ws?.close();
+    await new Promise(resolve=>server.close(resolve));
+    await rm(profile,{recursive:true,force:true});
+  }
+});
