@@ -143,7 +143,8 @@ describe("GPS recovery only after fresh consent in the same work scope",()=>{
     mock.watch.mock.calls[0][1]({timestamp:Date.now(),coords:{latitude:0,longitude:0,accuracy:10}});
     await Promise.resolve();
     expect(mock.record).not.toHaveBeenCalled();
-    expect(mock.clear).toHaveBeenCalledWith({id:"watch"});
+    await vi.waitFor(()=>expect(mock.clear).toHaveBeenCalledWith({id:"watch"}));
+    expect(mock.record).not.toHaveBeenCalled();
   });
   it("never sends a fresh capture while offline or without a secure UUID",async()=>{
     const epoch=new SessionEpoch();epoch.grant(epoch.beginAuthentication());
