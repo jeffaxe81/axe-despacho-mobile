@@ -647,7 +647,7 @@ export default function App() {
             <label className="toggle"><input type="checkbox" checked={persistOnDevice} onChange={e=>togglePersistence(e.target.checked)}/>Manter resumo após fechar a aba</label>
             <div className="button-grid"><button className="secondary" disabled={!controlsEnabled} type="button" onClick={saveSummary}>Salvar resumo</button><button className="secondary" type="button" onClick={openSummary}>Ver resumo</button></div>
             {copyMessage&&<p className="hint" role="status">{copyMessage}</p>}
-            {savedRows&&<div className="snapshot">{savedRows.map(x=><p key={x.id}>{x.code} · {x.category} · {x.status}</p>)}{savedRows.length===0&&<p>Resumo vazio.</p>}</div>}
+            {savedRows&&<div className="snapshot">{savedRows.map(x=><p key={x.id}>{x.code} · {x.category} · {statusLabels[x.status as IncidentStatus]}</p>)}{savedRows.length===0&&<p>Resumo vazio.</p>}</div>}
           </section>
         </div>
       </div>}
