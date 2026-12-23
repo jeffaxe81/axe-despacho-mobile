@@ -136,14 +136,38 @@ describe("GPS recovery only after fresh consent in the same work scope",()=>{
     await Promise.resolve();
     expect(mock.record).not.toHaveBeenCalled();
   });
-  it("fails closed when the durable reservation cannot commit",async()=>{
+  it.each(["registered","delayed registration"])("fails closed on a failed durable reservation (%s)",async registration=>{
     const epoch=new SessionEpoch();epoch.grant(epoch.beginAuthentication());
+    let resolveWatcher!:(id:string)=>void;
+    if(registration==="delayed registration"){
+      mock.watch.mockReturnValueOnce(new Promise<string>(resolve=>{resolveWatcher=resolve;}));
+    }
     mock.reserve.mockRejectedValueOnce(new Error("Storage unavailable"));
-    render(epoch,true,11);await Promise.resolve();
-    mock.watch.mock.calls[0][1]({timestamp:Date.now(),coords:{latitude:0,longitude:0,accuracy:10}});
-    await Promise.resolve();
+    render(epoch,true,11);
+    if(registration==="registered"){
+      await vi.waitFor(()=>expect(mock.states[1]).toBe(true));
+    }
+    const callback=mock.watch.mock.calls[0][1];
+    const sample=()=>({timestamp:Date.now(),coords:{latitude:0,longitude:0,accuracy:10}});
+    callback(sample());
+    // Observe the actual terminal storage error instead of assuming a single
+    // microtask also settled the asynchronous Capacitor watcher registration.
+    await vi.waitFor(()=>{
+      expect(mock.states[0]).toBe("error");
+      expect(mock.states[1]).toBe(false);
+      expect(mock.states[2]).toBe("Sequência GPS persistente indisponível. Nenhuma posição enviada.");
+    });
     expect(mock.record).not.toHaveBeenCalled();
+    if(registration==="delayed registration"){
+      expect(mock.clear).not.toHaveBeenCalled();
+      resolveWatcher("watch");
+    }
     await vi.waitFor(()=>expect(mock.clear).toHaveBeenCalledWith({id:"watch"}));
+    expect(mock.clear).toHaveBeenCalledTimes(1);
+    // A provider callback still racing with clearWatch cannot reopen GPS.
+    callback(sample());
+    await new Promise<void>(resolve=>setImmediate(resolve));
+    expect(mock.reserve).toHaveBeenCalledTimes(1);
     expect(mock.record).not.toHaveBeenCalled();
   });
   it("never sends a fresh capture while offline or without a secure UUID",async()=>{
