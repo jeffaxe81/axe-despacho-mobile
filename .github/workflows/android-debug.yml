@@ -161,7 +161,7 @@ jobs:
       JWT_SECRET: disposable-ci-session-secret-not-for-production
       DATABASE_URL: mysql://mobile_auth_ci:ci-only-mobile-auth@127.0.0.1:3306/dispatch_mobile_auth_ci
       # Single reviewed SHA for checkout, shell guard and final evidence.
-      EXPECTED_CENTRAL_SHA: 85c52e86035e6e7dcd797417fd3bb19d598fdb94
+      EXPECTED_CENTRAL_SHA: c7920f594037e6207a55afa5c160e180cfa820f9
     services:
       mysql:
         image: mysql:8.4
