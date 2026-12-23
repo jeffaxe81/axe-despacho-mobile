@@ -120,3 +120,15 @@ gps_wait_stopped() {
   echo GPS_PROCESS_STILL_RUNNING
   return 1
 }
+
+# A force-stop can return before all app processes are removed. In particular,
+# a second instrumentation immediately after the first case's relaunch can
+# race the old process teardown. Fence each new case before granting
+# permissions or starting the next instrumentation; fail closed on ADB errors.
+gps_force_stop_and_wait() {
+  if ! adb shell am force-stop "$pkg" >/dev/null; then
+    echo GPS_FORCE_STOP_FAILED
+    return 1
+  fi
+  gps_wait_stopped
+}

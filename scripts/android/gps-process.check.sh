@@ -8,6 +8,7 @@ trap 'rm -rf "$tmp"' EXIT
 sleep() { :; }
 adb() {
   local n
+  printf "%s\n" "$*" >>"$tmp/commands"
   n=$(<"$tmp/index")
   echo "$((n+1))" >"$tmp/index"
   [[ -f "$tmp/$n" ]] || return 1
@@ -17,6 +18,7 @@ prepare() {
   local value n=0
   rm -f "$tmp"/[0-9]*
   echo 0 >"$tmp/index"
+  : >"$tmp/commands"
   for value in "$@"; do
     printf '%s\n' "$value" >"$tmp/$n"
     n=$((n+1))
@@ -62,6 +64,16 @@ check GPS_PROCESS_LIST_FAILED "$clean"
 check GPS_PROCESS_LIST_INVALID "PID NAME"
 check GPS_PROCESS_LIST_INVALID ""
 check GPS_PROCESS_STILL_RUNNING "$new" "$new" "$new" "$new" "$new" "$new" "$new" "$new" "$new" "$new" "$new" "$new"
+
+# Preparation must force-stop once, then wait for two consecutive clean
+# process observations before permission grants/new instrumentation are allowed.
+probe=gps_force_stop_and_wait
+check OK "" "$old" "$clean" "$child" "$clean" "$clean"
+[[ "$(head -n 1 "$tmp/commands")" == "shell am force-stop lab" ]]
+[[ "$(grep -cFx "shell ps -A -o PID,NAME" "$tmp/commands")" == 5 ]]
+check GPS_FORCE_STOP_FAILED
+check GPS_PROCESS_LIST_FAILED ""
+check GPS_PROCESS_LIST_INVALID "" "PID NAME"
 
 # Exit reasons are numeric only, scoped to the failed candidate; descriptions
 # and all other process records must not leak into workflow logs.

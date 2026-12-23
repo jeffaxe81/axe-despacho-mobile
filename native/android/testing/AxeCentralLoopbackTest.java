@@ -10,6 +10,9 @@ import java.io.*;
 import java.net.*;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;
+import java.security.cert.CertificateFactory;
+import java.security.cert.X509Certificate;
+import javax.net.ssl.*;
 import java.util.*;
 import java.util.concurrent.*;
 import static org.junit.Assert.*;
@@ -17,7 +20,7 @@ import static org.junit.Assert.*;
 /** ONLY installed into src/androidTest by the integration branch workflow.
  * No class, socket, fixture capability or operational login in the app APK. */
 public final class AxeCentralLoopbackTest {
-    private static final int PORT=18765, LIMIT=16*1024;
+    private static final int PORT=18765, TLS_PORT=18766, LIMIT=16*1024;
     private static final String NATIVE="/api/mobile-homologation";
     private static final String REDIRECT=AxeNativeLabTransport.LAB.redirect;
     private static final String ISSUER=AxeNativeLabTransport.LAB.issuer;
@@ -26,6 +29,7 @@ public final class AxeCentralLoopbackTest {
         "/fixture/team-active","/fixture/gps","/fixture/logout","/fixture/evidence",
         NATIVE+"/exchange",NATIVE+"/session/challenge",NATIVE+"/session/probe",NATIVE+"/session/rotate",NATIVE+"/session/revoke",NATIVE+"/session/revoke-confirm"));
     private String capability;
+    private SSLSocketFactory tlsFactory;
     private byte[] exchangeRequest,probeRequest;
     private String exchangeStage="NOT_DISPATCHED";
     private int exchangeStatus=0;
@@ -65,14 +69,64 @@ public final class AxeCentralLoopbackTest {
         Reply(int status,byte[] body){this.status=status;this.body=body;}
         JSONObject json() throws Exception {return new JSONObject(new String(body,StandardCharsets.UTF_8));}
     }
-    // Raw HTTP over the ADB reverse loopback only, without any app manifest
-    // cleartext opt-in, proxy, redirect, cookie, URL or DNS from WebView.
+    // Trust only the per-job laboratory CA, never the system trust store or
+    // an accept-all verifier. This code is excluded from the application APK.
+    private static SSLSocketFactory labTrust(String encoded) throws Exception {
+        if(encoded==null||encoded.length()>4096||!encoded.matches("[A-Za-z0-9+/=]+"))
+            throw new IllegalArgumentException("Missing laboratory CA");
+        byte[] der=Base64.getDecoder().decode(encoded);
+        X509Certificate ca;
+        try(ByteArrayInputStream stream=new ByteArrayInputStream(der)){
+            ca=(X509Certificate)CertificateFactory.getInstance("X.509").generateCertificate(stream);
+            if(stream.available()!=0||ca.getBasicConstraints()<0)throw new IllegalArgumentException("Invalid laboratory CA");
+        }
+        ca.checkValidity();
+        KeyStore trust=KeyStore.getInstance(KeyStore.getDefaultType());trust.load(null,null);
+        trust.setCertificateEntry("axe-ci-lab-ca",ca);
+        TrustManagerFactory manager=TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
+        manager.init(trust);
+        SSLContext ssl=SSLContext.getInstance("TLS");ssl.init(null,manager.getTrustManagers(),null);
+        return ssl.getSocketFactory();
+    }
+    private static SSLSocket connectTls(SSLSocketFactory factory,String expectedHost) throws Exception {
+        Socket raw=new Socket();
+        try{
+            // The TCP destination can never be supplied by a callback or WebView.
+            raw.connect(new InetSocketAddress(InetAddress.getByAddress(new byte[]{127,0,0,1}),TLS_PORT),3000);
+            SSLSocket tls=(SSLSocket)factory.createSocket(raw,expectedHost,TLS_PORT,true);
+            tls.setSoTimeout(12000);
+            SSLParameters parameters=tls.getSSLParameters();
+            parameters.setEndpointIdentificationAlgorithm("HTTPS");tls.setSSLParameters(parameters);
+            tls.startHandshake();
+            // In addition to PKIX and HTTPS identity verification, require the
+            // literal expected SAN. No Common Name fallback or global override.
+            X509Certificate leaf=(X509Certificate)tls.getSession().getPeerCertificates()[0];
+            boolean matched=false;
+            Collection<List<?>> names=leaf.getSubjectAlternativeNames();
+            if(names!=null)for(List<?> name:names){
+                if(name.size()>=2&&Integer.valueOf(7).equals(name.get(0))&&expectedHost.equals(name.get(1)))matched=true;
+            }
+            if(!matched)throw new SSLPeerUnverifiedException("Laboratory endpoint SAN mismatch");
+            String protocol=tls.getSession().getProtocol();
+            if(!protocol.equals("TLSv1.2")&&!protocol.equals("TLSv1.3"))throw new SSLException("Invalid TLS protocol");
+            return tls;
+        }catch(Exception failed){try{raw.close();}catch(IOException ignored){}throw failed;}
+    }
+    private static void requireRejectedTls(SSLSocketFactory factory,String host) throws Exception {
+        boolean rejected=false;
+        try(SSLSocket unexpected=connectTls(factory,host)){
+            // Never send even a fixture capability over an untrusted connection.
+        }catch(SSLException expected){rejected=true;}
+        assertTrue("Expected TLS certificate or identity rejection",rejected);
+    }
+    // HTTPS over ADB reverse to the per-job relay. The relay forwards raw
+    // bytes only to the existing Central fixture on runner loopback:18765.
+    // Keep its fixed HTTP Host for the fixture's independent loopback gate.
     private Reply wire(String path,byte[] body) throws Exception {
         if(!PATHS.contains(path)||body.length>LIMIT||!capability.matches("[a-f0-9]{64}"))
             throw new IllegalArgumentException("Invalid lab request");
-        try(Socket socket=new Socket()){
-            socket.connect(new InetSocketAddress(InetAddress.getByAddress(new byte[]{127,0,0,1}),PORT),3000);
-            socket.setSoTimeout(12000);
+        if(tlsFactory==null)throw new IllegalStateException("Laboratory TLS not initialized");
+        try(SSLSocket socket=connectTls(tlsFactory,"127.0.0.1")){
             OutputStream out=socket.getOutputStream();
             String headers="POST "+path+" HTTP/1.1\r\nHost: 127.0.0.1:"+PORT+
                 "\r\nConnection: close\r\nContent-Type: application/json\r\nX-Axe-Android-Lab: "+capability+
@@ -116,6 +170,9 @@ public final class AxeCentralLoopbackTest {
         capability=InstrumentationRegistry.getArguments().getString("labCapability","");
         assertTrue("Disposable debug runtime required",capability.matches("[a-f0-9]{64}")&&
             (context.getApplicationInfo().flags&ApplicationInfo.FLAG_DEBUGGABLE)!=0&&!AxeNativeAuthPolicy.isOperationalLoginReady(context));
+        tlsFactory=labTrust(InstrumentationRegistry.getArguments().getString("labCaDer",""));
+        requireRejectedTls(SSLContext.getDefault().getSocketFactory(),"127.0.0.1");
+        requireRejectedTls(tlsFactory,"localhost");
         AxeNativeSessionVault.clear(context);
         try{
             String spki=AxeNativeDeviceKey.prepareEnrollmentPublicKey(),device=AxeNativeDeviceKey.prepareEnrollmentFingerprint();
