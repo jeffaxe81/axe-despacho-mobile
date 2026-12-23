@@ -74,9 +74,14 @@ function incidentContract(v:number): boolean {
     id:(v % 100000) + 1, code:"OCO-"+(v % 100000),
     status:statusOptions[(v >>> 4) % 8], priority:priorityOptions[(v >>> 7) % 4],
     category:"Synthetic",description:"Synthetic record",address:"No real address",
-    assignedTeamId:7,statusRevision:(v >>> 10) % 20
+    assignedTeamId:7,statusRevision:1 + (v >>> 10) % 20
   };
   const rows:Array<{incident:Record<string,unknown>}> = [{incident}];
+  // Missing revision remains legacy-compatible; explicit revisions must be positive safe integers.
+  if (mode===0) delete incident.statusRevision;
+  if (mode===1) incident.statusRevision=0;
+  if (mode===2) incident.statusRevision=1.5;
+  if (mode===3) incident.statusRevision=Number.MAX_SAFE_INTEGER+1;
   if (mode===7) incident.assignedTeamId=8;
   if (mode===8) incident.id=0;
   if (mode===9) incident.code="X".repeat(121);
@@ -88,7 +93,7 @@ function incidentContract(v:number): boolean {
   const payload={rows,total:mode===15 ? 0 : rows.length};
   let accepted=false;
   try { accepted=validateAssignmentResult(payload,7)===payload; } catch { accepted=false; }
-  return accepted === (mode<7);
+  return accepted === (mode<7 && mode!==1 && mode!==2 && mode!==3);
 }
 
 function sessionEpoch(v:number): boolean {
@@ -178,10 +183,15 @@ function gpsAntireplay(v:number): boolean {
   if(shouldAttemptFreshLocation(lastAttempt,lastFix,fix,now)!==expected)return false;
   // Additional stateful ledger check for every eighth generated scenario.
   if((v&7)===0){
-    const ledger=new GpsAttemptLedger();
+    let monotonic=0;
+    const ledger=new GpsAttemptLedger(()=>monotonic);
     const first=ledger.beginAttempt(1,2,{...fix,timestamp:now},now);
-    if(!first || ledger.beginAttempt(1,2,{...fix,timestamp:now},now+20000))return false;
+    if(!first)return false;
     const newFix={...fix,timestamp:now+20000};
+    // A wall-clock advance alone must not unlock the monotonic throttle.
+    if(ledger.beginAttempt(1,2,newFix,now+20000))return false;
+    monotonic=20000;
+    if(ledger.beginAttempt(1,2,{...fix,timestamp:now},now+20000))return false;
     if(!ledger.beginAttempt(1,2,newFix,now+20000))return false;
   }
   return true;
