@@ -135,6 +135,19 @@ test("Mobile #32: actual PWA contrast, reflow and keyboard skip link", {timeout:
     authenticated=true;
     await send("Page.navigate",{url:origin+"/?fixture=field"});
     await waitFor("document.querySelectorAll('.assignment-list .incident-card').length===2 && Array.from(document.querySelectorAll('.overview-item small')).some(e=>e.textContent.includes('conflito'))");
+    // Clearing a filter removes the reset control. Real keyboard activation
+    // must return focus to the still-visible search input, not the page body.
+    assert.equal(await evaluate("document.querySelector('#assignment-search').focus(); document.activeElement.id==='assignment-search'"),true);
+    await send("Input.insertText",{text:"OCO-1"});
+    await waitFor("document.querySelectorAll('.assignment-list .incident-card').length===1 && Boolean(document.querySelector('.filter-reset'))");
+    for(let i=0;i<2;i++)for(const type of ["keyDown","keyUp"])await send("Input.dispatchKeyEvent",{type,key:"Tab",code:"Tab",windowsVirtualKeyCode:9});
+    assert.equal(await evaluate("document.activeElement.matches('.filter-reset')"),true,"Keyboard must reach the filter reset button");
+    await send("Input.dispatchKeyEvent",{type:"keyDown",key:" ",code:"Space",windowsVirtualKeyCode:32,text:" ",unmodifiedText:" "});
+    await send("Input.dispatchKeyEvent",{type:"keyUp",key:" ",code:"Space",windowsVirtualKeyCode:32});
+    await waitFor("document.querySelectorAll('.assignment-list .incident-card').length===2 && !document.querySelector('.filter-reset')");
+    await delay(100);
+    assert.deepEqual(await evaluate("({tag:document.activeElement.tagName,id:document.activeElement.id})"),{tag:"INPUT",id:"assignment-search"},"Clearing filters must restore keyboard focus to the search input");
+    console.log("AXD_MOBILE_A11Y_FILTER_RESET_FOCUS_PASS");
     for(const width of [320,360,390,430]){
       await viewport(width);
       const m=await measure();
