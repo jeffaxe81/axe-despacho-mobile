@@ -87,7 +87,7 @@ export default function App() {
     Array.isArray(tenant?.organizations) &&
     tenant.organizations.some(org=>org.id===orgId);
   const active=activeAssigned(rows);
-  // Global active counts come from status-filtered reads, NOT only the first 50 rows.
+  // Global active counts come from status-filtered reads, NOT only the first page.
   const conflict=activeCount>1;
   // Filters only affect visibility; server-derived activeCount and GPS/action
   // authorization continue to use the complete verified snapshot.
@@ -533,6 +533,12 @@ export default function App() {
     </header>
     <main className="main" id="main-content" tabIndex={-1}>
       <div className="hero"><div><span className="eyebrow">Operação em campo</span><h1>Despachos no seu dispositivo</h1><p>Receba ocorrências, atualize a equipe e compartilhe sua localização com a central quando autorizado.</p></div><span className="device-label">{native?"Aplicativo nativo":"Aplicativo web"}</span></div>
+      {loaded&&!native&&<section className="overview-strip" aria-label="Resumo operacional">
+        <div className="overview-item"><span className="overview-label">Conexão</span><strong className={online?"overview-value online":"overview-value offline"}>{online?"Online":"Sem rede"}</strong><small>{foreground?"Aplicativo ativo":"Em segundo plano"}</small></div>
+        <div className="overview-item"><span className="overview-label">Ocorrências</span><strong className="overview-value">{user?totalOccurrences:"—"}</strong><small>{user?"da equipe autorizada":"aguardando login"}</small></div>
+        <div className="overview-item"><span className="overview-label">Ativas</span><strong className={activeCount>0?"overview-value attention":"overview-value"}>{user?activeCount:"—"}</strong><small>{conflict?"conflito requer atenção":"dentro do escopo atual"}</small></div>
+        <div className="overview-item"><span className="overview-label">Validação</span><strong className={recentlyVerified&&!mustValidate?"overview-value online":"overview-value pending"}>{user?(recentlyVerified&&!mustValidate?"Confirmada":"Pendente"):"—"}</strong><small>{user?timeSinceVerification(lastVerifiedAt,clock):"sem sessão"}</small></div>
+      </section>}
       {loaded&&(user||logoutPending||native)&&<p className={"operational-banner "+operationState.kind}
         role="status" aria-live="polite" aria-atomic="true">
         <strong>Situação operacional</strong> <span>{operationState.message}</span>

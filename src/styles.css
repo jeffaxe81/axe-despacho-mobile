@@ -101,3 +101,36 @@
 @media(max-width:420px){.demo-signature-report{padding:11px}.touch-signature-document .button-grid{grid-template-columns:1fr}}
 
 .demo-pdf-hash{display:block;max-width:100%;overflow-wrap:anywhere;word-break:break-all;margin-top:6px;font-size:11px}
+
+
+/* Visual refinement: operations command-center layer. The original contracts
+ * remain above; these overrides improve hierarchy without changing behavior. */
+:root{--ink:#102b43;--muted:#647b89;--navy:#092a43;--teal:#0c9386;--teal-dark:#08766f;--mint:#dff5ef;--line:#d7e4e9}
+body{background:#edf3f5;color:var(--ink)}
+.topbar{background:rgba(7,38,61,.97);box-shadow:0 10px 28px rgba(6,39,61,.16);backdrop-filter:blur(14px)}
+.brand-mark{border:1px solid #ffffff2e;background:linear-gradient(145deg,#19b8a5,#087c78);box-shadow:0 7px 15px #07b8a538}
+.net-online,.net-offline{font-weight:700}.net-online::before,.net-offline::before{content:"";display:inline-block;width:6px;height:6px;margin:0 6px 1px 0;border-radius:50%;background:#52e1b1}.net-offline::before{background:#ff9a7b}
+.link-button{min-height:44px;font-weight:700}.link-button:hover:enabled{background:#ffffff1a}
+.main{width:min(1160px,100%);padding:22px 20px 42px}
+.hero{position:relative;overflow:hidden;padding:31px 30px;border-radius:24px;background:radial-gradient(circle at 87% 17%,#3dd9be42,transparent 28%),linear-gradient(125deg,#082a45,#0c5369 58%,#087d78);box-shadow:0 18px 42px #0b475933}
+.hero::after{content:"";position:absolute;width:220px;height:220px;right:-95px;bottom:-130px;border:1px solid #ffffff2e;border-radius:50%;box-shadow:0 0 0 22px #ffffff09,0 0 0 44px #ffffff06}.hero>*{position:relative;z-index:1}
+.hero h1{letter-spacing:-.035em}.eyebrow{color:#93f5df}.device-label{background:#ffffff1a;font-weight:700}
+.panel{border-color:var(--line);border-radius:18px;box-shadow:0 7px 22px #143d510e}.panel h2{letter-spacing:-.015em}.pill{background:var(--mint);color:#08665f;font-weight:800}
+.primary,.secondary{min-height:44px;border-radius:11px;font-weight:800;transition:transform .15s ease,background .15s ease,box-shadow .15s ease}.primary{background:var(--teal);border-color:var(--teal);box-shadow:0 7px 14px #0c938628}.primary:hover:enabled{background:var(--teal-dark);transform:translateY(-1px)}.secondary{border-color:#b8d0d9;background:#f8fbfc}.secondary:hover:enabled{background:#e8f5f4;border-color:#83bcb9}
+.operational-banner{margin:14px 0;padding:12px 16px;border-radius:12px}.operational-banner.ready{background:#e8f7ee}.operational-banner.blocked{background:#fff0ec}
+.assignment-list{gap:9px;margin-top:16px}.incident-card{min-height:70px;border-radius:13px;background:#fbfdfe;transition:border-color .15s ease,background .15s ease,transform .15s ease}.incident-card:hover:enabled{border-color:#8ac5c0;background:#f3fbfa;transform:translateX(2px)}.incident-card.selected{background:#e9f8f4;box-shadow:0 0 0 1px #0d9889 inset}
+.description{border:1px solid #e0ebef;background:#f4f8fa}.toggle input,.help-step input{accent-color:var(--teal)}
+.help-panel{border-radius:18px}.help-trail-button.selected,.help-trail-button[aria-pressed="true"]{border-color:var(--teal);background:#dff5f1;color:#075f57;box-shadow:0 0 0 1px var(--teal) inset}
+.android-demo{border-color:#c6c7e2}.demo-banner{background:linear-gradient(120deg,#2e2962,#45408a);border-radius:11px}.touch-signature-canvas{border-color:#81aeba;border-radius:12px}
+@media(max-width:800px){.main{padding:16px 14px 32px}.hero{padding:24px}.panel{padding:18px;border-radius:16px}.topbar{padding:11px 14px}}
+@media(max-width:420px){.button-grid{grid-template-columns:1fr}}
+
+
+/* Quick operational overview */
+.overview-strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:14px 0 2px}
+.overview-item{display:grid;gap:4px;min-width:0;padding:13px 14px;border:1px solid #d5e4e8;border-radius:14px;background:#ffffff;box-shadow:0 5px 15px #143d5109}
+.overview-label{color:#6a818d;font-size:10px;font-weight:800;letter-spacing:.1em;text-transform:uppercase}
+.overview-value{color:#123d56;font-size:19px;line-height:1.15;font-variant-numeric:tabular-nums}.overview-value.online{color:#08766f}.overview-value.offline,.overview-value.attention{color:#a95d13}.overview-value.pending{color:#8b671b}
+.overview-item small{overflow:hidden;color:#718792;font-size:11px;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:720px){.overview-strip{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:380px){.overview-strip{gap:8px}.overview-item{padding:11px}.overview-value{font-size:17px}}
