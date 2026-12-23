@@ -51,6 +51,14 @@ describe("Mobile field accessible controls and status",()=>{
     expect(css).toContain("overflow-wrap:anywhere");
   });
 
+  it("keeps operational overview details readable instead of clipping them on narrow screens (#32)",()=>{
+    const overview=css.match(/\.overview-item small\{([^}]*)\}/)?.[1] ?? "";
+    expect(overview).toContain("white-space:normal");
+    expect(overview).toContain("overflow-wrap:anywhere");
+    expect(overview).not.toContain("text-overflow:ellipsis");
+    expect(overview).not.toContain("white-space:nowrap");
+  });
+
   it("respects reduced motion and keyboard visibility",()=>{
     expect(css).toContain("@media(prefers-reduced-motion:reduce)");
     expect(css).toContain(":focus-visible");
