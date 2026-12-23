@@ -44,6 +44,8 @@ export default function App() {
   const [loading,setLoading]=useState(true);
   const [working,setWorking]=useState(false);
   const commandOwner=useRef<symbol|null>(null);
+  const focusAfterRevocation=useRef(false);
+  const sessionRecoveryHeading=useRef<HTMLHeadingElement>(null);
   const [online,setOnline]=useState(networkAvailable);
   const [mustValidate,setMustValidate]=useState(true);
   const [logoutPending,setLogoutPending]=useState(()=>{
@@ -80,6 +82,7 @@ export default function App() {
   const [username,setUsername]=useState("");
   const [password,setPassword]=useState("");
   const [draft,setDraft]=useState<{key:string;text:string}|null>(null);
+  const assignmentSearchInput=useRef<HTMLInputElement>(null);
   const [incidentQuery,setIncidentQuery]=useState("");
   const [incidentView,setIncidentView]=useState<AssignmentViewFilter>("all");
   const native=Capacitor.isNativePlatform();
@@ -121,6 +124,13 @@ export default function App() {
   // Revoking a session must erase incident details and all offline summaries,
   // not merely disable command buttons. No automatic write/retry is attempted.
   const revokeLocalAccess=useCallback((reason:string)=>{
+    // A restricted account can have protected organization/sign-out controls
+    // even without a field grid. Restore stranded focus on revocation, without
+    // interrupting the persistent help or skip link.
+    const focused=document.activeElement;
+    if(document.querySelector(".field-grid,.organization,.header-actions button") &&
+      (focused===document.body || focused===document.documentElement ||
+        focused?.closest(".field-grid,.organization,.header-actions button")))focusAfterRevocation.current=true;
     // Fence in-flight auth, incident reads and mutations before React renders.
     gpsIncidentBinding.current=null;
     sessionEpoch.revoke();
@@ -136,6 +146,16 @@ export default function App() {
     clearFieldSession();
     setMessage(reason);
   },[sessionEpoch]);
+
+  useEffect(()=>{
+    if(!focusAfterRevocation.current || loading || working)return;
+    focusAfterRevocation.current=false;
+    // A user may have moved focus to the persistent help or another live target
+    // before React committed the revoked view. Never steal that focus.
+    if(!native && !user && (document.activeElement===document.body || document.activeElement===document.documentElement)){
+      sessionRecoveryHeading.current?.focus();
+    }
+  },[loading,working,native,user,logoutPending]);
 
   const onLocationAccessRevoked=useCallback(()=>{
     revokeLocalAccess("A central revogou a sessão ou o acesso ao GPS. Faça login novamente.");
@@ -552,12 +572,12 @@ export default function App() {
       {message&&<p className="notice" role="status">{message}</p>}
       {loading&&<p className="notice">Verificando sessão autenticada...</p>}
       {!loading&&logoutPending&&!native&&<section className="panel login-panel" role="alert">
-        <h2>Saída remota pendente</h2>
+        <h2 ref={sessionRecoveryHeading} tabIndex={-1}>Saída remota pendente</h2>
         <p>O aplicativo bloqueou todas as operações porque o encerramento da sessão na central ainda não foi confirmado. A liberação exige uma nova comunicação HTTPS com o servidor.</p>
         <button className="primary" type="button" disabled={!online||working} onClick={()=>void bootstrap()}>Confirmar saída na central</button>
         <p className="hint">Não é necessário informar senha. Nenhuma operação será enviada enquanto o bloqueio estiver ativo.</p>
       </section>}
-      {!loading&&!user&&!native&&!logoutPending&&<section className="panel login-panel"><h2>Entrar na central</h2><p>Use as credenciais do AXE Despacho. O aplicativo não armazena senha ou token.</p><form onSubmit={e=>void signIn(e)} className="login-form">
+      {!loading&&!user&&!native&&!logoutPending&&<section className="panel login-panel"><h2 ref={sessionRecoveryHeading} tabIndex={-1}>Entrar na central</h2><p>Use as credenciais do AXE Despacho. O aplicativo não armazena senha ou token.</p><form onSubmit={e=>void signIn(e)} className="login-form">
         <label>Usuário<input value={username} onChange={e=>setUsername(e.target.value)} autoComplete="username" minLength={3} maxLength={64} required /></label>
         <label>Senha<input type="password" value={password} onChange={e=>setPassword(e.target.value)} autoComplete="current-password" minLength={12} required /></label>
         <button className="primary" type="submit" disabled={!online||working}>{working?"Conectando...":"Entrar"}</button>
@@ -587,7 +607,7 @@ export default function App() {
           {conflict&&<p className="notice danger">Conflito: {activeCount} ocorrências ativas encontradas na equipe, inclusive fora da primeira página. Ações e localização bloqueadas.</p>}
           <div className="assignment-filters" role="group" aria-label="Filtros locais das ocorrências carregadas">
             <label htmlFor="assignment-search">Buscar por código ou categoria
-              <input id="assignment-search" type="search" maxLength={MAX_ASSIGNMENT_QUERY_CHARS}
+              <input ref={assignmentSearchInput} id="assignment-search" type="search" maxLength={MAX_ASSIGNMENT_QUERY_CHARS}
                 autoComplete="off" value={incidentQuery} placeholder="Ex.: OCO-101 ou resgate"
                 onChange={e=>{setIncidentQuery(e.target.value);setSelectedId(null);}} />
             </label>
@@ -603,7 +623,12 @@ export default function App() {
           </div>
           <p className="hint" role="status">Exibindo {visibleRows.length} de {rows.length} registros carregados. A pesquisa não consulta outras páginas da central.</p>
           {(incidentQuery||incidentView!=="all")&&<button className="secondary filter-reset" type="button"
-            onClick={()=>{setIncidentQuery("");setIncidentView("all");setSelectedId(null);}}>
+            onClick={e=>{
+              // Keyboard/assistive activation removes this control; keep focus
+              // on the remaining input without opening the keyboard on touch.
+              if(e.detail===0)assignmentSearchInput.current?.focus();
+              setIncidentQuery("");setIncidentView("all");setSelectedId(null);
+            }}>
             Limpar filtros
           </button>}
           <div className="assignment-list">{visibleRows.map(({incident})=><button key={incident.id} type="button" className={"incident-card "+(selected?.incident.id===incident.id?"selected":"")} aria-pressed={selected?.incident.id===incident.id} aria-label={`Abrir ocorrência ${incident.code}, prioridade ${incident.priority}, situação ${incident.status}`} onClick={()=>{setSelectedId(incident.id);setDraft(null);}}>

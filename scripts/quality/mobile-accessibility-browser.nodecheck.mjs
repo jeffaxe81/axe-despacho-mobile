@@ -25,7 +25,7 @@ const rows=[1,2].map(id=>({incident:{
 test("Mobile #32: actual PWA contrast, reflow and keyboard skip link", {timeout:120_000},async()=>{
   await readFile(join(dist,"index.html"));
   const profile=await mkdtemp(join(tmpdir(),"axe-mobile-a11y-"));
-  let authenticated=false,unexpectedWrites=0;
+  let authenticated=false,denied=false,fieldPermissions=true,unexpectedWrites=0;
   const server=createServer(async(req,res)=>{
     try{
       const url=new URL(req.url,"http://127.0.0.1");
@@ -35,8 +35,9 @@ test("Mobile #32: actual PWA contrast, reflow and keyboard skip link", {timeout:
         let data;
         if(rpc==="auth.me")data=authenticated?{id:1,name:"AGENTE-DE-HOMOLOGACAO-".repeat(5),operationalRole:"agente",teamId:1,active:true}:null;
         else if(authenticated&&rpc==="tenant.selection")data={organizations:[{id:1,code:"LAB",name:"Organização fictícia"}],activeOrganizationId:1,requiresSelection:false};
-        else if(authenticated&&rpc==="access.me")data={permissions:["occurrences.view","occurrences.transition","occurrences.close"]};
+        else if(authenticated&&rpc==="access.me")data={permissions:fieldPermissions?["occurrences.view","occurrences.transition","occurrences.close"]:[]};
         else if(authenticated&&rpc==="incidents.list"&&req.headers["x-organization-id"]==="1"){
+          if(denied){res.writeHead(401,{"content-type":"application/json"});res.end(JSON.stringify({error:{json:{message:"Fixture session revoked",data:{code:"UNAUTHORIZED",httpStatus:401}}}}));return;}
           const input=JSON.parse(url.searchParams.get("input")||"{}").json;
           const selected=input?.status?rows.filter(row=>row.incident.status===input.status):rows;
           data={rows:selected,total:selected.length};
@@ -134,6 +135,19 @@ test("Mobile #32: actual PWA contrast, reflow and keyboard skip link", {timeout:
     authenticated=true;
     await send("Page.navigate",{url:origin+"/?fixture=field"});
     await waitFor("document.querySelectorAll('.assignment-list .incident-card').length===2 && Array.from(document.querySelectorAll('.overview-item small')).some(e=>e.textContent.includes('conflito'))");
+    // Clearing a filter removes the reset control. Real keyboard activation
+    // must return focus to the still-visible search input, not the page body.
+    assert.equal(await evaluate("document.querySelector('#assignment-search').focus(); document.activeElement.id==='assignment-search'"),true);
+    await send("Input.insertText",{text:"OCO-1"});
+    await waitFor("document.querySelectorAll('.assignment-list .incident-card').length===1 && Boolean(document.querySelector('.filter-reset'))");
+    for(let i=0;i<2;i++)for(const type of ["keyDown","keyUp"])await send("Input.dispatchKeyEvent",{type,key:"Tab",code:"Tab",windowsVirtualKeyCode:9});
+    assert.equal(await evaluate("document.activeElement.matches('.filter-reset')"),true,"Keyboard must reach the filter reset button");
+    await send("Input.dispatchKeyEvent",{type:"keyDown",key:" ",code:"Space",windowsVirtualKeyCode:32,text:" ",unmodifiedText:" "});
+    await send("Input.dispatchKeyEvent",{type:"keyUp",key:" ",code:"Space",windowsVirtualKeyCode:32});
+    await waitFor("document.querySelectorAll('.assignment-list .incident-card').length===2 && !document.querySelector('.filter-reset')");
+    await delay(100);
+    assert.deepEqual(await evaluate("({tag:document.activeElement.tagName,id:document.activeElement.id})"),{tag:"INPUT",id:"assignment-search"},"Clearing filters must restore keyboard focus to the search input");
+    console.log("AXD_MOBILE_A11Y_FILTER_RESET_FOCUS_PASS");
     for(const width of [320,360,390,430]){
       await viewport(width);
       const m=await measure();
@@ -144,6 +158,38 @@ test("Mobile #32: actual PWA contrast, reflow and keyboard skip link", {timeout:
       assert.equal(safe,true,"Fixture conflict must keep GPS disabled and selection exposed");
       console.log("AXD_A11Y_FIELD_REFLOW",JSON.stringify(m));
     }
+    // A background revalidation denies the current authorization while the agent is focused inside the protected view.
+    assert.equal(await evaluate("document.querySelector('.assignment-list .incident-card').focus(); document.activeElement.classList.contains('incident-card')"),true);
+    denied=true;
+    await evaluate("document.querySelector('.field-grid .section-head button').click()");
+    await waitFor("Boolean(document.querySelector('.login-form') && !document.querySelector('.field-grid'))");
+    await waitFor("document.activeElement?.matches('.login-panel h2')");
+    const focus=await evaluate("({tag:document.activeElement.tagName,text:document.activeElement.tagName==='H2'?document.activeElement.textContent:'',login:Boolean(document.activeElement.closest('.login-panel'))})");
+    assert.deepEqual(focus,{tag:"H2",text:"Entrar na central",login:true},"Session revocation must restore focus to the login heading");
+    // The focused public help remains available even when authorization is revoked.
+    denied=false;
+    await send("Page.navigate",{url:origin+"/?fixture=help-focus"});
+    await waitFor("document.querySelectorAll('.assignment-list .incident-card').length===2 && Boolean(document.querySelector('.help-summary'))");
+    assert.equal(await evaluate("document.querySelector('.help-summary').focus(); document.activeElement.matches('.help-summary')"),true);
+    denied=true;
+    await evaluate("document.querySelector('.field-grid .section-head button').click()");
+    await waitFor("Boolean(document.querySelector('.login-form') && !document.querySelector('.field-grid'))");
+    assert.equal(await evaluate("document.activeElement.matches('.help-summary')"),true,"Revocation must preserve focus in the public help");
+    console.log("AXD_MOBILE_A11Y_SESSION_REVOCATION_FOCUS_PASS");
+    // An authenticated account without field permission still has a protected
+    // organization selector and sign-out action. Revocation in another tab
+    // must not strand keyboard focus when no .field-grid was rendered.
+    denied=false;
+    fieldPermissions=false;
+    await send("Page.navigate",{url:origin+"/?fixture=restricted-account-focus"});
+    await waitFor("Boolean(document.querySelector('#organization') && !document.querySelector('.field-grid'))");
+    assert.equal(await evaluate("document.querySelector('#organization').focus(); document.activeElement.id==='organization'"),true);
+    await evaluate(`localStorage.setItem("dispatch.mobile.pendingLogout.v1","pending"); window.dispatchEvent(new StorageEvent("storage",{key:"dispatch.mobile.pendingLogout.v1",newValue:"pending",storageArea:localStorage})); true`);
+    await waitFor("document.querySelector('.login-panel h2')?.textContent==='Saída remota pendente' && !document.querySelector('#organization')");
+    await delay(150);
+    const restrictedFocus=await evaluate("({tag:document.activeElement.tagName,text:document.activeElement.matches('.login-panel h2')?document.activeElement.textContent:''})");
+    assert.deepEqual(restrictedFocus,{tag:"H2",text:"Saída remota pendente"},"Restricted account revocation must restore focus to the pending sign-out heading");
+    console.log("AXD_MOBILE_A11Y_RESTRICTED_ACCOUNT_REVOCATION_FOCUS_PASS");
     assert.equal(unexpectedWrites,0,"Read-only accessibility fixture attempted a mutation");
     assert.deepEqual(defects,[],"Contrast/reflow regressions");
     console.log("AXD_MOBILE_A11Y_CONTRAST_REFLOW_KEYBOARD_PASS");
