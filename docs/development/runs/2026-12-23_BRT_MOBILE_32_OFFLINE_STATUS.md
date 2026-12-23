@@ -13,3 +13,7 @@ O resumo opcional de ocorrências previamente autorizadas, em `src/App.tsx`, exi
 
 ## Gate
 Issue #32 permanece aberta: TalkBack em aparelho físico, teclado/zoom, fonte/contraste/retomada e aceite humano independente não comprovados. NO_GO produção; sem merge/deploy.
+
+## Atualização de qualidade
+
+[Qualidade 51464235051](https://github.com/jeffaxe81/axe-despacho-mobile/actions/runs/51464235051) job checks **SUCCESS**, candidato `27c7e58ef39e437334d525d055208158556e0e9f`. Android 51464235056 ainda sem jobs retornados na consulta; não aprovado. Não equivale a teste físico ou aceite humano.
