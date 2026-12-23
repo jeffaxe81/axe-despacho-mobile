@@ -14,3 +14,7 @@ Em ambas as referências consultadas, o botão de ocorrência em `src/App.tsx` e
 ## Pendências e aceitação
 
 Confirmar CI deste candidato. A validação com TalkBack em dispositivo físico, teclado integral e zoom 200%/400%, fonte ampliada, teclado virtual, fluxo de conectividade/retomada e aceite independente permanecem PENDING/BLOCKED por ausência de evidência física/institucional. VoiceOver permanece em fase posterior. Não fechar issue #32, não declarar conformidade WCAG nem habilitar operação de campo. NO_GO produção.
+
+## Atualização de CI
+
+[Mobile quality 51463626673/job 159034985535](https://github.com/jeffaxe81/axe-despacho-mobile/actions/runs/51463626673/job/159034985535) **SUCCESS** no SHA `96b68a8e06745613f5e03a588dbdab9beb40c34e`: TypeScript, unitários, persistência GPS em Chromium, readiness e bundle aprovados. A CI não executou teste de leitor de tela. Android 51463626701 PENDING na última consulta. Sem homologação física nem alteração de gate.
