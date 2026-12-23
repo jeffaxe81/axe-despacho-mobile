@@ -36,3 +36,6 @@ jobs:
           node scripts/quality/phase-handoff-audit.mjs
       - name: Web bundle
         run: npm run build
+
+      - name: Mobile accessibility in real Chromium (#32)
+        run: node --test scripts/quality/mobile-accessibility-browser.nodecheck.mjs
