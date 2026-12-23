@@ -150,8 +150,18 @@ test("Mobile #32: actual PWA contrast, reflow and keyboard skip link", {timeout:
     denied=true;
     await evaluate("document.querySelector('.field-grid .section-head button').click()");
     await waitFor("Boolean(document.querySelector('.login-form') && !document.querySelector('.field-grid'))");
+    await waitFor("document.activeElement?.matches('.login-panel h2')");
     const focus=await evaluate("({tag:document.activeElement.tagName,text:document.activeElement.tagName==='H2'?document.activeElement.textContent:'',login:Boolean(document.activeElement.closest('.login-panel'))})");
     assert.deepEqual(focus,{tag:"H2",text:"Entrar na central",login:true},"Session revocation must restore focus to the login heading");
+    // The focused public help remains available even when authorization is revoked.
+    denied=false;
+    await send("Page.navigate",{url:origin+"/?fixture=help-focus"});
+    await waitFor("document.querySelectorAll('.assignment-list .incident-card').length===2 && Boolean(document.querySelector('.help-summary'))");
+    assert.equal(await evaluate("document.querySelector('.help-summary').focus(); document.activeElement.matches('.help-summary')"),true);
+    denied=true;
+    await evaluate("document.querySelector('.field-grid .section-head button').click()");
+    await waitFor("Boolean(document.querySelector('.login-form') && !document.querySelector('.field-grid'))");
+    assert.equal(await evaluate("document.activeElement.matches('.help-summary')"),true,"Revocation must preserve focus in the public help");
     console.log("AXD_MOBILE_A11Y_SESSION_REVOCATION_FOCUS_PASS");
     assert.equal(unexpectedWrites,0,"Read-only accessibility fixture attempted a mutation");
     assert.deepEqual(defects,[],"Contrast/reflow regressions");
