@@ -106,3 +106,7 @@ Avanço concorrente posterior ao teste: Mobile `28d40d63f73e64d2ac824f492deea3c8
 
 ## 2026-12-23 BRT — F10 Mobile #32: situação legível no resumo offline
 [Relatório](runs/2026-12-23_BRT_MOBILE_32_OFFLINE_STATUS.md). Correção `b2b5edde05b2d5c2b73c37642c99827fff9a80af` e regressão `27c7e58ef39e437334d525d055208158556e0e9f`: resumo offline usa o mapa de rótulos da lista online; validação prévia, TTL, escopo e bloqueios preservados. Node 24: RED→GREEN da nova asserção, 8/8 estados com rótulos legíveis. [Qualidade 51464235051](https://github.com/jeffaxe81/axe-despacho-mobile/actions/runs/51464235051) IN_PROGRESS e [Android 51464235056](https://github.com/jeffaxe81/axe-despacho-mobile/actions/runs/51464235056) PENDING na coleta; confirmar este candidato. Qualidade anterior 51463626673 SUCCESS. #32 aberta para TalkBack/aparelho físico, teclado/zoom e aceite humano; NO_GO. Sem merge/deploy.
+
+
+## 2026-12-23 BRT — F10 Mobile #32: reflow do resumo operacional
+[Relatório](runs/2026-12-23_BRT_MOBILE_32_OVERVIEW_REFLOW.md). `55787c5` remove truncamento `nowrap/ellipsis` de `.overview-item small`, habilitando quebra de linha em telas estreitas e zoom; `756775c` adiciona regressão estrutural. RED→GREEN local em Node 24. [Qualidade 51464845660](https://github.com/jeffaxe81/axe-despacho-mobile/actions/runs/51464845660) IN_PROGRESS; [Android 51464845635](https://github.com/jeffaxe81/axe-despacho-mobile/actions/runs/51464845635) PENDING. TalkBack físico, teclado/zoom real e aceite humano seguem pendentes; NO_GO. Main preservada.
