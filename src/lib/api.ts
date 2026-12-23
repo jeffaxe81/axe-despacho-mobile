@@ -206,7 +206,7 @@ export const api = {
   },
   access:()=>rpc<Access>("GET","access.me"),
   assignments:(orgId:number,signal?:AbortSignal,status?:IncidentStatus)=>
-    rpc<AssignmentResult>("GET","incidents.list",{page:1,pageSize:50,...(status?{status}:{})},orgId,signal),
+    rpc<AssignmentResult>("GET","incidents.list",{page:1,pageSize:100,...(status?{status}:{})},orgId,signal),
   respond:async(orgId:number,incidentId:number,accepted:boolean,revision?:number)=>{
     // A refused dispatch may be dispatched again to the same team. Require
     // the exact revision observed by the agent rather than accepting by ID.

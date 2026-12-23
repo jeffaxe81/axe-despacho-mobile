@@ -97,7 +97,7 @@ describe("authenticated field queries",()=>{
     const input=superjson.deserialize<Record<string,unknown>>(
       JSON.parse(new URL(url).searchParams.get("input")!)
     );
-    expect(input).toEqual({page:1,pageSize:50,status:"pausada"});
+    expect(input).toEqual({page:1,pageSize:100,status:"pausada"});
     expect((options.headers as Record<string,string>)["x-organization-id"]).toBe("8");
   });
   it.each([1,2])("always sends the central's positive status revision: %s",async(revision)=>{

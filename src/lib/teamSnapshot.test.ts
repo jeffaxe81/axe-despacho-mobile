@@ -39,25 +39,25 @@ describe("team snapshot: field safety across the first-page boundary",()=>{
     expect(snapshot.activeCount).toBe(1);
     expect(snapshot.rows).toEqual([active]);
   });
-  it("finds an active assignment hidden beyond 50 historical incidents",async()=>{
-    const history=Array.from({length:50},(_,i)=>incident(i+1,"concluida"));
-    const live=incident(100,"aceita");
-    const snapshot=await loadVerifiedTeamSnapshot(teamId,reader(page(history,51),{
+  it("finds an active assignment hidden beyond 100 historical incidents",async()=>{
+    const history=Array.from({length:100},(_,i)=>incident(i+1,"concluida"));
+    const live=incident(1000,"aceita");
+    const snapshot=await loadVerifiedTeamSnapshot(teamId,reader(page(history,101),{
       aceita:page([live])
     }));
     expect(snapshot.activeCount).toBe(1);
     expect(snapshot.rows[0]).toEqual(live);
-    expect(snapshot.rows).toHaveLength(51);
-    expect(snapshot.total).toBe(51);
+    expect(snapshot.rows).toHaveLength(101);
+    expect(snapshot.total).toBe(101);
   });
   it("identifies conflict even when BOTH active incidents are beyond page one",async()=>{
-    const history=Array.from({length:50},(_,i)=>incident(i+1,"concluida"));
-    const snapshot=await loadVerifiedTeamSnapshot(teamId,reader(page(history,52),{
-      aceita:page([incident(100,"aceita")]),
-      pausada:page([incident(101,"pausada")])
+    const history=Array.from({length:100},(_,i)=>incident(i+1,"concluida"));
+    const snapshot=await loadVerifiedTeamSnapshot(teamId,reader(page(history,102),{
+      aceita:page([incident(1000,"aceita")]),
+      pausada:page([incident(1001,"pausada")])
     }));
     expect(snapshot.activeCount).toBe(2);
-    expect(snapshot.rows.slice(0,2).map(r=>r.incident.id)).toEqual([100,101]);
+    expect(snapshot.rows.slice(0,2).map(r=>r.incident.id)).toEqual([1000,1001]);
   });
   it("rejects an active status that the central forgot to include in the filtered query",async()=>{
     await expect(loadVerifiedTeamSnapshot(teamId,reader(page([incident(1,"aceita")]))))
@@ -148,20 +148,20 @@ describe("team snapshot: field safety across the first-page boundary",()=>{
       }))).rejects.toMatchObject({code:"INCONSISTENT_TEAM_SNAPSHOT"});
     }
   );
-  it("accepts a complete first page with exactly 50 entries and matching active filter",async()=>{
-    const history=Array.from({length:49},(_,i)=>incident(i+1,"concluida"));
-    const live=incident(100,"aceita");
-    const snapshot=await loadVerifiedTeamSnapshot(teamId,reader(page([...history,live],50),{
+  it("accepts a complete first page with exactly 100 entries and matching active filter",async()=>{
+    const history=Array.from({length:99},(_,i)=>incident(i+1,"concluida"));
+    const live=incident(1000,"aceita");
+    const snapshot=await loadVerifiedTeamSnapshot(teamId,reader(page([...history,live],100),{
       aceita:page([live])
     }));
-    expect(snapshot.rows).toHaveLength(50);
+    expect(snapshot.rows).toHaveLength(100);
     expect(snapshot.activeCount).toBe(1);
   });
   it("rejects total active count greater than total team count beyond page one",async()=>{
-    const history=Array.from({length:50},(_,i)=>incident(i+1,"concluida"));
-    const live=Array.from({length:50},(_,i)=>incident(i+100,"aceita"));
-    await expect(loadVerifiedTeamSnapshot(teamId,reader(page(history,51),{
-      aceita:page(live,52)
+    const history=Array.from({length:100},(_,i)=>incident(i+1,"concluida"));
+    const live=Array.from({length:100},(_,i)=>incident(i+1000,"aceita"));
+    await expect(loadVerifiedTeamSnapshot(teamId,reader(page(history,101),{
+      aceita:page(live,102)
     }))).rejects.toMatchObject({code:"INCONSISTENT_TEAM_SNAPSHOT"});
   });
   it.each([null,undefined,0,-1,1.5,Number.NaN,Number.MAX_SAFE_INTEGER+1])("rejects invalid team id %s before any request",async(invalidTeamId)=>{
@@ -178,46 +178,46 @@ describe("team snapshot: field safety across the first-page boundary",()=>{
 });
 
 describe("per-status pagination regression",()=>{
-  it("rejects a missing accepted incident even when combined active count exceeds 50",async()=>{
+  it("rejects a missing accepted incident even when combined active count exceeds 100",async()=>{
     const missing=incident(1,"aceita");
-    const history=Array.from({length:49},(_,i)=>incident(i+2,"concluida"));
-    const paused=Array.from({length:50},(_,i)=>incident(i+100,"pausada"));
-    await expect(loadVerifiedTeamSnapshot(teamId,reader(page([missing,...history],102),{
-      aceita:page([incident(99,"aceita")]),pausada:page(paused,51)
+    const history=Array.from({length:99},(_,i)=>incident(i+2,"concluida"));
+    const paused=Array.from({length:100},(_,i)=>incident(i+200,"pausada"));
+    await expect(loadVerifiedTeamSnapshot(teamId,reader(page([missing,...history],202),{
+      aceita:page([incident(199,"aceita")]),pausada:page(paused,101)
     }))).rejects.toMatchObject({code:"INCONSISTENT_TEAM_SNAPSHOT"});
   });
   it("allows an active incident outside its own incomplete filtered page",async()=>{
     const missing=incident(1,"aceita");
-    const history=Array.from({length:49},(_,i)=>incident(i+2,"concluida"));
-    const accepted=Array.from({length:50},(_,i)=>incident(i+100,"aceita"));
-    const result=await loadVerifiedTeamSnapshot(teamId,reader(page([missing,...history],100),{
-      aceita:page(accepted,51)
+    const history=Array.from({length:99},(_,i)=>incident(i+2,"concluida"));
+    const accepted=Array.from({length:100},(_,i)=>incident(i+200,"aceita"));
+    const result=await loadVerifiedTeamSnapshot(teamId,reader(page([missing,...history],200),{
+      aceita:page(accepted,101)
     }));
-    expect(result.activeCount).toBe(51);
-    expect(result.rows).toHaveLength(100);
+    expect(result.activeCount).toBe(101);
+    expect(result.rows).toHaveLength(200);
   });
 });
 
 describe("per-status visible union consistency",()=>{
   it("refuses a status count smaller than the distinct active incidents seen across pages",async()=>{
     const missing=[incident(1,"aceita"),incident(2,"aceita")];
-    const history=Array.from({length:48},(_,i)=>incident(i+3,"concluida"));
-    const separate=Array.from({length:50},(_,i)=>incident(i+100,"aceita"));
-    // Overall total is coherent (100 distinct rows); accepted total is not
-    // (52 distinct accepted rows despite the reported count of 51).
-    await expect(loadVerifiedTeamSnapshot(teamId,reader(page([...missing,...history],100),{
-      aceita:page(separate,51)
+    const history=Array.from({length:98},(_,i)=>incident(i+3,"concluida"));
+    const separate=Array.from({length:100},(_,i)=>incident(i+200,"aceita"));
+    // Overall total is coherent (200 distinct rows); accepted total is not
+    // (102 distinct accepted rows despite the reported count of 101).
+    await expect(loadVerifiedTeamSnapshot(teamId,reader(page([...missing,...history],200),{
+      aceita:page(separate,101)
     }))).rejects.toMatchObject({code:"INCONSISTENT_TEAM_SNAPSHOT"});
   });
   it("permits a consistent truncated status page with an exact union count",async()=>{
     const missing=[incident(1,"aceita"),incident(2,"aceita")];
-    const history=Array.from({length:48},(_,i)=>incident(i+3,"concluida"));
-    const separate=Array.from({length:50},(_,i)=>incident(i+100,"aceita"));
-    const result=await loadVerifiedTeamSnapshot(teamId,reader(page([...missing,...history],100),{
-      aceita:page(separate,52)
+    const history=Array.from({length:98},(_,i)=>incident(i+3,"concluida"));
+    const separate=Array.from({length:100},(_,i)=>incident(i+200,"aceita"));
+    const result=await loadVerifiedTeamSnapshot(teamId,reader(page([...missing,...history],200),{
+      aceita:page(separate,102)
     }));
-    expect(result.activeCount).toBe(52);
-    expect(result.rows).toHaveLength(100);
+    expect(result.activeCount).toBe(102);
+    expect(result.rows).toHaveLength(200);
   });
 });
 

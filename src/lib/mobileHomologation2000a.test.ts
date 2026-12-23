@@ -87,7 +87,7 @@ describe("Homologation C: 200 cross-page operational snapshot and conflict cases
   it.each(snapshotCases)("$label",async({mode,historyCount})=>{
     const oldRows=Array.from({length:historyCount},(_,i)=>incident(1000+i,"concluida"));
     const current=incident(9000,"aceita");
-    const mainRows=[...oldRows,current].slice(0,50);
+    const mainRows=[...oldRows,current].slice(0,100);
     if(mode==="foreign-main")mainRows[0]={incident:{...mainRows[0].incident,assignedTeamId:8}};
     if(mode==="short-main")mainRows.pop();
     const main={rows:mainRows,total:historyCount+1};
@@ -119,7 +119,7 @@ describe("Homologation C: 200 cross-page operational snapshot and conflict cases
     expect(snapshot.activeCount).toBe(1);
     expect(snapshot.rows.some(r=>r.incident.id===9000)).toBe(true);
     expect(snapshot.rows.filter(r=>r.incident.id===9000)).toHaveLength(1);
-    if(historyCount>=50)expect(snapshot.rows[0].incident.id).toBe(9000);
+    if(historyCount>=100)expect(snapshot.rows[0].incident.id).toBe(9000);
   });
 });
 
