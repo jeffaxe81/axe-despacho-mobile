@@ -34,6 +34,7 @@ function networkAvailable() {
   return typeof navigator==="undefined" ? true : navigator.onLine;
 }
 export default function App() {
+  const [fieldScreen,setFieldScreen]=useState<"menu"|"incidents"|"attendance"|"gps"|"settings">("menu");
   const [user,setUser]=useState<FieldUser|null>(null);
   const [tenant,setTenant]=useState<TenantSelection|null>(null);
   const [orgId,setOrgId]=useState<number|null>(null);
@@ -88,6 +89,11 @@ export default function App() {
   const canField=isFieldUser(user,access,orgId) &&
     Array.isArray(tenant?.organizations) &&
     tenant.organizations.some(org=>org.id===orgId);
+  useEffect(()=>{setFieldScreen("menu");},[user?.id,orgId,canField,logoutPending]);
+  function navigateField(screen:typeof fieldScreen){
+    setFieldScreen(screen);
+    document.getElementById("main-content")?.focus();
+  }
   const active=activeAssigned(rows);
   // Global active counts come from status-filtered reads, NOT only the first page.
   const conflict=activeCount>1;
@@ -595,8 +601,12 @@ export default function App() {
       {user&&tenant&&tenant.organizations.length===0&&<p className="notice warning">Nenhuma organização autorizada para a conta. Solicite acesso à central.</p>}
       {fieldProblem&&<p className="notice warning">Este aplicativo é exclusivo do agente ativo vinculado a uma equipe e com permissões de consulta/transição. Confirme o perfil e o escopo na central.</p>}
       {canField&&<p className={"notice "+(recentlyVerified&&!mustValidate?"":"warning")} role="status">{timeSinceVerification(lastVerifiedAt,clock)} · Atualização automática a cada 15 segundos com aplicativo ativo. {totalOccurrences>rows.length?`Exibindo ${rows.length} de ${totalOccurrences} registros. Consulte a central para os demais.`:""}</p>}
-      {canField&&<div className="field-grid">
-        <section className="panel">
+      {canField&&!logoutPending&&<nav aria-label="Menu operacional" className="panel">
+        <div className="button-grid">{([["menu","Menu"],["incidents","Ocorrências"],["attendance","Atendimento"],["gps","Geolocalização"],["settings","Configurações"]] as const).map(([screen,label])=><button key={screen} type="button" className={fieldScreen===screen?"primary":"secondary"} aria-current={fieldScreen===screen?"page":undefined} style={{minHeight:48}} onClick={()=>navigateField(screen)}>{label}</button>)}</div>
+      </nav>}
+      {canField&&!logoutPending&&fieldScreen==="menu"&&<section className="panel"><h2>Menu principal</h2><p>Selecione uma área operacional acima. O compartilhamento GPS, quando autorizado, continua enquanto o aplicativo estiver ativo.</p></section>}
+      {canField&&!logoutPending&&fieldScreen!=="menu"&&<div className="field-column">
+        <section className="panel" hidden={fieldScreen!=="incidents"}>
           <div className="section-head"><div><h2>Ocorrências atribuídas</h2><p>{totalOccurrences} ocorrência(s) da equipe</p></div><button className="secondary" type="button" onClick={refresh} disabled={!online||working||!foreground}>{working?"Atualizando...":"Atualizar"}</button></div>
           {(mustValidate||!recentlyVerified)&&<p className="notice warning">Atribuições sem confirmação recente. Ações e GPS bloqueados até nova consulta à central.</p>}
           {conflict&&<p className="notice danger">Conflito: {activeCount} ocorrências ativas encontradas na equipe, inclusive fora da primeira página. Ações e localização bloqueadas.</p>}
@@ -621,14 +631,14 @@ export default function App() {
             onClick={event=>{if(event.detail===0)assignmentSearchRef.current?.focus();setIncidentQuery("");setIncidentView("all");setSelectedId(null);}}>
             Limpar filtros
           </button>}
-          <div className="assignment-list">{visibleRows.map(({incident})=><button key={incident.id} type="button" className={"incident-card "+(selected?.incident.id===incident.id?"selected":"")} aria-pressed={selected?.incident.id===incident.id} aria-label={`Abrir ocorrência ${incident.code}, categoria ${incident.category}, prioridade ${incident.priority}, situação ${statusLabels[incident.status]}`} onClick={()=>{setSelectedId(incident.id);setDraft(null);}}>
+          <div className="assignment-list">{visibleRows.map(({incident})=><button key={incident.id} type="button" className={"incident-card "+(selected?.incident.id===incident.id?"selected":"")} aria-pressed={selected?.incident.id===incident.id} aria-label={`Abrir ocorrência ${incident.code}, categoria ${incident.category}, prioridade ${incident.priority}, situação ${statusLabels[incident.status]}`} onClick={()=>{setSelectedId(incident.id);setDraft(null);navigateField("attendance");}}>
             <span className="incident-heading"><strong>{incident.code}</strong><span className="priority">{incident.priority}</span></span>
             <span className="incident-category">{incident.category}</span><span className="incident-status">{statusLabels[incident.status]}</span>
           </button>)}</div>
           {!visibleRows.length&&!mustValidate&&<p className="empty">{rows.length>0?"Nenhum registro corresponde aos filtros. Limpe a busca para consultar os demais itens carregados.":"Nenhuma ocorrência atribuída a esta equipe."}</p>}
         </section>
         <div className="field-column">
-          <section className="panel">
+          <section className="panel" hidden={fieldScreen!=="attendance"}>
             <div className="section-head"><h2>Atendimento</h2>{selected&&<span className="pill">{selected.incident.code}</span>}</div>
             {selected?<>
               <h3>{selected.incident.category}</h3><p className="detail"><strong>Prioridade:</strong> {selected.incident.priority} · {statusLabels[selected.incident.status]}</p>
@@ -641,7 +651,7 @@ export default function App() {
               </>}
             </>:<p className="empty">Selecione uma ocorrência para consultar detalhes.</p>}
           </section>
-          <section className="panel">
+          <section className="panel" hidden={fieldScreen!=="gps"}>
             <div className="section-head"><h2>Localização da equipe</h2><span className="pill">GPS</span></div>
             <p className="hint">O GPS é compartilhado somente quando houver exatamente uma ocorrência ativa, após seu comando. O mapa da central marca posições desatualizadas.</p>
             <label className="toggle"><input type="checkbox" checked={sharing&&controlsEnabled} disabled={!controlsEnabled||active.length!==1} onChange={e=>{if(!e.target.checked)location.discardPending();setSharing(e.target.checked);}}/>Compartilhar localização enquanto o aplicativo estiver ativo</label>
@@ -658,7 +668,7 @@ export default function App() {
             <p className={"location-message "+(location.status==="error"?"error":"")} role="status">{sharing?location.message||"Aguardando posição...":"Compartilhamento desativado."}</p>
             <p className="hint">Segundo plano com tela bloqueada requer serviço nativo homologado, permissões e notificação persistente. Não está ativo na versão atual.</p>
           </section>
-          <section className="panel">
+          <section className="panel" hidden={fieldScreen!=="settings"}>
             <div className="section-head"><h2>Persistência opcional</h2><span className="pill">15 min</span></div>
             <p className="hint">Salva só código, categoria e estado; nunca coordenadas, descrição, endereço, credenciais ou anexos. Não autoriza operação sem rede.</p>
             <label className="toggle"><input type="checkbox" checked={persistOnDevice} onChange={e=>togglePersistence(e.target.checked)}/>Manter resumo após fechar a aba</label>
