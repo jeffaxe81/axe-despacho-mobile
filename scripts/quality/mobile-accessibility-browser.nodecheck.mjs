@@ -112,22 +112,29 @@ test("Mobile #32: actual PWA contrast, reflow and keyboard skip link", {timeout:
         const bg=e.matches(".primary")?css.backgroundColor:getComputedStyle(e.closest(".overview-item")).backgroundColor;
         return {text:e.textContent,ratio:ratio(css.color,bg)};
       });
+      const fields=[...document.querySelectorAll(".login-form input:enabled,.organization select:enabled,.note-label textarea:enabled,.assignment-filters input:enabled,.assignment-filters select:enabled")].map(e=>{
+        const css=getComputedStyle(e);
+        const surface=getComputedStyle(e.closest(".panel")).backgroundColor;
+        return {field:e.id||e.type,inner:ratio(css.borderTopColor,css.backgroundColor),outer:ratio(css.borderTopColor,surface)};
+      });
       const overflow=[...document.querySelectorAll(".overview-item small,.section-head .pill,.incident-heading strong")]
         .filter(e=>e.scrollWidth>e.clientWidth+1).map(e=>({text:e.textContent,width:e.clientWidth,scroll:e.scrollWidth}));
       const wide=[...document.querySelectorAll("*")].filter(e=>e.scrollWidth>innerWidth+1).slice(0,12)
         .map(e=>({tag:e.tagName,cls:e.className?.toString?.()||"",id:e.id||"",scroll:e.scrollWidth,client:e.clientWidth}));
-      return {width:innerWidth,root:document.documentElement.scrollWidth,contrasts,overflow,wide};
+      return {width:innerWidth,root:document.documentElement.scrollWidth,contrasts,fields,overflow,wide};
     }.toString()+")()");
     const check=(m,label)=>{
       if(m.root>m.width+1)defects.push(label+" horizontal overflow "+m.root+"/"+m.width+" "+JSON.stringify(m.wide));
       for(const e of m.overflow)defects.push(label+" clipped "+e.text);
       for(const e of m.contrasts)if(e.ratio<4.5)defects.push(label+" contrast "+e.text+" "+e.ratio.toFixed(2));
+      for(const e of m.fields)if(e.inner<3||e.outer<3)defects.push(label+" field boundary "+e.field+" "+e.inner.toFixed(2)+"/"+e.outer.toFixed(2));
     };
     await send("Page.navigate",{url:origin+"/"});
     await waitFor("Boolean(document.querySelector('.login-form .primary:enabled') && document.querySelector('.overview-item small'))");
     await viewport(320);
     const login=await measure();
     assert.ok(login.contrasts.some(x=>x.text==="Entrar"),"Enabled login CTA absent");
+    assert.ok(login.fields.some(x=>x.field==="text")&&login.fields.some(x=>x.field==="password"),"Enabled login fields absent");
     check(login,"login 320px");
     // Real keyboard input, not programmatic click or forced focus.
     for(const type of ["keyDown","keyUp"])await send("Input.dispatchKeyEvent",{type,key:"Tab",code:"Tab",windowsVirtualKeyCode:9});
@@ -155,6 +162,7 @@ test("Mobile #32: actual PWA contrast, reflow and keyboard skip link", {timeout:
       const m=await measure();
       assert.equal(m.width,width);
       assert.ok(m.contrasts.length>=8,"Operational summary not rendered");
+      assert.ok(["organization","assignment-search","assignment-view"].every(id=>m.fields.some(x=>x.field===id)),"Enabled organization and filter fields absent");
       check(m,"field "+width+"px");
       const safe=await evaluate("document.querySelector('.field-column input[type=checkbox]').disabled && document.querySelectorAll('.incident-card[aria-pressed=true]').length===1");
       assert.equal(safe,true,"Fixture conflict must keep GPS disabled and selection exposed");

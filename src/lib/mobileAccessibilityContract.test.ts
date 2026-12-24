@@ -145,6 +145,15 @@ describe("Mobile field palette contrast (#32)",()=>{
     for(const [label,text,surface] of pairs)expect(ratio(text,surface),label).toBeGreaterThanOrEqual(4.5);
   });
 
+  it("keeps enabled form field boundaries distinguishable from their surfaces (#32)",()=>{
+    for(const selector of [".organization select",".login-form input",".note-label textarea",".assignment-filters input",".assignment-filters select"]){
+      const border=declaration(selector,"border").match(/#[\da-f]{3,6}\b/i)?.[0];
+      if(!border)throw new Error("Missing solid field border: "+selector);
+      expect(ratio(border,background(selector)),selector+" inner surface").toBeGreaterThanOrEqual(3);
+      expect(ratio(border,background(".panel")),selector+" panel surface").toBeGreaterThanOrEqual(3);
+    }
+  });
+
   it("keeps signature guidance readable on the tinted demonstration panel",()=>{
     expect(ratio(color(".hint"),background(".demo-signature-report")),"signature guidance").toBeGreaterThanOrEqual(4.5);
   });
