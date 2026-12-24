@@ -71,6 +71,16 @@ describe("Mobile field accessible controls and status",()=>{
     expect(overview).not.toContain("white-space:nowrap");
   });
 
+  it("keeps GPS recovery controls accessible without weakening authorization (#32/#266)",()=>{
+    const recovery=app.split("{location.pendingRecovery&&")[1]?.split("<Suspense")[0]??"";
+    expect(recovery).toContain('<p role="status">Há um envio GPS sem confirmação');
+    expect(recovery).toContain('<div className="button-grid" role="group" aria-label="Recuperação do envio GPS">');
+    expect(recovery).toContain('<button className="primary" type="button" disabled={!canSendGPS||!location.watchReady} onClick={location.retryPending}>');
+    expect(recovery).toContain('<button className="secondary" type="button" onClick={location.discardPending}>');
+    expect(recovery).not.toContain('<div role="status"');
+    expect(css).toContain('.primary,.secondary{min-height:44px;');
+  });
+
   it("respects reduced motion and keyboard visibility",()=>{
     expect(css).toContain("@media(prefers-reduced-motion:reduce)");
     expect(css).toContain(":focus-visible");
