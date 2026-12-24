@@ -136,3 +136,18 @@ body{background:#edf3f5;color:var(--ink)}
 .overview-item small{color:#526b79;font-size:11px;line-height:1.4;overflow-wrap:anywhere;white-space:normal}
 @media(max-width:720px){.overview-strip{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:380px){.overview-strip{gap:8px}.overview-item{padding:11px}.overview-value{font-size:17px}}
+
+/* Issue #59: field navigation, scalable text and touch ergonomics. */
+[hidden]{display:none!important}
+.field-navigation-status{margin:1rem 0;padding:1rem;background:#fff;border:1px solid #648590;border-radius:1rem;color:#17324b}
+.field-navigation-status h2{font-size:1.125rem;margin:0;scroll-margin-top:8rem}
+.field-navigation-status h2:focus{outline:3px solid #057e89;outline-offset:4px}
+.field-gps-status{font-size:1rem;line-height:1.5;color:#17324b;background:#e8f7ee;padding:.75rem;border-radius:.5rem}
+.field-back{width:100%;min-height:48px}
+.app-shell button,.app-shell select,.app-shell input:not([type=checkbox]),.help-details>.help-summary{min-height:48px}
+.toggle,.help-step{min-height:48px;padding-block:.5rem}
+.primary,.secondary,.link-button,.incident-category,.note-label,.assignment-filters label,.assignment-filters input,.assignment-filters select{font-size:1rem;line-height:1.5;overflow-wrap:anywhere}
+.hint,.detail,.notice,.incident-status,.section-head p,.operational-banner{font-size:.9375rem;line-height:1.6}
+.assignment-filters input,.assignment-filters select{height:auto}
+.section-head,.header-actions,.topbar{flex-wrap:wrap}
+@media(max-width:800px){.topbar{position:static}.field-navigation-status h2{scroll-margin-top:1rem}}
