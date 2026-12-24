@@ -63,6 +63,15 @@ describe("Mobile field accessible controls and status",()=>{
     expect(app).not.toContain("requestAnimationFrame(()=>assignmentSearchRef.current?.focus())");
   });
 
+  it("returns focus to the first help step before disabling a keyboard-activated reset (#32)",()=>{
+    const help=readFileSync("src/components/HelpCenter.tsx","utf8");
+    expect(help).toContain("ref={index===0?firstStepRef:undefined}");
+    const reset=help.split('className="secondary help-reset"')[1]?.split("Reiniciar esta trilha")[0]??"";
+    expect(reset).toContain("disabled={completed.length===0}");
+    expect(reset).toContain("if(event.detail===0)firstStepRef.current?.focus();");
+    expect(reset.indexOf("firstStepRef.current?.focus()")).toBeLessThan(reset.indexOf("setChecked("));
+  });
+
   it("keeps operational overview details readable instead of clipping them on narrow screens (#32)",()=>{
     const overview=css.match(/\.overview-item small\{([^}]*)\}/)?.[1] ?? "";
     expect(overview).toContain("white-space:normal");
