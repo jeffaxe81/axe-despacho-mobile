@@ -113,3 +113,7 @@ Avanço concorrente posterior ao teste: Mobile `28d40d63f73e64d2ac824f492deea3c8
 
 
 CI update: [Mobile quality 51464845660/job 159039066350](https://github.com/jeffaxe81/axe-despacho-mobile/actions/runs/51464845660/job/159039066350) **SUCCESS** for `756775c` (reflow correction). Android 51464845635 remains PENDING. This confirms automated quality only; TalkBack/device/acceptance gates remain open.
+
+
+## Atualização Android — Mobile #32
+[Workflow Android 51464845635](https://github.com/jeffaxe81/axe-despacho-mobile/actions/runs/51464845635) **SUCCESS**: APK debug e emuladores API 34/35/36 concluídos com jobs 159040750328, 159042297606, 159042297572 e 159042297605. Homologação automatizada de laboratório confirmada para o candidato `756775c`; não equivale a TalkBack físico, VoiceOver, aceite humano ou produção.
