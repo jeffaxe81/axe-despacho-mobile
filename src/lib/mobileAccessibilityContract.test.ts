@@ -36,6 +36,13 @@ describe("Mobile field accessible controls and status",()=>{
     expect(demo).toContain('className={"incident-card "+(selected.id===i.id?"selected":"")} type="button" key={i.id} aria-pressed={selected.id===i.id}');
   });
 
+  it("gives the signature canvas an explicit accessible name and instructions (#32)",()=>{
+    const demo=readFileSync("src/components/TouchSignaturePad.tsx","utf8");
+    expect(demo).toContain('role="img"');
+    expect(demo).toContain('aria-describedby="touch-signature-help"');
+    expect(demo).toContain('id="touch-signature-help"');
+  });
+
   it("announces online state and operational restrictions",()=>{
     expect(app).toContain('role="status" aria-live="polite"');
     expect(app).toContain('aria-atomic="true"');
