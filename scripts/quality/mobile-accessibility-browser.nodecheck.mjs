@@ -114,10 +114,12 @@ test("Mobile #32: actual PWA contrast, reflow and keyboard skip link", {timeout:
       });
       const overflow=[...document.querySelectorAll(".overview-item small,.section-head .pill,.incident-heading strong")]
         .filter(e=>e.scrollWidth>e.clientWidth+1).map(e=>({text:e.textContent,width:e.clientWidth,scroll:e.scrollWidth}));
-      return {width:innerWidth,root:document.documentElement.scrollWidth,contrasts,overflow};
+      const wide=[...document.querySelectorAll("*")].filter(e=>e.scrollWidth>innerWidth+1).slice(0,12)
+        .map(e=>({tag:e.tagName,cls:e.className?.toString?.()||"",id:e.id||"",scroll:e.scrollWidth,client:e.clientWidth}));
+      return {width:innerWidth,root:document.documentElement.scrollWidth,contrasts,overflow,wide};
     }.toString()+")()");
     const check=(m,label)=>{
-      if(m.root>m.width+1)defects.push(label+" horizontal overflow "+m.root+"/"+m.width);
+      if(m.root>m.width+1)defects.push(label+" horizontal overflow "+m.root+"/"+m.width+" "+JSON.stringify(m.wide));
       for(const e of m.overflow)defects.push(label+" clipped "+e.text);
       for(const e of m.contrasts)if(e.ratio<4.5)defects.push(label+" contrast "+e.text+" "+e.ratio.toFixed(2));
     };
