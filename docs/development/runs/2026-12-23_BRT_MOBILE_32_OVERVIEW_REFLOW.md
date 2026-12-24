@@ -26,3 +26,7 @@ A issue continua aberta para TalkBack em aparelho físico, teclado/zoom/fontes a
 ## Atualização de CI
 
 [Mobile quality 51464845660/job 159039066350](https://github.com/jeffaxe81/axe-despacho-mobile/actions/runs/51464845660/job/159039066350) **SUCCESS** no candidato `756775c`. Android 51464845635 permanece PENDING na consulta. A qualidade automatizada não substitui TalkBack, teste físico ou aceite humano.
+
+## Homologação Android automatizada
+
+[Android workflow 51464845635](https://github.com/jeffaxe81/axe-despacho-mobile/actions/runs/51464845635) **SUCCESS**, com quatro jobs: APK debug `159040750328` e smoke real em Android API 34 `159042297606`, API 35 `159042297572` e API 36 `159042297605`. Todos concluíram as etapas de instalação, ciclo de vida, segurança e evidência E2E da Central. Esta é homologação automatizada de laboratório; não comprova TalkBack em aparelho físico, VoiceOver, aceite humano ou produção.
