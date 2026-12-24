@@ -173,3 +173,25 @@ describe("Mobile field palette contrast (#32)",()=>{
     expect(ratio(declaration(".topbar .link-button:focus-visible","outline-color"),"#17324b")).toBeGreaterThanOrEqual(3);
   });
 });
+
+
+describe("Issue #59 modular navigation accessibility contracts",()=>{
+  const app=readFileSync("src/App.tsx","utf8");
+  const css=readFileSync("src/styles.css","utf8");
+  it("focuses the committed screen heading and exposes the active navigation item",()=>{
+    expect(app).toContain('ref={fieldHeadingRef} tabIndex={-1}');
+    expect(app).toContain('fieldHeadingRef.current?.focus()');
+    expect(app).toContain('aria-current={fieldScreen===screen?"page":undefined}');
+  });
+  it("keeps inactive panels hidden and exposes GPS authorization outside the GPS screen",()=>{
+    expect(css).toContain('[hidden]{display:none!important}');
+    expect(app).toContain('hidden={fieldScreen!=="gps"}');
+    expect(app).toContain('canSendGPS?"GPS: compartilhamento autorizado"');
+    expect(app).toContain('canField&&!logoutPending&&<section className="field-navigation-status"');
+  });
+  it("provides a return control and scalable touch targets",()=>{
+    expect(app).toContain('className="secondary field-back"');
+    expect(css).toContain('.field-back{width:100%;min-height:48px}');
+    expect(css).toContain('font-size:1rem;line-height:1.5');
+  });
+});
