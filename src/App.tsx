@@ -645,10 +645,12 @@ export default function App() {
             <div className="section-head"><h2>Localização da equipe</h2><span className="pill">GPS</span></div>
             <p className="hint">O GPS é compartilhado somente quando houver exatamente uma ocorrência ativa, após seu comando. O mapa da central marca posições desatualizadas.</p>
             <label className="toggle"><input type="checkbox" checked={sharing&&controlsEnabled} disabled={!controlsEnabled||active.length!==1} onChange={e=>{if(!e.target.checked)location.discardPending();setSharing(e.target.checked);}}/>Compartilhar localização enquanto o aplicativo estiver ativo</label>
-            {location.pendingRecovery&&<div role="status" className="location-message">
-              <p>Há um envio GPS sem confirmação, válido por até 30 segundos. Valide a central e reative o compartilhamento antes de tentar novamente.</p>
-              <button type="button" disabled={!canSendGPS||!location.watchReady} onClick={location.retryPending}>Confirmar nova tentativa</button>{" "}
-              <button type="button" onClick={location.discardPending}>Descartar</button>
+            {location.pendingRecovery&&<div className="location-message">
+              <p role="status">Há um envio GPS sem confirmação, válido por até 30 segundos. Valide a central e reative o compartilhamento antes de tentar novamente.</p>
+              <div className="button-grid" role="group" aria-label="Recuperação do envio GPS">
+                <button className="primary" type="button" disabled={!canSendGPS||!location.watchReady} onClick={location.retryPending}>Confirmar nova tentativa</button>
+                <button className="secondary" type="button" onClick={location.discardPending}>Descartar</button>
+              </div>
             </div>}
             <Suspense fallback={<p role="status">Carregando…</p>}><GpsPrecisionMonitor active={canSendGPS} accuracyMeters={location.accuracyMeters}
               measuredAt={location.measuredAt} now={clock}/></Suspense>
