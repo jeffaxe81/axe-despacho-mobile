@@ -50,6 +50,7 @@ export default function App() {
     try { return hasPendingLogout(window.localStorage); }
     catch { return true; } // refuse a session when logout state is unreadable
   });
+  const [restoreLoginHeading,setRestoreLoginHeading]=useState(false);
   const [lastVerifiedAt,setLastVerifiedAt]=useState<number|null>(null);
   // Bind the timestamp and rendered incidents to the epoch which actually
   // verified them. A fresh epoch created by a network/scope event is not a
@@ -140,9 +141,7 @@ export default function App() {
     setIncidentQuery("");setIncidentView("all");
     clearFieldSession();
     setMessage(reason);
-    if(restoreLoginFocus)window.setTimeout(()=>{
-      document.querySelector<HTMLElement>(".login-panel h2")?.focus();
-    },0);
+    if(restoreLoginFocus)setRestoreLoginHeading(true);
   },[sessionEpoch]);
 
   const onLocationAccessRevoked=useCallback(()=>{
@@ -352,6 +351,13 @@ export default function App() {
       window.clearInterval(timer);
     };
   },[canField,orgId,online,foreground,native,user?.id,user?.teamId,working,refreshSequence,revokeLocalAccess,sessionEpoch,discardOfflineSummary]);
+  useEffect(()=>{
+    if(!restoreLoginHeading || loading || user)return;
+    const heading=document.querySelector<HTMLElement>(".login-panel h2");
+    if(!heading)return;
+    heading.focus();
+    setRestoreLoginHeading(false);
+  },[restoreLoginHeading,loading,user]);
   useEffect(()=>{setDraft(previous=>previous?.key===draftKey?previous:null);},[draftKey]);
   useEffect(()=>{
     if(savedUntil===null)return;
