@@ -34,7 +34,7 @@ function networkAvailable() {
   return typeof navigator==="undefined" ? true : navigator.onLine;
 }
 export default function App() {
-  const [fieldScreen,setFieldScreen]=useState<"menu"|"incidents"|"attendance"|"gps"|"settings">("menu");
+  const [fieldScreen,setFieldScreen]=useState<"menu"|"incidents"|"attendance"|"gps"|"settings"|"notes"|"history"|"help">("menu");
   const [user,setUser]=useState<FieldUser|null>(null);
   const [tenant,setTenant]=useState<TenantSelection|null>(null);
   const [orgId,setOrgId]=useState<number|null>(null);
@@ -566,7 +566,7 @@ export default function App() {
         role="status" aria-live="polite" aria-atomic="true">
         <strong>Situação operacional</strong> <span>{operationState.message}</span>
       </p>}
-      <Suspense fallback={<p role="status">Carregando…</p>}><HelpCenter environment={native?"android":"web"} /></Suspense>
+      {(!canField||fieldScreen==="help")&&<Suspense fallback={<p role="status">Carregando…</p>}><HelpCenter environment={native?"android":"web"} /></Suspense>}
       {!online&&<p className="notice warning" role="alert">Sem rede. Nenhuma alteração de status ou transmissão de GPS será iniciada. O resumo temporário só pode ser consultado após autenticação válida.</p>}
       {native&&<p className="notice warning" role="status">Prévia Android de homologação: a interface nativa está disponível, porém o login operacional e o GPS em segundo plano ainda exigem integração segura na central. Nenhuma senha será solicitada nesta versão nativa.</p>}
       {!foreground&&<p className="notice warning" role="status">O aplicativo foi colocado em segundo plano. O envio de GPS foi desligado e as ocorrências devem ser revalidadas ao retornar.</p>}
@@ -602,7 +602,7 @@ export default function App() {
       {fieldProblem&&<p className="notice warning">Este aplicativo é exclusivo do agente ativo vinculado a uma equipe e com permissões de consulta/transição. Confirme o perfil e o escopo na central.</p>}
       {canField&&<p className={"notice "+(recentlyVerified&&!mustValidate?"":"warning")} role="status">{timeSinceVerification(lastVerifiedAt,clock)} · Atualização automática a cada 15 segundos com aplicativo ativo. {totalOccurrences>rows.length?`Exibindo ${rows.length} de ${totalOccurrences} registros. Consulte a central para os demais.`:""}</p>}
       {canField&&!logoutPending&&<nav aria-label="Menu operacional" className="panel">
-        <div className="button-grid">{([["menu","Menu"],["incidents","Ocorrências"],["attendance","Atendimento"],["gps","Geolocalização"],["settings","Configurações"]] as const).map(([screen,label])=><button key={screen} type="button" className={fieldScreen===screen?"primary":"secondary"} aria-current={fieldScreen===screen?"page":undefined} style={{minHeight:48}} onClick={()=>navigateField(screen)}>{label}</button>)}</div>
+        <div className="button-grid">{([["menu","Menu"],["incidents","Ocorrências"],["attendance","Atendimento"],["gps","Geolocalização"],["notes","Anotações"],["history","Histórico"],["settings","Configurações"],["help","Ajuda"]] as const).map(([screen,label])=><button key={screen} type="button" className={fieldScreen===screen?"primary":"secondary"} aria-current={fieldScreen===screen?"page":undefined} style={{minHeight:48}} onClick={()=>navigateField(screen)}>{label}</button>)}</div>
       </nav>}
       {canField&&!logoutPending&&fieldScreen==="menu"&&<section className="panel"><h2>Menu principal</h2><p>Selecione uma área operacional acima. O compartilhamento GPS, quando autorizado, continua enquanto o aplicativo estiver ativo.</p></section>}
       {canField&&!logoutPending&&fieldScreen!=="menu"&&<div className="field-column">
@@ -646,10 +646,25 @@ export default function App() {
               <p className="detail description">{selected.incident.description}</p>
               {selected.incident.status==="despachada"&&<div className="button-grid"><button className="primary" disabled={!controlsEnabled||selected.incident.statusRevision===undefined} onClick={()=>void command(()=>api.respond(orgId!,selected.incident.id,true,selected.incident.statusRevision))}>Aceitar despacho</button><button className="secondary" disabled={!controlsEnabled||selected.incident.statusRevision===undefined} onClick={()=>{if(window.confirm("Confirma recusar o despacho real?"))void command(()=>api.respond(orgId!,selected.incident.id,false,selected.incident.statusRevision));}}>Recusar</button></div>}
               {["aceita","em_atendimento","pausada"].includes(selected.incident.status)&&<>
-                <label className="note-label">Registro da ocorrência<textarea value={note} disabled={!draftKey||working} onChange={e=>setDraft(draftKey?{key:draftKey,text:e.target.value}:null)} maxLength={1000} placeholder="Descreva a ação (mínimo 3 caracteres)" rows={3}/></label>
+                <p className="hint">Etapa: {selected.incident.status==="aceita"?"Iniciar atendimento":selected.incident.status==="pausada"?"Retomar atendimento":"Registrar evolução ou concluir"}. Preencha a anotação antes de confirmar.</p>
+                <button type="button" className="secondary" style={{minHeight:48}} onClick={()=>navigateField("notes")}>Editar anotação ({note.trim().length} caracteres)</button>
                 <div className="button-grid">{(selected.incident.status==="aceita"?["em_atendimento"]:selected.incident.status==="pausada"?["em_atendimento"]:["pausada",...(access?.permissions.includes("occurrences.close")?["concluida"]:[])]).map(next=><button className={next==="concluida"?"primary":"secondary"} key={next} type="button" disabled={!controlsEnabled||selected.incident.statusRevision===undefined||note.trim().length<3} onClick={()=>{if(next!=="concluida"||window.confirm("Confirma concluir a ocorrência real?"))void command(()=>api.transition(orgId!,selected.incident.id,selected.incident.status,next as IncidentStatus,note,selected.incident.statusRevision));}}>{next==="em_atendimento"?"Iniciar/Retomar":next==="pausada"?"Pausar":"Concluir"}</button>)}</div>
               </>}
             </>:<p className="empty">Selecione uma ocorrência para consultar detalhes.</p>}
+          </section>
+          <section className="panel" hidden={fieldScreen!=="notes"}>
+            <h2>Anotações da ocorrência</h2>
+            {selected&&["aceita","em_atendimento","pausada"].includes(selected.incident.status)?<>
+              <p className="hint">{selected.incident.code} · Rascunho local, enviado somente ao confirmar uma transição no atendimento.</p>
+                <label className="note-label">Registro da ocorrência<textarea value={note} disabled={!draftKey||working} onChange={e=>setDraft(draftKey?{key:draftKey,text:e.target.value}:null)} maxLength={1000} placeholder="Descreva a ação (mínimo 3 caracteres)" rows={3}/></label>
+              <button type="button" className="primary" style={{minHeight:48}} onClick={()=>navigateField("attendance")}>Voltar ao atendimento</button>
+            </>:<p className="empty">Selecione uma ocorrência em atendimento para registrar uma anotação.</p>}
+          </section>
+          <section className="panel" hidden={fieldScreen!=="history"}>
+            <h2>Histórico de ocorrências</h2>
+            <p className="hint">Somente ocorrências concluídas ou canceladas no conjunto autorizado atualmente carregado. Não representa o histórico completo da central.</p>
+            {rows.filter(({incident})=>["concluida","cancelada"].includes(incident.status)).map(({incident})=><p key={incident.id}>{incident.code} · {incident.category} · {statusLabels[incident.status]}</p>)}
+            {!rows.some(({incident})=>["concluida","cancelada"].includes(incident.status))&&<p className="empty">Nenhum registro finalizado carregado.</p>}
           </section>
           <section className="panel" hidden={fieldScreen!=="gps"}>
             <div className="section-head"><h2>Localização da equipe</h2><span className="pill">GPS</span></div>
