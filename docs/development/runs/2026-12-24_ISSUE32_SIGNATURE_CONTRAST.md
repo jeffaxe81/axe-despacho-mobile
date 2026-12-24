@@ -14,3 +14,6 @@ Node 24, adaptador node:assert executando as funções e casos reais da suíte d
 - [Android 51485123716](https://github.com/jeffaxe81/axe-despacho-mobile/actions/runs/51485123716): PENDING.
 - Candidato anterior 13164e7: qualidade 51484342257 SUCCESS; Android 51484342322 CANCELLED, não classificá-lo como falha funcional. A nova matriz inclui os deltas anteriores mais as duas correções.
 Não disparar novo candidato sem necessidade para evitar cancelar a matriz. #32 segue aberta para homologação física TalkBack/VoiceOver, zoom e aceite humano. Produção NO_GO; sem merge/deploy.
+
+## Atualização da qualidade
+[Job 159106963387](https://github.com/jeffaxe81/axe-despacho-mobile/actions/runs/51485123793/job/159106963387) SUCCESS no SHA `310dc71d6b10325cc684e16c2dc600c3748dfecc`: 3.839/3.839 testes, 49/49 arquivos, 16/16 acessibilidade; TypeScript, web bundle, GPS Chromium e gate Chromium #32 SUCCESS. Os dois novos casos de paleta são numéricos/estruturais; o gate Chromium existente não representa avaliação específica da assinatura em aparelho. Android 51485123716 PENDING na coleta; não abrir novo candidato enquanto aguarda. Main confirmada e1cc373. NO_GO.
