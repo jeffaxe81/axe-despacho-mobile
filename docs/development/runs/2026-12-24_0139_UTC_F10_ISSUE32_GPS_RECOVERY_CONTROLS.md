@@ -16,3 +16,6 @@ Data UTC: 2026-12-24 01:39; repo: jeffaxe81/axe-despacho-mobile; branch: integra
 - [Qualidade 51484342257](https://github.com/jeffaxe81/axe-despacho-mobile/actions/runs/51484342257) QUEUED na coleta.
 - [Android 51484342322](https://github.com/jeffaxe81/axe-despacho-mobile/actions/runs/51484342322) PENDING na coleta.
 - Pendente: CI do candidato exato, verificação prática com TalkBack e fonte ampliada, aceite humano. Não atribuir a ele o PASS anterior. #32/#266 permanecem abertas; NO_GO. Sem merge/deploy; branch main preservada.
+
+## Atualização de CI
+[Job 159104390564](https://github.com/jeffaxe81/axe-despacho-mobile/actions/runs/51484342257/job/159104390564) SUCCESS no SHA de regressão: 49/49 arquivos, 3837/3837 testes, 14/14 acessibilidade, TypeScript, GPS sequence Chromium, readiness, web bundle e gate Chromium #32 (foco, revogação, contraste/reflow/teclado) aprovados. O teste novo é estrutural; o gate Chromium existente não mede especificamente a recuperação GPS. Android 51484342322 permanece PENDING. Main confirmada e1cc373, sem merge/deploy. NO_GO.
