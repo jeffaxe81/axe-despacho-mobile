@@ -156,3 +156,7 @@ CI update: [Mobile quality 51464845660/job 159039066350](https://github.com/jeff
 
 ## Atualização Android — Mobile #32
 [Workflow Android 51464845635](https://github.com/jeffaxe81/axe-despacho-mobile/actions/runs/51464845635) **SUCCESS**: APK debug e emuladores API 34/35/36 concluídos com jobs 159040750328, 159042297606, 159042297572 e 159042297605. Homologação automatizada de laboratório confirmada para o candidato `756775c`; não equivale a TalkBack físico, VoiceOver, aceite humano ou produção.
+
+
+## 2026-12-23 BRT — F10 #32/#266: controles de recuperação GPS
+[Registro](runs/2026-12-24_0139_UTC_F10_ISSUE32_GPS_RECOVERY_CONTROLS.md), correção `95c27570640e5c73efe42a7922101190f2605aeb`, regressão `13164e738cb2a01af2e40b02cb6bb0609f62d017`. Área mínima de toque de 44px herdada das classes primary/secondary, anúncio separado e grupo acessível; guarda de autorização e callbacks preservados. Nova asserção estrutural Node RED→GREEN; Chromium local sem binário. [Qualidade 51484342257](https://github.com/jeffaxe81/axe-despacho-mobile/actions/runs/51484342257) e [Android 51484342322](https://github.com/jeffaxe81/axe-despacho-mobile/actions/runs/51484342322) pendentes na coleta. Não repetir anteriores; conferir CI e homologação física. NO_GO.
