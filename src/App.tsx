@@ -259,6 +259,7 @@ export default function App() {
         catch{/* Fail closed in this tab even when storage is unavailable. */}
       }
       setLogoutPending(true);
+      setRestoreLoginHeading(true);
       revokeLocalAccess("Outra aba solicitou a saída. A sessão de campo foi bloqueada.");
     };
     window.addEventListener("storage",onFence);
@@ -566,7 +567,7 @@ export default function App() {
       {message&&<p className="notice" role="status">{message}</p>}
       {loading&&<p className="notice">Verificando sessão autenticada...</p>}
       {!loading&&logoutPending&&!native&&<section className="panel login-panel" role="alert">
-        <h2>Saída remota pendente</h2>
+        <h2 tabIndex={-1}>Saída remota pendente</h2>
         <p>O aplicativo bloqueou todas as operações porque o encerramento da sessão na central ainda não foi confirmado. A liberação exige uma nova comunicação HTTPS com o servidor.</p>
         <button className="primary" type="button" disabled={!online||working} onClick={()=>void bootstrap()}>Confirmar saída na central</button>
         <p className="hint">Não é necessário informar senha. Nenhuma operação será enviada enquanto o bloqueio estiver ativo.</p>
