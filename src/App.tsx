@@ -90,9 +90,18 @@ export default function App() {
     Array.isArray(tenant?.organizations) &&
     tenant.organizations.some(org=>org.id===orgId);
   useEffect(()=>{setFieldScreen("menu");},[user?.id,orgId,canField,logoutPending]);
+  const fieldFocusPending=useRef(false);
+  const fieldHeadingRef=useRef<HTMLHeadingElement>(null);
+  useEffect(()=>{
+    if(fieldFocusPending.current){
+      fieldFocusPending.current=false;
+      if(canField&&!logoutPending)fieldHeadingRef.current?.focus();
+    }
+  },[fieldScreen,canField,logoutPending]);
   function navigateField(screen:typeof fieldScreen){
+    if(screen===fieldScreen){fieldHeadingRef.current?.focus();return;}
+    fieldFocusPending.current=true;
     setFieldScreen(screen);
-    document.getElementById("main-content")?.focus();
   }
   const active=activeAssigned(rows);
   // Global active counts come from status-filtered reads, NOT only the first page.
@@ -132,7 +141,7 @@ export default function App() {
     // Restore keyboard focus to the login heading only when a protected
     // occurrence was focused; public help focus must remain undisturbed.
     const restoreLoginFocus=document.activeElement instanceof HTMLElement &&
-      document.activeElement.matches(".incident-card");
+      (document.activeElement.matches(".incident-card") || Boolean(document.activeElement.closest("[data-field-navigation]")));
     // Fence in-flight auth, incident reads and mutations before React renders.
     gpsIncidentBinding.current=null;
     sessionEpoch.revoke();
@@ -601,11 +610,16 @@ export default function App() {
       {user&&tenant&&tenant.organizations.length===0&&<p className="notice warning">Nenhuma organização autorizada para a conta. Solicite acesso à central.</p>}
       {fieldProblem&&<p className="notice warning">Este aplicativo é exclusivo do agente ativo vinculado a uma equipe e com permissões de consulta/transição. Confirme o perfil e o escopo na central.</p>}
       {canField&&<p className={"notice "+(recentlyVerified&&!mustValidate?"":"warning")} role="status">{timeSinceVerification(lastVerifiedAt,clock)} · Atualização automática a cada 15 segundos com aplicativo ativo. {totalOccurrences>rows.length?`Exibindo ${rows.length} de ${totalOccurrences} registros. Consulte a central para os demais.`:""}</p>}
-      {canField&&!logoutPending&&<nav aria-label="Menu operacional" className="panel">
+      {canField&&!logoutPending&&<nav aria-label="Menu operacional" className="panel" data-field-navigation>
         <div className="button-grid">{([["menu","Menu"],["incidents","Ocorrências"],["attendance","Atendimento"],["gps","Geolocalização"],["notes","Anotações"],["history","Histórico"],["settings","Configurações"],["help","Ajuda"]] as const).map(([screen,label])=><button key={screen} type="button" className={fieldScreen===screen?"primary":"secondary"} aria-current={fieldScreen===screen?"page":undefined} style={{minHeight:48}} onClick={()=>navigateField(screen)}>{label}</button>)}</div>
       </nav>}
+      {canField&&!logoutPending&&<section className="field-navigation-status" data-field-navigation>
+        <h2 ref={fieldHeadingRef} tabIndex={-1}>{({menu:"Menu principal",incidents:"Ocorrências",attendance:"Atendimento",gps:"Geolocalização",settings:"Configurações",notes:"Anotações",history:"Histórico",help:"Ajuda"})[fieldScreen]}</h2>
+        <p className="field-gps-status" role="status" aria-live="polite" aria-atomic="true">{canSendGPS?"GPS: compartilhamento autorizado":sharing?"GPS: compartilhamento bloqueado":"GPS: compartilhamento desativado"}</p>
+        {fieldScreen!=="menu"&&<button className="secondary field-back" type="button" onClick={()=>navigateField(fieldScreen==="notes"?"attendance":fieldScreen==="attendance"?"incidents":"menu")}>Voltar</button>}
+      </section>}
       {canField&&!logoutPending&&fieldScreen==="menu"&&<section className="panel"><h2>Menu principal</h2><p>Selecione uma área operacional acima. O compartilhamento GPS, quando autorizado, continua enquanto o aplicativo estiver ativo.</p></section>}
-      {canField&&!logoutPending&&fieldScreen!=="menu"&&<div className="field-column">
+      {canField&&!logoutPending&&fieldScreen!=="menu"&&<div className="field-column" data-field-navigation>
         <section className="panel" hidden={fieldScreen!=="incidents"}>
           <div className="section-head"><div><h2>Ocorrências atribuídas</h2><p>{totalOccurrences} ocorrência(s) da equipe</p></div><button className="secondary" type="button" onClick={refresh} disabled={!online||working||!foreground}>{working?"Atualizando...":"Atualizar"}</button></div>
           {(mustValidate||!recentlyVerified)&&<p className="notice warning">Atribuições sem confirmação recente. Ações e GPS bloqueados até nova consulta à central.</p>}
