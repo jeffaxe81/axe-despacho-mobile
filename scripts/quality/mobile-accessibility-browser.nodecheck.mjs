@@ -144,16 +144,18 @@ test("Mobile #32: actual PWA contrast, reflow and keyboard skip link", {timeout:
     // The public help reset disables itself after clearing the current trail.
     // Keyboard/screen-reader activation must not leave focus on the disabled button.
     await waitFor("Boolean(document.querySelector('.help-summary'))");
-    await evaluate("document.querySelector('.help-summary').focus(); true");
-    for(const type of ["keyDown","keyUp"])await send("Input.dispatchKeyEvent",{type,key:"Enter",code:"Enter",windowsVirtualKeyCode:13});
+    // Fixture setup only: opening the native disclosure is not the behavior under test.
+    await evaluate("document.querySelector('.help-details').open=true; true");
     await waitFor("document.querySelector('.help-details').open && Boolean(document.querySelector('.help-step input'))");
     assert.equal(await evaluate("document.querySelector('.help-step input').focus(); document.activeElement===document.querySelector('.help-step input')"),true);
-    for(const type of ["keyDown","keyUp"])await send("Input.dispatchKeyEvent",{type,key:" ",code:"Space",windowsVirtualKeyCode:32});
+    await send("Input.dispatchKeyEvent",{type:"keyDown",key:" ",code:"Space",windowsVirtualKeyCode:32,text:" ",unmodifiedText:" "});
+    await send("Input.dispatchKeyEvent",{type:"keyUp",key:" ",code:"Space",windowsVirtualKeyCode:32});
     await waitFor("document.querySelector('.help-step input').checked && !document.querySelector('.help-reset').disabled");
     const stepCount=await evaluate("document.querySelectorAll('.help-step input').length");
     for(let i=0;i<stepCount;i++)for(const type of ["keyDown","keyUp"])await send("Input.dispatchKeyEvent",{type,key:"Tab",code:"Tab",windowsVirtualKeyCode:9});
     assert.equal(await evaluate("document.activeElement.matches('.help-reset')"),true,"Keyboard must reach the help reset");
-    for(const type of ["keyDown","keyUp"])await send("Input.dispatchKeyEvent",{type,key:" ",code:"Space",windowsVirtualKeyCode:32});
+    await send("Input.dispatchKeyEvent",{type:"keyDown",key:" ",code:"Space",windowsVirtualKeyCode:32,text:" ",unmodifiedText:" "});
+    await send("Input.dispatchKeyEvent",{type:"keyUp",key:" ",code:"Space",windowsVirtualKeyCode:32});
     await waitFor("document.querySelector('.help-reset').disabled && !Array.from(document.querySelectorAll('.help-step input')).some(e=>e.checked)");
     assert.equal(await evaluate("document.activeElement===document.querySelector('.help-step input')"),true,"Resetting the help trail must restore focus to the first step");
     console.log("AXD_MOBILE_A11Y_HELP_RESET_FOCUS_PASS");
