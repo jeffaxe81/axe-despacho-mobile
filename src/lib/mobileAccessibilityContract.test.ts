@@ -51,6 +51,11 @@ describe("Mobile field accessible controls and status",()=>{
     expect(css).toContain("overflow-wrap:anywhere");
   });
 
+  it("restores filter focus only for keyboard activation (#32)",()=>{
+    expect(app).toContain("if(event.detail===0)assignmentSearchRef.current?.focus()");
+    expect(app).not.toContain("requestAnimationFrame(()=>assignmentSearchRef.current?.focus())");
+  });
+
   it("keeps operational overview details readable instead of clipping them on narrow screens (#32)",()=>{
     const overview=css.match(/\.overview-item small\{([^}]*)\}/)?.[1] ?? "";
     expect(overview).toContain("white-space:normal");
