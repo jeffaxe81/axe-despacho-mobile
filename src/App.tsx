@@ -122,6 +122,10 @@ export default function App() {
   // Revoking a session must erase incident details and all offline summaries,
   // not merely disable command buttons. No automatic write/retry is attempted.
   const revokeLocalAccess=useCallback((reason:string)=>{
+    // Restore keyboard focus to the login heading only when a protected
+    // occurrence was focused; public help focus must remain undisturbed.
+    const restoreLoginFocus=document.activeElement instanceof HTMLElement &&
+      document.activeElement.matches(".incident-card");
     // Fence in-flight auth, incident reads and mutations before React renders.
     gpsIncidentBinding.current=null;
     sessionEpoch.revoke();
@@ -136,6 +140,9 @@ export default function App() {
     setIncidentQuery("");setIncidentView("all");
     clearFieldSession();
     setMessage(reason);
+    if(restoreLoginFocus)window.setTimeout(()=>{
+      document.querySelector<HTMLElement>(".login-panel h2")?.focus();
+    },0);
   },[sessionEpoch]);
 
   const onLocationAccessRevoked=useCallback(()=>{
@@ -558,7 +565,7 @@ export default function App() {
         <button className="primary" type="button" disabled={!online||working} onClick={()=>void bootstrap()}>Confirmar saída na central</button>
         <p className="hint">Não é necessário informar senha. Nenhuma operação será enviada enquanto o bloqueio estiver ativo.</p>
       </section>}
-      {!loading&&!user&&!native&&!logoutPending&&<section className="panel login-panel"><h2>Entrar na central</h2><p>Use as credenciais do AXE Despacho. O aplicativo não armazena senha ou token.</p><form onSubmit={e=>void signIn(e)} className="login-form">
+      {!loading&&!user&&!native&&!logoutPending&&<section className="panel login-panel"><h2 tabIndex={-1}>Entrar na central</h2><p>Use as credenciais do AXE Despacho. O aplicativo não armazena senha ou token.</p><form onSubmit={e=>void signIn(e)} className="login-form">
         <label>Usuário<input value={username} onChange={e=>setUsername(e.target.value)} autoComplete="username" minLength={3} maxLength={64} required /></label>
         <label>Senha<input type="password" value={password} onChange={e=>setPassword(e.target.value)} autoComplete="current-password" minLength={12} required /></label>
         <button className="primary" type="submit" disabled={!online||working}>{working?"Conectando...":"Entrar"}</button>
