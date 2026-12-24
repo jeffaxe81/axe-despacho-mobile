@@ -63,6 +63,16 @@ describe("Mobile field accessible controls and status",()=>{
     expect(app).not.toContain("requestAnimationFrame(()=>assignmentSearchRef.current?.focus())");
   });
 
+  it("exposes real mutually exclusive help action labels for the native disclosure (#32)",()=>{
+    const help=readFileSync("src/components/HelpCenter.tsx","utf8");
+    expect(help).toContain('<span className="help-action-open">Abrir ajuda</span>');
+    expect(help).toContain('<span className="help-action-close">Fechar ajuda</span>');
+    expect(css).toContain(".help-action-close{display:none}");
+    expect(css).toContain(".help-details[open] .help-action-open{display:none}");
+    expect(css).toContain(".help-details[open] .help-action-close{display:inline}");
+    expect(css).not.toContain(".help-details[open] .help-summary-action::after");
+  });
+
   it("returns focus to the first help step before disabling a keyboard-activated reset (#32)",()=>{
     const help=readFileSync("src/components/HelpCenter.tsx","utf8");
     expect(help).toContain("ref={index===0?firstStepRef:undefined}");
