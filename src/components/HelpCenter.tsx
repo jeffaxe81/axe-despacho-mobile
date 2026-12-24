@@ -23,7 +23,7 @@ export function HelpCenter({ environment }: { environment: HelpEnvironment }) {
     <details className="help-details">
       <summary className="help-summary">
         <span><strong>Manual e trilhas guiadas</strong><small>Passo a passo para operação, laboratórios, APIs e recuperação</small></span>
-        <span className="help-summary-action">Abrir ajuda</span>
+        <span className="help-summary-action"><span className="help-action-open">Abrir ajuda</span><span className="help-action-close">Fechar ajuda</span></span>
       </summary>
       <div className="help-content">
         <p className="hint">Escolha uma trilha. Marque as etapas praticadas; o progresso é somente desta tela e não autoriza operação.</p>
