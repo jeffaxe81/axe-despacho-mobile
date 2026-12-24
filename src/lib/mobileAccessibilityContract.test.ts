@@ -145,6 +145,16 @@ describe("Mobile field palette contrast (#32)",()=>{
     for(const [label,text,surface] of pairs)expect(ratio(text,surface),label).toBeGreaterThanOrEqual(4.5);
   });
 
+  it("keeps signature guidance readable on the tinted demonstration panel",()=>{
+    expect(ratio(color(".hint"),background(".demo-signature-report")),"signature guidance").toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("keeps the signature canvas boundary distinguishable from both surfaces",()=>{
+    const border=declaration(".touch-signature-canvas","border-color");
+    for(const surface of [".touch-signature-canvas",".demo-signature-report"])
+      expect(ratio(border,background(surface)),surface).toBeGreaterThanOrEqual(3);
+  });
+
   it("keeps keyboard focus distinguishable from light controls and the dark header",()=>{
     const surface=background(".panel");
     for(const selector of ["button:focus-visible","input:focus-visible","select:focus-visible","textarea:focus-visible",".help-summary:focus-visible"])
