@@ -215,3 +215,19 @@ describe("Operational navigation and field feedback #59",()=>{
     expect(app).toContain('{note.length}/1000 caracteres');
   });
 });
+
+
+describe("Field design tokens and viewport accessibility #59",()=>{
+  it("shares touch and spacing tokens across navigation and actions",()=>{
+    const css=readFileSync("src/styles.css","utf8");
+    expect(css).toContain("--field-space:8px");
+    expect(css).toContain("--field-touch:48px");
+    expect(css).toContain("min-height:var(--field-touch)");
+  });
+  it("provides short viewport and reduced motion fallbacks",()=>{
+    const css=readFileSync("src/styles.css","utf8");
+    expect(css).toContain("@media(max-height:480px){.field-bottom-nav{position:static}");
+    expect(css).toContain("@media(prefers-reduced-motion:reduce)");
+    expect(css).toContain("scroll-margin-bottom:calc(var(--field-nav-clearance)");
+  });
+});
