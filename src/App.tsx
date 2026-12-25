@@ -24,6 +24,7 @@ import {fieldOperationalState} from "./lib/fieldOperationalState";
 const GpsPrecisionMonitor = lazy(() => import("./components/GpsPrecisionMonitor").then(m => ({default:m.GpsPrecisionMonitor})));
 const GpsQualityAssistant = lazy(() => import("./components/GpsQualityAssistant").then(m => ({default:m.GpsQualityAssistant})));
 
+function priorityLabel(priority:string):string {return ({baixa:"Baixa",media:"Média",alta:"Alta",critica:"Crítica"} as Record<string,string>)[priority]??"Não informada";}
 function errorText(cause:unknown):string {
   return cause instanceof Error ? cause.message : "Operação indisponível. Verifique sua conexão.";
 }
@@ -108,7 +109,7 @@ export default function App() {
     fieldFocusPending.current=true;
     setFieldScreen(screen);
   }
-  const active=activeAssigned(rows);
+  const active=useMemo(()=>activeAssigned(rows),[rows]);
   // Global active counts come from status-filtered reads, NOT only the first page.
   const conflict=activeCount>1;
   // Filters only affect visibility; server-derived activeCount and GPS/action
@@ -594,7 +595,7 @@ export default function App() {
         <button className="primary" type="button" disabled={!online||working} onClick={()=>void bootstrap()}>Confirmar saída na central</button>
         <p className="hint">Não é necessário informar senha. Nenhuma operação será enviada enquanto o bloqueio estiver ativo.</p>
       </section>}
-      {!loading&&!user&&!native&&!logoutPending&&<section className="panel login-panel"><h2 tabIndex={-1}>Entrar na central</h2><p>Use as credenciais do AXE Despacho. O aplicativo não armazena senha ou token.</p><form onSubmit={e=>void signIn(e)} className="login-form">
+      {!loading&&!user&&!native&&!logoutPending&&<section className="panel login-panel"><h2 tabIndex={-1}>Entrar na central</h2><p>Acesse sua equipe para receber e atender despachos.</p><p className="hint">Use suas credenciais do AXE Despacho. Senhas e tokens não são armazenados pelo aplicativo.</p><form onSubmit={e=>void signIn(e)} className="login-form">
         <label>Usuário<input value={username} onChange={e=>setUsername(e.target.value)} autoComplete="username" minLength={3} maxLength={64} required /></label>
         <label>Senha<input type="password" value={password} onChange={e=>setPassword(e.target.value)} autoComplete="current-password" minLength={12} required /></label>
         <button className="primary" type="submit" disabled={!online||working}>{working?"Conectando...":"Entrar"}</button>
@@ -628,7 +629,7 @@ export default function App() {
         {fieldScreen!=="menu"&&<button className="secondary field-back" type="button" onClick={()=>navigateField(fieldScreen==="notes"?"attendance":fieldScreen==="attendance"?"incidents":"menu")}>Voltar</button>}
       </section>}
       {canField&&!logoutPending&&fieldScreen==="menu"&&!introDismissed&&<section className="panel field-intro"><h2>Como começar</h2><p>Abra um despacho, aceite e registre o atendimento. Ative a localização quando autorizado. Sem conexão, aguarde a confirmação da central antes de enviar ações. Confira a situação da atualização na tela de despachos.</p><button type="button" className="secondary" onClick={dismissIntro}>Dispensar orientação</button></section>}
-      {canField&&!logoutPending&&fieldScreen==="menu"&&<section className="panel operational-home"><h2>Despacho atual</h2>{active.length===1? <><h3>{active[0].incident.code} · {active[0].incident.category}</h3><p className="status-chip" data-status={active[0].incident.status}>{statusLabels[active[0].incident.status]}</p><p><strong>Endereço:</strong> {active[0].incident.address}</p><p><strong>Prioridade:</strong> {active[0].incident.priority}</p><p className="detail description">{active[0].incident.description}</p><p><strong>Próximo passo:</strong> {active[0].incident.status==="aceita"?"Iniciar atendimento":active[0].incident.status==="pausada"?"Retomar atendimento":"Registrar evolução do atendimento"}</p><button className="primary" type="button" onClick={()=>{setIncidentQuery("");setIncidentView("all");setSelectedId(active[0].incident.id);navigateField("attendance");}}>Abrir atendimento</button></>:<p>{conflict?"Conflito de ocorrências: consulte a lista antes de operar.":"Você não possui despachos ativos no momento. Consulte os despachos atribuídos."}</p>}<button className="secondary" type="button" onClick={()=>navigateField("incidents")}>Ver despachos</button></section>}
+      {canField&&!logoutPending&&fieldScreen==="menu"&&<section className="panel operational-home"><h2>Despacho atual</h2>{active.length===1? <><h3>{active[0].incident.code} · {active[0].incident.category}</h3><p className="status-chip" data-status={active[0].incident.status}>{statusLabels[active[0].incident.status]}</p><p><strong>Endereço:</strong> {active[0].incident.address}</p><p><strong>Prioridade:</strong> <span className="priority" data-priority={active[0].incident.priority}>{priorityLabel(active[0].incident.priority)}</span></p><p className="detail description">{active[0].incident.description}</p><p><strong>Próximo passo:</strong> {active[0].incident.status==="aceita"?"Iniciar atendimento":active[0].incident.status==="pausada"?"Retomar atendimento":"Registrar evolução do atendimento"}</p><button className="primary" type="button" onClick={()=>{setIncidentQuery("");setIncidentView("all");setSelectedId(active[0].incident.id);navigateField("attendance");}}>Abrir atendimento</button></>:<p>{conflict?"Conflito de ocorrências: consulte a lista antes de operar.":"Você não possui despachos ativos no momento. Consulte os despachos atribuídos."}</p>}<button className="secondary" type="button" onClick={()=>navigateField("incidents")}>Ver despachos</button></section>}
       {canField&&!logoutPending&&fieldScreen!=="menu"&&<div className="field-column" data-field-navigation>
         <section className="panel" hidden={fieldScreen!=="incidents"}>
           <div className="section-head"><div><h2>Ocorrências atribuídas</h2><p>{totalOccurrences} ocorrência(s) da equipe</p></div><button className="secondary" type="button" onClick={refresh} disabled={!online||working||!foreground}>{working?"Atualizando...":"Atualizar"}</button></div>
@@ -656,8 +657,8 @@ export default function App() {
             Limpar filtros
           </button>}
           <div className="assignment-list">{visibleRows.map(({incident})=><button key={incident.id} type="button" className={"incident-card "+(selected?.incident.id===incident.id?"selected":"")} aria-pressed={selected?.incident.id===incident.id} aria-label={`Abrir ocorrência ${incident.code}, categoria ${incident.category}, prioridade ${incident.priority}, situação ${statusLabels[incident.status]}`} onClick={()=>{setSelectedId(incident.id);setDraft(null);navigateField("attendance");}}>
-            <span className="incident-heading"><strong>{incident.code}</strong><span className="priority">{incident.priority}</span></span>
-            <span className="incident-category">{incident.category}</span><span className="incident-status status-chip" data-status={incident.status}>{statusLabels[incident.status]}</span>
+            <span className="incident-heading"><strong>{incident.code}</strong><span className="priority" data-priority={incident.priority}>Prioridade {priorityLabel(incident.priority)}</span></span>
+            <span className="incident-category">{incident.category}</span><span className="incident-address">{incident.address}</span><span className="incident-status status-chip" data-status={incident.status}>{statusLabels[incident.status]}</span>
           </button>)}</div>
           {!visibleRows.length&&!mustValidate&&<p className="empty">{rows.length>0?"Nenhum registro corresponde aos filtros. Limpe a busca para consultar os demais itens carregados.":"Nenhuma ocorrência atribuída a esta equipe."}</p>}
         </section>
@@ -665,7 +666,7 @@ export default function App() {
           <section className="panel" hidden={fieldScreen!=="attendance"}>
             <div className="section-head"><h2>Atendimento</h2>{selected&&<span className="pill">{selected.incident.code}</span>}</div>
             {selected?<>
-              <h3>{selected.incident.category}</h3><p className="detail"><strong>Prioridade:</strong> {selected.incident.priority} · {statusLabels[selected.incident.status]}</p>
+              <h3>{selected.incident.category}</h3><p className="detail"><strong>Prioridade:</strong> <span className="priority" data-priority={selected.incident.priority}>{priorityLabel(selected.incident.priority)}</span> · {statusLabels[selected.incident.status]}</p>
               <p className="detail"><strong>Endereço:</strong> {selected.incident.address}</p>
               <p className="detail description">{selected.incident.description}</p>
               {selected.incident.status==="despachada"&&<div className="button-grid field-action-dock"><button className="primary" disabled={!controlsEnabled||selected.incident.statusRevision===undefined} onClick={()=>void command(()=>api.respond(orgId!,selected.incident.id,true,selected.incident.statusRevision),"accept")} aria-busy={pendingAction==="accept"}>{pendingAction==="accept"?"Aceitando…":"Aceitar despacho"}</button><details className="field-context"><summary>Mais ações</summary><button className="secondary" disabled={!controlsEnabled||selected.incident.statusRevision===undefined} onClick={()=>{if(window.confirm("Confirma recusar o despacho real?"))void command(()=>api.respond(orgId!,selected.incident.id,false,selected.incident.statusRevision),"refuse");}} aria-busy={pendingAction==="refuse"}>{pendingAction==="refuse"?"Recusando…":"Recusar"}</button></details></div>}
