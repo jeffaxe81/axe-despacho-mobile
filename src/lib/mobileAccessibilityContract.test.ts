@@ -233,3 +233,5 @@ describe("Field design tokens and viewport accessibility #59",()=>{
 });
 
  it("keeps onboarding optional and offline guidance truthful",()=>{const app=readFileSync("src/App.tsx","utf8");expect(app).toContain("setIntroDismissed(true)");expect(app).toContain("não há envio automático de atendimento");expect(app).toContain("field-history-card");});
+
+describe("M03 field feedback",()=>{const app=readFileSync("src/App.tsx","utf8");it("stores only a versioned onboarding preference",()=>{expect(app).toContain('localStorage.setItem("axe.field.intro.v1","1")');expect(app).toContain('localStorage.getItem("axe.field.intro.v1")');});it("retains command ownership while showing individual progress",()=>{expect(app).toContain('commandOwner.current!==null');expect(app).toContain('aria-busy={pendingAction===next}');expect(app).toContain('setPendingAction(null)');expect(app).toContain('não envie a ação em duplicidade');});});
