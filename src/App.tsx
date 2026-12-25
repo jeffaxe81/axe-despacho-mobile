@@ -35,7 +35,9 @@ function networkAvailable() {
 }
 export default function App() {
   const [fieldScreen,setFieldScreen]=useState<"menu"|"incidents"|"attendance"|"gps"|"settings"|"notes"|"history"|"help">("menu");
-  const [introDismissed,setIntroDismissed]=useState(false);
+  const [introDismissed,setIntroDismissed]=useState(()=>{try{return window.localStorage.getItem("axe.field.intro.v1")==="1";}catch{return false;}});
+  const [pendingAction,setPendingAction]=useState<string|null>(null);
+  function dismissIntro(){setIntroDismissed(true);try{window.localStorage.setItem("axe.field.intro.v1","1");}catch{/* preference only */}}
   const [historyQuery,setHistoryQuery]=useState("");
   const [historyStatus,setHistoryStatus]=useState<"all"|"concluida"|"cancelada">("all");
   const [user,setUser]=useState<FieldUser|null>(null);
@@ -451,7 +453,7 @@ export default function App() {
       }
     }
   }
-  async function command(fn:()=>Promise<unknown>) {
+  async function command(fn:()=>Promise<unknown>,action:string) {
     // Do not rely solely on previously rendered controls: the authorization
     // epoch, browser connectivity, visibility or wall clock may have changed.
     if(commandOwner.current!==null || operationalFieldVerificationTime(
@@ -460,6 +462,7 @@ export default function App() {
     )===null)return;
     const owner=Symbol("field-command");
     commandOwner.current=owner;
+    setPendingAction(action);
     // Fence an already in-flight poll synchronously, before React effect cleanup.
     // The command must own a new epoch; a late pre-write read cannot restore controls.
     gpsIncidentBinding.current=null;
@@ -497,12 +500,13 @@ export default function App() {
           setRows([]);setTotalOccurrences(0);setActiveCount(0);setSelectedId(null);
           discardOfflineSummary();setDraft(null);
         }
-        setMessage(cause instanceof ClosureFormError ? cause.message : "Resultado da ação não confirmado. Consulte a central antes de tentar novamente.");
+        setMessage(cause instanceof ClosureFormError ? cause.message : "Não foi possível confirmar o resultado da ação. Ela pode ter sido registrada na central. Atualize os despachos antes de tentar novamente; não envie a ação em duplicidade.");
       }
     } finally {
       // Scope changes invalidate results, but do not transfer command ownership.
       if(commandOwner.current===owner){
         commandOwner.current=null;
+        setPendingAction(null);
         setWorking(false);
       }
     }
@@ -623,7 +627,7 @@ export default function App() {
         {fieldScreen!=="gps"&&<button className="secondary" type="button" onClick={()=>navigateField("gps")}>Ver GPS e recuperação</button>}
         {fieldScreen!=="menu"&&<button className="secondary field-back" type="button" onClick={()=>navigateField(fieldScreen==="notes"?"attendance":fieldScreen==="attendance"?"incidents":"menu")}>Voltar</button>}
       </section>}
-      {canField&&!logoutPending&&fieldScreen==="menu"&&!introDismissed&&<section className="panel field-intro"><h2>Como começar</h2><p>Abra um despacho, aceite e registre o atendimento. Ative a localização quando autorizado. Sem conexão, aguarde a confirmação da central antes de enviar ações. Confira a situação da atualização na tela de despachos.</p><button type="button" className="secondary" onClick={()=>setIntroDismissed(true)}>Dispensar orientação</button></section>}
+      {canField&&!logoutPending&&fieldScreen==="menu"&&!introDismissed&&<section className="panel field-intro"><h2>Como começar</h2><p>Abra um despacho, aceite e registre o atendimento. Ative a localização quando autorizado. Sem conexão, aguarde a confirmação da central antes de enviar ações. Confira a situação da atualização na tela de despachos.</p><button type="button" className="secondary" onClick={dismissIntro}>Dispensar orientação</button></section>}
       {canField&&!logoutPending&&fieldScreen==="menu"&&<section className="panel operational-home"><h2>Despacho atual</h2>{active.length===1? <><h3>{active[0].incident.code} · {active[0].incident.category}</h3><p className="status-chip" data-status={active[0].incident.status}>{statusLabels[active[0].incident.status]}</p><p><strong>Endereço:</strong> {active[0].incident.address}</p><p><strong>Prioridade:</strong> {active[0].incident.priority}</p><p className="detail description">{active[0].incident.description}</p><p><strong>Próximo passo:</strong> {active[0].incident.status==="aceita"?"Iniciar atendimento":active[0].incident.status==="pausada"?"Retomar atendimento":"Registrar evolução do atendimento"}</p><button className="primary" type="button" onClick={()=>{setIncidentQuery("");setIncidentView("all");setSelectedId(active[0].incident.id);navigateField("attendance");}}>Abrir atendimento</button></>:<p>{conflict?"Conflito de ocorrências: consulte a lista antes de operar.":"Você não possui despachos ativos no momento. Consulte os despachos atribuídos."}</p>}<button className="secondary" type="button" onClick={()=>navigateField("incidents")}>Ver despachos</button></section>}
       {canField&&!logoutPending&&fieldScreen!=="menu"&&<div className="field-column" data-field-navigation>
         <section className="panel" hidden={fieldScreen!=="incidents"}>
@@ -664,11 +668,11 @@ export default function App() {
               <h3>{selected.incident.category}</h3><p className="detail"><strong>Prioridade:</strong> {selected.incident.priority} · {statusLabels[selected.incident.status]}</p>
               <p className="detail"><strong>Endereço:</strong> {selected.incident.address}</p>
               <p className="detail description">{selected.incident.description}</p>
-              {selected.incident.status==="despachada"&&<div className="button-grid field-action-dock"><button className="primary" disabled={!controlsEnabled||selected.incident.statusRevision===undefined} onClick={()=>void command(()=>api.respond(orgId!,selected.incident.id,true,selected.incident.statusRevision))}>Aceitar despacho</button><details className="field-context"><summary>Mais ações</summary><button className="secondary" disabled={!controlsEnabled||selected.incident.statusRevision===undefined} onClick={()=>{if(window.confirm("Confirma recusar o despacho real?"))void command(()=>api.respond(orgId!,selected.incident.id,false,selected.incident.statusRevision));}}>Recusar</button></details></div>}
+              {selected.incident.status==="despachada"&&<div className="button-grid field-action-dock"><button className="primary" disabled={!controlsEnabled||selected.incident.statusRevision===undefined} onClick={()=>void command(()=>api.respond(orgId!,selected.incident.id,true,selected.incident.statusRevision),"accept")} aria-busy={pendingAction==="accept"}>{pendingAction==="accept"?"Aceitando…":"Aceitar despacho"}</button><details className="field-context"><summary>Mais ações</summary><button className="secondary" disabled={!controlsEnabled||selected.incident.statusRevision===undefined} onClick={()=>{if(window.confirm("Confirma recusar o despacho real?"))void command(()=>api.respond(orgId!,selected.incident.id,false,selected.incident.statusRevision),"refuse");}} aria-busy={pendingAction==="refuse"}>{pendingAction==="refuse"?"Recusando…":"Recusar"}</button></details></div>}
               {["aceita","em_atendimento","pausada"].includes(selected.incident.status)&&<>
                 <p className="hint">Etapa: {selected.incident.status==="aceita"?"Iniciar atendimento":selected.incident.status==="pausada"?"Retomar atendimento":"Registrar evolução ou concluir"}. Preencha a anotação antes de confirmar.</p>
                 <button type="button" className="secondary" style={{minHeight:48}} onClick={()=>navigateField("notes")}>Editar anotação ({note.trim().length} caracteres)</button>
-                <div className="button-grid field-action-dock">{(selected.incident.status==="aceita"?["em_atendimento"]:selected.incident.status==="pausada"?["em_atendimento"]:["pausada",...(access?.permissions.includes("occurrences.close")?["concluida"]:[])]).map(next=>{const secondary=next==="pausada"&&access?.permissions.includes("occurrences.close");const action=<button className={secondary?"secondary":"primary"} key={next} type="button" disabled={!controlsEnabled||selected.incident.statusRevision===undefined||note.trim().length<3} onClick={()=>{if(next!=="concluida"||window.confirm("Confirma concluir a ocorrência real?"))void command(()=>api.transition(orgId!,selected.incident.id,selected.incident.status,next as IncidentStatus,note,selected.incident.statusRevision));}}>{next==="em_atendimento"?(selected.incident.status==="pausada"?"Retomar atendimento":"Iniciar atendimento"):next==="pausada"?"Pausar atendimento":"Concluir atendimento"}</button>;return secondary?<details key={next} className="field-context"><summary>Mais ações</summary>{action}</details>:action;})}</div>
+                <div className="button-grid field-action-dock">{(selected.incident.status==="aceita"?["em_atendimento"]:selected.incident.status==="pausada"?["em_atendimento"]:["pausada",...(access?.permissions.includes("occurrences.close")?["concluida"]:[])]).map(next=>{const secondary=next==="pausada"&&access?.permissions.includes("occurrences.close");const action=<button className={secondary?"secondary":"primary"} key={next} type="button" disabled={!controlsEnabled||selected.incident.statusRevision===undefined||note.trim().length<3} onClick={()=>{if(next!=="concluida"||window.confirm("Confirma concluir a ocorrência real?"))void command(()=>api.transition(orgId!,selected.incident.id,selected.incident.status,next as IncidentStatus,note,selected.incident.statusRevision),next);}} aria-busy={pendingAction===next}>{pendingAction===next?"Confirmando…":next==="em_atendimento"?(selected.incident.status==="pausada"?"Retomar atendimento":"Iniciar atendimento"):next==="pausada"?"Pausar atendimento":"Concluir atendimento"}</button>;return secondary?<details key={next} className="field-context"><summary>Mais ações</summary>{action}</details>:action;})}</div>
               </>}
             </>:<p className="empty">Selecione uma ocorrência para consultar detalhes.</p>}
           </section>
