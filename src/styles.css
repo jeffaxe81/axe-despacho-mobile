@@ -200,3 +200,5 @@ body{background:#edf3f5;color:var(--ink)}
 
 /* M04: field card hierarchy and priority contrast */
 .incident-address{font-size:1rem;line-height:1.5;color:#102a43;overflow-wrap:anywhere}.priority[data-priority]{display:inline-block;padding:4px 8px;border-radius:12px;font-weight:700;white-space:normal;background:#e7edf4;color:#233b53}.priority[data-priority="media"]{background:#fff0c2;color:#674600}.priority[data-priority="alta"]{background:#ffead7;color:#803900}.priority[data-priority="critica"]{background:#fbe3e3;color:#8c2020}.login-panel .login-form{gap:16px}.login-panel .login-form input{font-size:1rem;min-height:48px}.login-panel .login-form .primary{min-height:48px}
+/* Long incident codes must wrap instead of widening the page (#32). */
+.assignment-list,.incident-card{min-width:0;grid-template-columns:minmax(0,1fr)}.incident-heading{flex-wrap:wrap}.incident-heading strong{min-width:0;overflow-wrap:anywhere}

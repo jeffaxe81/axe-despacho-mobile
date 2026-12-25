@@ -119,7 +119,7 @@ test("Mobile #32: actual PWA contrast, reflow and keyboard skip link", {timeout:
       });
       const overflow=[...document.querySelectorAll(".overview-item small,.section-head .pill,.incident-heading strong")]
         .filter(e=>e.scrollWidth>e.clientWidth+1).map(e=>({text:e.textContent,width:e.clientWidth,scroll:e.scrollWidth}));
-      const wide=[...document.querySelectorAll("*")].filter(e=>e.scrollWidth>innerWidth+1).slice(0,12)
+      const wide=[...document.querySelectorAll("body *")].filter(e=>e.getBoundingClientRect().right>document.documentElement.clientWidth+1).slice(0,12)
         .map(e=>({tag:e.tagName,cls:e.className?.toString?.()||"",id:e.id||"",scroll:e.scrollWidth,client:e.clientWidth}));
       return {width:innerWidth,root:document.documentElement.scrollWidth,contrasts,fields,overflow,wide};
     }.toString()+")()");
@@ -188,7 +188,7 @@ test("Mobile #32: actual PWA contrast, reflow and keyboard skip link", {timeout:
     await delay(100);
     assert.deepEqual(await evaluate("({tag:document.activeElement.tagName,id:document.activeElement.id})"),{tag:"INPUT",id:"assignment-search"},"Clearing filters must restore keyboard focus to the search input");
     console.log("AXD_MOBILE_A11Y_FILTER_RESET_FOCUS_PASS");
-    for(const width of [320,360,390,430]){
+    for(const width of [290,320,360,390,430]){
       await viewport(width);
       const m=await measure();
       assert.equal(m.width,width);

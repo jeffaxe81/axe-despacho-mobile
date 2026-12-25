@@ -138,3 +138,7 @@ CI update: [Mobile quality 51464845660/job 159039066350](https://github.com/jeff
 
 ## 25/12/2026 BRT — reflow do aviso operacional
 [Execução](runs/2026-12-25_0320_UTC_F10_BANNER_REFLOW.md): corrigido e verificado localmente; CI PENDING. Android API 34 GPS_RELAUNCH_UNSTABLE a acompanhar. NO_GO.
+
+
+## 25/12/2026 BRT — reflow dos cartões de ocorrência
+CI de 7e814dc: aviso corrigido (M05 PASS), mas excesso 331/320 na tela de campo. Cartões com código longo agora quebram linha; teste passa a cobrir 290px e a listar o elemento excedente. Local: build, Chromium 290-430px e Vitest PASS; CI PENDING. NO_GO.
