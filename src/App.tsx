@@ -26,7 +26,8 @@ const GpsQualityAssistant = lazy(() => import("./components/GpsQualityAssistant"
 
 function priorityLabel(priority:string):string {return ({baixa:"Baixa",media:"Média",alta:"Alta",critica:"Crítica"} as Record<string,string>)[priority]??"Não informada";}
 function errorText(cause:unknown):string {
-  return cause instanceof Error ? cause.message : "Operação indisponível. Verifique sua conexão.";
+  if(!networkAvailable())return "Sem conexão. Restabeleça a rede e atualize os despachos.";
+  return "Não foi possível concluir a operação. Verifique a conexão com a central e tente atualizar.";
 }
 function redacted(rows:AssignmentRow[]):AgentOfflineAssignment[] {
   return rows.map(({incident})=>({id:incident.id,code:incident.code,category:incident.category,status:incident.status}));
@@ -95,7 +96,7 @@ export default function App() {
   const canField=isFieldUser(user,access,orgId) &&
     Array.isArray(tenant?.organizations) &&
     tenant.organizations.some(org=>org.id===orgId);
-  useEffect(()=>{setFieldScreen("menu");},[user?.id,orgId,canField,logoutPending]);
+  useEffect(()=>{setFieldScreen("menu");setHistoryQuery("");setHistoryStatus("all");},[user?.id,orgId,canField,logoutPending]);
   const fieldFocusPending=useRef(false);
   const fieldHeadingRef=useRef<HTMLHeadingElement>(null);
   useEffect(()=>{
@@ -114,6 +115,7 @@ export default function App() {
   const conflict=activeCount>1;
   // Filters only affect visibility; server-derived activeCount and GPS/action
   // authorization continue to use the complete verified snapshot.
+  const historyMatches=useMemo(()=>{const query=historyQuery.trim().toLocaleLowerCase("pt-BR");const matches=rows.filter(({incident})=>["concluida","cancelada"].includes(incident.status)&&(historyStatus==="all"||incident.status===historyStatus)&&(!query||[incident.code,incident.address].some(value=>String(value??"").toLocaleLowerCase("pt-BR").includes(query))));return matches;},[rows,historyQuery,historyStatus]);
   const visibleRows=useMemo(()=>filterLoadedAssignments(rows,incidentQuery,incidentView),[rows,incidentQuery,incidentView]);
   const selected=visibleRows.find(r=>r.incident.id===selectedId) ??
     visibleRows.find(r=>r.incident.status==="aceita"||r.incident.status==="em_atendimento"||r.incident.status==="pausada") ??
@@ -689,7 +691,7 @@ export default function App() {
             <h2>Histórico de ocorrências</h2>
             <p className="hint">Somente ocorrências concluídas ou canceladas no conjunto autorizado atualmente carregado. Não representa o histórico completo da central.</p>
             <div className="assignment-filters"><label>Buscar no histórico<input type="search" value={historyQuery} maxLength={MAX_ASSIGNMENT_QUERY_CHARS} onChange={e=>setHistoryQuery(e.target.value)} placeholder="Código ou endereço"/></label><label>Situação<select value={historyStatus} onChange={e=>setHistoryStatus(e.target.value as typeof historyStatus)}><option value="all">Todas</option><option value="concluida">Concluídas</option><option value="cancelada">Canceladas</option></select></label></div>
-            {(()=>{const query=historyQuery.trim().toLocaleLowerCase("pt-BR");const matches=rows.filter(({incident})=>["concluida","cancelada"].includes(incident.status)&&(historyStatus==="all"||incident.status===historyStatus)&&(!query||[incident.code,incident.address].some(value=>value.toLocaleLowerCase("pt-BR").includes(query))));return <><p className="hint" role="status">{matches.length} registro(s) encontrado(s).</p><div className="field-history-list">{matches.map(({incident})=><article className="field-history-card" key={incident.id}><strong>{incident.code} · {incident.category}</strong><span className="incident-category">{incident.address}</span><span className="status-chip" data-status={incident.status}>{statusLabels[incident.status]}</span></article>)}</div>{!matches.length&&<p className="empty">Nenhum registro finalizado corresponde à consulta.</p>}</>;})()}
+            {(()=>{const matches=historyMatches;return <><p className="hint" role="status">{matches.length} registro(s) encontrado(s).</p><div className="field-history-list">{matches.map(({incident})=><article className="field-history-card" key={incident.id}><strong>{incident.code} · {incident.category}</strong><span className="incident-category">{incident.address}</span><span className="status-chip" data-status={incident.status}>{statusLabels[incident.status]}</span></article>)}</div>{!matches.length&&<p className="empty">Nenhum registro finalizado corresponde à consulta.</p>}</>;})()}
           </section>
           <section className="panel" hidden={fieldScreen!=="gps"}>
             <div className="section-head"><h2>Localização da equipe</h2><span className="pill">GPS</span></div>
@@ -702,9 +704,9 @@ export default function App() {
                 <button className="secondary" type="button" onClick={location.discardPending}>Descartar</button>
               </div>
             </div>}
-            <Suspense fallback={<p role="status">Carregando…</p>}><GpsPrecisionMonitor active={canSendGPS} accuracyMeters={location.accuracyMeters}
+            {fieldScreen==="gps"&&<><Suspense fallback={<p role="status">Carregando indicadores GPS…</p>}><GpsPrecisionMonitor active={canSendGPS} accuracyMeters={location.accuracyMeters}
               measuredAt={location.measuredAt} now={clock}/></Suspense>
-            <Suspense fallback={<p role="status">Carregando…</p>}><GpsQualityAssistant active={canSendGPS} history={location.qualityHistory} now={clock}/></Suspense>
+            <Suspense fallback={<p role="status">Carregando…</p>}><GpsQualityAssistant active={canSendGPS} history={location.qualityHistory} now={clock}/></Suspense></>}
             <p className={"location-message "+(location.status==="error"?"error":"")} role="status">{sharing?location.message||"Aguardando posição...":"Compartilhamento desativado."}</p>
             <p className="hint">Segundo plano com tela bloqueada requer serviço nativo homologado, permissões e notificação persistente. Não está ativo na versão atual.</p>
           </section>
