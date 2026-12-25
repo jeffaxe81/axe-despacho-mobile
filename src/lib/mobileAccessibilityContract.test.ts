@@ -237,3 +237,24 @@ describe("Field design tokens and viewport accessibility #59",()=>{
 describe("M03 field feedback",()=>{const app=readFileSync("src/App.tsx","utf8");it("stores only a versioned onboarding preference",()=>{expect(app).toContain('localStorage.setItem("axe.field.intro.v1","1")');expect(app).toContain('localStorage.getItem("axe.field.intro.v1")');});it("retains command ownership while showing individual progress",()=>{expect(app).toContain('commandOwner.current!==null');expect(app).toContain('aria-busy={pendingAction===next}');expect(app).toContain('setPendingAction(null)');expect(app).toContain('não envie a ação em duplicidade');});});
 
 describe("M04 dispatch presentation",()=>{const app=readFileSync("src/App.tsx","utf8");const css=readFileSync("src/styles.css","utf8");it("labels priority without relying on color",()=>{expect(app).toContain('priorityLabel(incident.priority)');expect(app).toContain('media:"Média"');expect(css).toContain('.priority[data-priority="critica"]');});it("shows address and memoizes active rows",()=>{expect(app).toContain('className="incident-address"');expect(app).toContain('useMemo(()=>activeAssigned(rows),[rows])');});});
+
+describe("M04.2 scoped history and deferred GPS",()=>{
+ const app=readFileSync("src/App.tsx","utf8");
+ it("clears history search on authorization scope changes",()=>{
+  expect(app).toContain('setFieldScreen("menu");setHistoryQuery("");setHistoryStatus("all");},[user?.id,orgId,canField,logoutPending]');
+ });
+ it("memoizes history against rows and both filters",()=>{
+  expect(app).toContain('const historyMatches=useMemo(');
+  expect(app).toContain('[rows,historyQuery,historyStatus]');
+  expect(app).toContain('String(value??"").toLocaleLowerCase');
+ });
+ it("mounts GPS diagnostics only on the GPS screen",()=>{
+  expect(app).toContain('{fieldScreen==="gps"&&<><Suspense');
+  expect(app).toContain('history={location.qualityHistory} now={clock}/></Suspense></>}');
+ });
+ it("does not expose arbitrary exception messages in generic operation feedback",()=>{
+  const body=app.slice(app.indexOf("function errorText("),app.indexOf("function redacted("));
+  expect(body).not.toContain("cause.message");
+  expect(body).toContain("Restabeleça a rede");
+ });
+});
