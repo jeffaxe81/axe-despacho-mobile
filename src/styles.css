@@ -183,3 +183,12 @@ body{background:#edf3f5;color:var(--ink)}
 .field-action-dock{gap:8px;align-items:start}
 .field-action-dock .primary{min-height:48px;grid-column:1/-1}
 @media(max-width:800px){.field-action-dock{scroll-margin-bottom:112px}.field-context{grid-column:1/-1}}
+
+/* Shared field design tokens (#59). */
+:root{--field-space:8px;--field-radius:16px;--field-touch:48px;--field-surface:#fff;--field-ink:#17324b;--field-focus:#057e89;--field-nav-clearance:112px}
+.operational-home,.field-navigation-status,.field-profile,.field-context,.field-action-dock,.field-bottom-nav{color:var(--field-ink);background:var(--field-surface);border-radius:var(--field-radius);gap:var(--field-space)}
+.field-profile summary,.field-context summary,.field-bottom-nav button,.field-action-dock button{min-height:var(--field-touch);font-size:1rem;line-height:1.5}
+.field-profile summary:focus-visible,.field-context summary:focus-visible{outline:3px solid var(--field-focus);outline-offset:2px}
+@media(max-width:800px){.field-bottom-nav{border-radius:var(--field-radius) var(--field-radius) 0 0;padding-inline:max(var(--field-space),env(safe-area-inset-left,0px)) max(var(--field-space),env(safe-area-inset-right,0px))}.field-action-dock{bottom:calc(var(--field-nav-clearance) + env(safe-area-inset-bottom,0px))}.app-shell:has(.field-bottom-nav) :focus-visible{scroll-margin-bottom:calc(var(--field-nav-clearance) + env(safe-area-inset-bottom,0px))}}
+@media(max-height:480px){.field-bottom-nav{position:static}.field-action-dock{position:static}.app-shell:has(.field-bottom-nav){padding-bottom:env(safe-area-inset-bottom,0px)}}
+@media(prefers-reduced-motion:reduce){.incident-card,.primary,.secondary{transition:none}.incident-card:hover:enabled,.primary:hover:enabled{transform:none}}
