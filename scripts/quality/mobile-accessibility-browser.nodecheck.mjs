@@ -157,6 +157,21 @@ test("Mobile #32: actual PWA contrast, reflow and keyboard skip link", {timeout:
     assert.equal(await evaluate("document.documentElement.scrollWidth<=innerWidth+1"),true,"History must reflow with enlarged root font");
     await evaluate("document.documentElement.style.fontSize=''; true");
     console.log("AXD_MOBILE_M05_HISTORY_ONBOARDING_REFLOW_PASS");
+    // GPS diagnostic modules must not be requested until the GPS view opens.
+    const gpsResources="performance.getEntriesByType('resource').filter(e=>/GpsPrecisionMonitor|GpsQualityAssistant/i.test(e.name)).length";
+    assert.equal(await evaluate(gpsResources),0,"GPS diagnostics must not load on history");
+    await evaluate("Array.from(document.querySelectorAll('button')).find(e=>e.textContent==='Ver GPS e recuperação').click()");
+    await waitFor("document.activeElement?.textContent==='Geolocalização'");
+    await waitFor(gpsResources+">0");
+    assert.equal(await evaluate("document.querySelector('.field-column input[type=checkbox]').disabled"),true,"GPS conflict guard must survive lazy loading");
+    const gpsLoaded=await evaluate(gpsResources);
+    await evaluate("Array.from(document.querySelectorAll('nav[data-field-navigation] button')).find(e=>e.textContent==='Histórico').click()");
+    await waitFor("document.activeElement?.textContent==='Histórico'");
+    await evaluate("Array.from(document.querySelectorAll('button')).find(e=>e.textContent==='Ver GPS e recuperação').click()");
+    await waitFor("document.activeElement?.textContent==='Geolocalização'");
+    assert.equal(await evaluate(gpsResources),gpsLoaded,"Reopening GPS must reuse loaded modules");
+    console.log("AXD_MOBILE_M051_GPS_DEFERRED_LOAD_PASS");
+
     await evaluate("Array.from(document.querySelectorAll('nav[data-field-navigation] button')).find(e=>e.textContent==='Despachos').click()");
     await waitFor("document.querySelectorAll('.assignment-list .incident-card').length===2 && Array.from(document.querySelectorAll('.notice.danger')).some(e=>e.textContent.includes('Conflito'))");
     assert.equal(await evaluate("document.activeElement?.textContent==='Despachos' && document.activeElement?.tagName==='H2'"),true,"Navigation must focus the new screen heading");
