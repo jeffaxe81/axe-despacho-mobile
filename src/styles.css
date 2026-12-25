@@ -164,3 +164,13 @@ body{background:#edf3f5;color:var(--ink)}
 .status-chip[data-status="concluida"]{background:#dff3e7;color:#185c35}
 .status-chip[data-status="recusada"],.status-chip[data-status="cancelada"]{background:#fbe3e3;color:#8c2020}
 .note-label textarea[aria-invalid="true"]{border-color:#a52a2a}
+
+/* Field navigation: reserve space for the fixed bar and device safe area. */
+.field-bottom-nav .button-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.field-bottom-nav button{min-width:0;overflow-wrap:anywhere;padding:8px}
+.field-profile summary{cursor:pointer;min-height:48px;padding:8px;line-height:1.5}
+.field-profile .button-grid{gap:8px}
+.status-chip[data-status="concluida"]::before{content:"✓";width:auto;height:auto;background:none}
+.status-chip[data-status="pausada"]::before{content:"Ⅱ";width:auto;height:auto;background:none}
+.status-chip[data-status="recusada"]::before,.status-chip[data-status="cancelada"]::before{content:"×";width:auto;height:auto;background:none}
+@media(max-width:800px){.app-shell:has(.field-bottom-nav){padding-bottom:calc(112px + env(safe-area-inset-bottom,0px))}.field-bottom-nav{position:fixed;z-index:20;bottom:0;left:0;right:0;margin:0;padding:8px 8px calc(8px + env(safe-area-inset-bottom,0px));border-radius:16px 16px 0 0;background:#fff}.field-action-dock{position:sticky;bottom:112px;background:#fff;padding:8px;border-radius:12px;z-index:10}}
