@@ -144,9 +144,9 @@ test("Mobile #32: actual PWA contrast, reflow and keyboard skip link", {timeout:
     authenticated=true;
     await send("Page.navigate",{url:origin+"/?fixture=field"});
     await waitFor("Boolean(document.querySelector('nav[data-field-navigation]'))");
-    await evaluate("Array.from(document.querySelectorAll('nav[data-field-navigation] button')).find(e=>e.textContent==='Ocorrências').click()");
-    await waitFor("document.querySelectorAll('.assignment-list .incident-card').length===2 && Array.from(document.querySelectorAll('.overview-item small')).some(e=>e.textContent.includes('conflito'))");
-    assert.equal(await evaluate("document.activeElement?.textContent==='Ocorrências' && document.activeElement?.tagName==='H2'"),true,"Navigation must focus the new screen heading");
+    await evaluate("Array.from(document.querySelectorAll('nav[data-field-navigation] button')).find(e=>e.textContent==='Despachos').click()");
+    await waitFor("document.querySelectorAll('.assignment-list .incident-card').length===2 && Array.from(document.querySelectorAll('.notice.danger')).some(e=>e.textContent.includes('Conflito'))");
+    assert.equal(await evaluate("document.activeElement?.textContent==='Despachos' && document.activeElement?.tagName==='H2'"),true,"Navigation must focus the new screen heading");
     // Clearing a filter removes the reset control. Real keyboard activation
     // must return focus to the still-visible search input, not the page body.
     assert.equal(await evaluate("document.querySelector('#assignment-search').focus(); document.activeElement.id==='assignment-search'"),true);
