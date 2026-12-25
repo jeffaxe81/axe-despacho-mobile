@@ -618,7 +618,7 @@ export default function App() {
         <p className="field-gps-status" role="status" aria-live="polite" aria-atomic="true">{canSendGPS?"GPS: compartilhamento autorizado":sharing?"GPS: compartilhamento bloqueado":"GPS: compartilhamento desativado"}</p>
         {fieldScreen!=="menu"&&<button className="secondary field-back" type="button" onClick={()=>navigateField(fieldScreen==="notes"?"attendance":fieldScreen==="attendance"?"incidents":"menu")}>Voltar</button>}
       </section>}
-      {canField&&!logoutPending&&fieldScreen==="menu"&&<section className="panel"><h2>Menu principal</h2><p>Selecione uma área operacional acima. O compartilhamento GPS, quando autorizado, continua enquanto o aplicativo estiver ativo.</p></section>}
+      {canField&&!logoutPending&&fieldScreen==="menu"&&<section className="panel operational-home"><h2>Despacho atual</h2>{active.length===1? <><h3>{active[0].incident.code} · {active[0].incident.category}</h3><p className="status-chip" data-status={active[0].incident.status}>{statusLabels[active[0].incident.status]}</p><p><strong>Endereço:</strong> {active[0].incident.address}</p><p><strong>Prioridade:</strong> {active[0].incident.priority}</p><button className="primary" type="button" onClick={()=>{setIncidentQuery("");setIncidentView("all");setSelectedId(active[0].incident.id);navigateField("attendance");}}>Abrir atendimento</button></>:<p>{conflict?"Conflito de ocorrências: consulte a lista antes de operar.":"Nenhuma ocorrência ativa. Consulte os despachos atribuídos."}</p>}<button className="secondary" type="button" onClick={()=>navigateField("incidents")}>Ver despachos</button></section>}
       {canField&&!logoutPending&&fieldScreen!=="menu"&&<div className="field-column" data-field-navigation>
         <section className="panel" hidden={fieldScreen!=="incidents"}>
           <div className="section-head"><div><h2>Ocorrências atribuídas</h2><p>{totalOccurrences} ocorrência(s) da equipe</p></div><button className="secondary" type="button" onClick={refresh} disabled={!online||working||!foreground}>{working?"Atualizando...":"Atualizar"}</button></div>
@@ -647,7 +647,7 @@ export default function App() {
           </button>}
           <div className="assignment-list">{visibleRows.map(({incident})=><button key={incident.id} type="button" className={"incident-card "+(selected?.incident.id===incident.id?"selected":"")} aria-pressed={selected?.incident.id===incident.id} aria-label={`Abrir ocorrência ${incident.code}, categoria ${incident.category}, prioridade ${incident.priority}, situação ${statusLabels[incident.status]}`} onClick={()=>{setSelectedId(incident.id);setDraft(null);navigateField("attendance");}}>
             <span className="incident-heading"><strong>{incident.code}</strong><span className="priority">{incident.priority}</span></span>
-            <span className="incident-category">{incident.category}</span><span className="incident-status">{statusLabels[incident.status]}</span>
+            <span className="incident-category">{incident.category}</span><span className="incident-status status-chip" data-status={incident.status}>{statusLabels[incident.status]}</span>
           </button>)}</div>
           {!visibleRows.length&&!mustValidate&&<p className="empty">{rows.length>0?"Nenhum registro corresponde aos filtros. Limpe a busca para consultar os demais itens carregados.":"Nenhuma ocorrência atribuída a esta equipe."}</p>}
         </section>
@@ -670,7 +670,7 @@ export default function App() {
             <h2>Anotações da ocorrência</h2>
             {selected&&["aceita","em_atendimento","pausada"].includes(selected.incident.status)?<>
               <p className="hint">{selected.incident.code} · Rascunho local, enviado somente ao confirmar uma transição no atendimento.</p>
-                <label className="note-label">Registro da ocorrência<textarea value={note} disabled={!draftKey||working} onChange={e=>setDraft(draftKey?{key:draftKey,text:e.target.value}:null)} maxLength={1000} placeholder="Descreva a ação (mínimo 3 caracteres)" rows={3}/></label>
+                <label className="note-label">Registro da ocorrência<textarea value={note} disabled={!draftKey||working} onChange={e=>setDraft(draftKey?{key:draftKey,text:e.target.value}:null)} maxLength={1000} placeholder="Ex.: Equipe chegou ao local e iniciou avaliação." aria-describedby="note-feedback" aria-invalid={note.length>0&&note.trim().length<3} rows={3}/></label><p id="note-feedback" className="hint" aria-live="polite">{note.length}/1000 caracteres. {note.trim().length<3?"Informe pelo menos 3 caracteres úteis.":"Anotação pronta para confirmar no atendimento."}</p>
               <button type="button" className="primary" style={{minHeight:48}} onClick={()=>navigateField("attendance")}>Voltar ao atendimento</button>
             </>:<p className="empty">Selecione uma ocorrência em atendimento para registrar uma anotação.</p>}
           </section>
