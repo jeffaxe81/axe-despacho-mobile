@@ -194,3 +194,6 @@ body{background:#edf3f5;color:var(--ink)}
 @media(prefers-reduced-motion:reduce){.incident-card,.primary,.secondary{transition:none}.incident-card:hover:enabled,.primary:hover:enabled{transform:none}}
 
 .field-history-list{display:grid;gap:var(--field-space);margin-block:16px}.field-history-card{display:grid;gap:8px;padding:16px;border:1px solid #648590;border-radius:var(--field-radius);background:#fff;color:#102a43;overflow-wrap:anywhere}.field-intro{border-radius:var(--field-radius);line-height:1.6}.field-intro button{min-height:var(--field-touch)}
+
+/* M03: status symbols, scalable controls and action feedback */
+.status-chip[data-status="despachada"]::before{content:"◷";width:auto;height:auto;background:none}.status-chip[data-status="aceita"]::before{content:"✓";width:auto;height:auto;background:none}.status-chip[data-status="em_atendimento"]::before{content:"▶";width:auto;height:auto;background:none}.field-action-dock button[aria-busy="true"]{opacity:1;cursor:progress}.field-history-card,.field-intro,.field-navigation-status{min-width:0;overflow-wrap:anywhere}.field-history-card .status-chip{max-width:100%;white-space:normal}.note-label textarea{min-height:8rem;resize:vertical;font-size:1rem;line-height:1.5}@media(max-width:360px){.field-bottom-nav button{font-size:.875rem;padding-inline:4px}.field-history-card{padding:8px}}
