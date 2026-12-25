@@ -151,3 +151,16 @@ body{background:#edf3f5;color:var(--ink)}
 .assignment-filters input,.assignment-filters select{height:auto}
 .section-head,.header-actions,.topbar{flex-wrap:wrap}
 @media(max-width:800px){.topbar{position:static}.field-navigation-status h2{scroll-margin-top:1rem}}
+
+/* Operational home: issue #59 */
+.operational-home{display:grid;gap:8px;border-radius:16px;padding:16px;min-width:0;overflow-wrap:anywhere}
+.operational-home h3,.operational-home p{margin:0}
+.operational-home button{min-height:48px}
+.status-chip{display:inline-flex;align-items:center;gap:8px;justify-self:start;border-radius:16px;padding:4px 12px;background:#e7edf4;color:#233b53;font-weight:600;line-height:1.5}
+.status-chip::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor;flex:none}
+.status-chip[data-status="despachada"]{background:#fff0c2;color:#674600}
+.status-chip[data-status="aceita"],.status-chip[data-status="em_atendimento"]{background:#dceeff;color:#174c80}
+.status-chip[data-status="pausada"]{background:#ffead7;color:#803900}
+.status-chip[data-status="concluida"]{background:#dff3e7;color:#185c35}
+.status-chip[data-status="recusada"],.status-chip[data-status="cancelada"]{background:#fbe3e3;color:#8c2020}
+.note-label textarea[aria-invalid="true"]{border-color:#a52a2a}
