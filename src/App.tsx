@@ -25,7 +25,7 @@ const GpsPrecisionMonitor = lazy(() => import("./components/GpsPrecisionMonitor"
 const GpsQualityAssistant = lazy(() => import("./components/GpsQualityAssistant").then(m => ({default:m.GpsQualityAssistant})));
 
 function priorityLabel(priority:string):string {return ({baixa:"Baixa",media:"Média",alta:"Alta",critica:"Crítica"} as Record<string,string>)[priority]??"Não informada";}
-function errorText(cause:unknown):string {
+function errorText(_cause:unknown):string {
   if(!networkAvailable())return "Sem conexão. Restabeleça a rede e atualize os despachos.";
   return "Não foi possível concluir a operação. Verifique a conexão com a central e tente atualizar.";
 }
