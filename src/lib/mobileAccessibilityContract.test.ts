@@ -186,12 +186,32 @@ describe("Issue #59 modular navigation accessibility contracts",()=>{
   it("keeps inactive panels hidden and exposes GPS authorization outside the GPS screen",()=>{
     expect(css).toContain('[hidden]{display:none!important}');
     expect(app).toContain('hidden={fieldScreen!=="gps"}');
-    expect(app).toContain('canSendGPS?"GPS: compartilhamento autorizado"');
+    expect(app).toContain('location.accuracyMeters<=10?"GPS: excelente"');
     expect(app).toContain('canField&&!logoutPending&&<section className="field-navigation-status"');
   });
   it("provides a return control and scalable touch targets",()=>{
     expect(app).toContain('className="secondary field-back"');
     expect(css).toContain('.field-back{width:100%;min-height:48px}');
     expect(css).toContain('font-size:1rem;line-height:1.5');
+  });
+});
+
+
+describe("Operational navigation and field feedback #59",()=>{
+  const app=readFileSync("src/App.tsx","utf8");
+  const css=readFileSync("src/styles.css","utf8");
+  it("retains three primary destinations and a separate profile menu",()=>{
+    expect(app).toContain('[["incidents","Ocorrências"],["history","Histórico"],["help","Ajuda"]]');
+    expect(app).toContain('Perfil e ferramentas');
+    expect(css).toContain('env(safe-area-inset-bottom,0px)');
+  });
+  it("does not label disabled or blocked GPS as a valid fix",()=>{
+    expect(app).toContain('!sharing?"GPS: desativado":!canSendGPS?"GPS: bloqueado"');
+    expect(app).toContain('clock-location.measuredAt>30000');
+    expect(app).toContain('Ver GPS e recuperação');
+  });
+  it("exposes note length and validation feedback",()=>{
+    expect(app).toContain('aria-describedby="note-feedback"');
+    expect(app).toContain('{note.length}/1000 caracteres');
   });
 });
