@@ -201,7 +201,7 @@ describe("Operational navigation and field feedback #59",()=>{
   const app=readFileSync("src/App.tsx","utf8");
   const css=readFileSync("src/styles.css","utf8");
   it("retains three primary destinations and a separate profile menu",()=>{
-    expect(app).toContain('[["incidents","Ocorrências"],["history","Histórico"],["help","Ajuda"]]');
+    expect(app).toContain('[["incidents","Despachos"],["history","Histórico"],["help","Ajuda"]]');
     expect(app).toContain('Perfil e ferramentas');
     expect(css).toContain('env(safe-area-inset-bottom,0px)');
   });
@@ -231,3 +231,5 @@ describe("Field design tokens and viewport accessibility #59",()=>{
     expect(css).toContain("scroll-margin-bottom:calc(var(--field-nav-clearance)");
   });
 });
+
+ it("keeps onboarding optional and offline guidance truthful",()=>{const app=readFileSync("src/App.tsx","utf8");expect(app).toContain("setIntroDismissed(true)");expect(app).toContain("não há envio automático de atendimento");expect(app).toContain("field-history-card");});
