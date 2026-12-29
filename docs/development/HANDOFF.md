@@ -152,3 +152,6 @@ CI de 7e814dc: aviso corrigido (M05 PASS), mas excesso 331/320 na tela de campo.
 
 ## 2026-12-29 — F284 interface opt-in em laboratório
 [Registro](runs/2026-12-29_LOTE1_F284_MOBILE_QUEUE_UI_LAB.md): fila integrada à tela de atendimento somente em loopback, sem envio automático; 9/9 testes puros e 7 verificações estruturais PASS. CI e testes E2E do delta pendentes. Android operacional e homologação externa não liberados. GLOBAL NO_GO.
+
+## 2026-12-29 — F284 regressão Chromium dedicada
+[Registro](runs/2026-12-29_LOTE1_F284_CHROMIUM_RECOVERY.md): CI anterior Mobile quality e Android PASS; novo ensaio da PWA compilada com fixture sintética, perda de ACK, recarga e replay manual. TypeScript, 32 testes direcionados e build lab PASS localmente; Chromium em CI PENDING. #297 mantém scanners FAILURE classificado e pendência de rotação externa. GLOBAL NO_GO.
