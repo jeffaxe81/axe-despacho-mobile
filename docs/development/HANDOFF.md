@@ -155,3 +155,6 @@ CI de 7e814dc: aviso corrigido (M05 PASS), mas excesso 331/320 na tela de campo.
 
 ## 2026-12-29 — F284 regressão Chromium dedicada
 [Registro](runs/2026-12-29_LOTE1_F284_CHROMIUM_RECOVERY.md): CI anterior Mobile quality e Android PASS; novo ensaio da PWA compilada com fixture sintética, perda de ACK, recarga e replay manual. TypeScript, 32 testes direcionados e build lab PASS localmente; Chromium em CI PENDING. #297 mantém scanners FAILURE classificado e pendência de rotação externa. GLOBAL NO_GO.
+
+## 2026-12-29 UTC — Lote 1: F284 e par Android
+[Registro](runs/2026-12-29_190127_UTC_LOTE1_ANDROID_CURRENT_PAIR.md): qualidade 52555451298 PASS 3885/3885; Android 52555451307 PASS APK + APIs 34/35/36 com Central c7920f5. Pin atualizado para Central 1ed595f (fixture sintético adaptado à posse GPS; sem runtime alterado). YAML e diff único PASS, CI do novo SHA PENDING. F284 PWA/MySQL PASS no par registrado; não equivale ao ensaio F284 específico em APK nem à homologação física. GLOBAL NO_GO.
