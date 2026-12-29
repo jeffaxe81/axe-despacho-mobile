@@ -111,7 +111,7 @@ test("F284: real PWA manual queue, network loss, restart and matching receipt", 
         try{if(await evaluate(expression))return;}catch{/* navigation */}
         await delay(100);
       }
-      assert.fail("PWA did not render expected fixture");
+      assert.fail("PWA did not satisfy condition: "+expression+"; "+JSON.stringify(await evaluate("({online:navigator.onLine,offlineBanner:!!document.querySelector('.net-offline')})").catch(()=>null)));
     };
     const button=text=>`Array.from(document.querySelectorAll('button')).find(e=>e.textContent===${JSON.stringify(text)} && !e.disabled && e.getClientRects().length && !e.closest('[hidden]'))`;
     const click=async text=>{await waitFor("Boolean("+button(text)+")");await evaluate(button(text)+".click()");};
@@ -134,10 +134,12 @@ test("F284: real PWA manual queue, network loss, restart and matching receipt", 
     // Real browser network state and explicit user confirmation, never autosend.
     await send("Network.enable");
     await send("Network.emulateNetworkConditions",{offline:true,latency:0,downloadThroughput:0,uploadThroughput:0});
-    await waitFor("navigator.onLine===false && document.querySelector('.net-offline')");
+    await send("Network.overrideNetworkState",{offline:true,latency:0,downloadThroughput:0,uploadThroughput:0});
+    await waitFor("navigator.onLine===false && Boolean(document.querySelector('.net-offline'))");
     assert.equal(await evaluate("Boolean("+button("Confirmar envio")+")"),false);
     assert.equal((await pendingQueue())[0].command.commandId,uuid);
     await send("Network.emulateNetworkConditions",{offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1});
+    await send("Network.overrideNetworkState",{offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1});
     await waitFor("navigator.onLine===true");
     await waitFor("Boolean("+button("Confirmar envio")+")");
     assert.equal(writes.length,0);
