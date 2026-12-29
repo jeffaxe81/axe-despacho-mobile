@@ -4,6 +4,7 @@ import type { Access, AssignmentResult, FieldUser, IncidentStatus, TenantSelecti
 import {isValidTenantSelection} from "./tenantSelectionValidation";
 import {validLocation} from "./gpsAttemptLedger";
 import {isGpsSequenceMetadata} from "./gpsSequence";
+import { durableLabTransportAllowed, parseDurableMobileDescriptor, parseDurableMobileAck, type DurableMobileAck } from "./durableTransitionContract";
 
 /** #265: lab opt-in; never change the existing first-page contract by default. */
 export function incidentSnapshotEnabled():boolean {
@@ -126,7 +127,7 @@ async function rpc<T>(method:"GET"|"POST",path:string,input?:unknown,organizatio
         : nested!==undefined&&flat!==undefined&&nested!==flat ? "INVALID_RESPONSE"
         : validCode(nested) ? nested : validCode(flat) ? flat : "RPC_ERROR";
       if(response.status===412 && code==="PRECONDITION_FAILED" && method==="POST" &&
-        path==="incidents.transition" && (input as {nextStatus?:unknown})?.nextStatus==="concluida"){
+        (path==="incidents.transition" || path==="incidents.transitionDurable") && (input as {nextStatus?:unknown})?.nextStatus==="concluida"){
         throw new ClosureFormError();
       }
       // Remote messages may contain database details or data from another tenant.
@@ -241,6 +242,21 @@ export const api = {
       incidentId,expectedStatus,nextStatus,note,expectedStatusRevision:revision
     },orgId);
     return requireIncidentMutationAck(result,incidentId,nextStatus,revision);
+  },
+  /** F284 isolated transport candidate. The real UI is intentionally not connected
+   * until the queue is bound to a verified server session epoch. No fallback,
+   * retries, background sends or native operational authentication bypass. */
+  transitionDurableLab:async(orgId:number,descriptor:unknown,confirmed:boolean):Promise<DurableMobileAck>=>{
+    assertNativeApiAuthenticationReady(Capacitor.isNativePlatform());
+    if(!durableLabTransportAllowed(import.meta.env.VITE_DISPATCH_F284_LAB_ENABLED,false,window.location.origin))
+      throw new ApiError("Comando durável indisponível fora do laboratório local.","F284_LAB_DISABLED");
+    if(confirmed!==true)throw new ApiError("Confirme o envio desta pendência.","F284_CONFIRMATION_REQUIRED");
+    const command=parseDurableMobileDescriptor(descriptor);
+    if(!command)throw new ApiError("Comando durável inválido.","F284_INVALID_COMMAND");
+    const result=await rpc<unknown>("POST","incidents.transitionDurable",command,orgId);
+    const ack=parseDurableMobileAck(result,command);
+    if(!ack)throw new ApiError("A central não confirmou a pendência.","INCIDENT_UNCONFIRMED");
+    return ack;
   },
   recordPosition:async(orgId:number,teamId:number,position:{latitude:number;longitude:number;accuracyMeters?:number;capturedAt:Date;captureId?:string;sequence?:number;deviceId?:string})=>{
     // Native operational API is still disabled. Never generate or ship a weak ID.

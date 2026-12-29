@@ -173,3 +173,6 @@ CI update: [Mobile quality 51464845660/job 159039066350](https://github.com/jeff
 
 
 - Atualização verificada 24/12/2026 BRT — `eb879ae`: [Qualidade 51563812018/job 159365290859](https://github.com/jeffaxe81/axe-despacho-mobile/actions/runs/51563812018/job/159365290859) **SUCCESS**, 3840/3840 Vitest, 17 testes de acessibilidade, build e Chromium real (320/360/390/430px, campos medidos 3,9626:1, marcador AXD_MOBILE_A11Y_CONTRAST_REFLOW_KEYBOARD_PASS). [APK 51563811987/job 159365291311](https://github.com/jeffaxe81/axe-despacho-mobile/actions/runs/51563811987/job/159365291311) SUCCESS; emuladores API 34/35/36 ainda em execução/fila na coleta; não declarar matriz final. Issue [#32 evidência](https://github.com/jeffaxe81/axe-despacho-mobile/issues/32#issuecomment-8029505922). Não repetir a qualidade aprovada; consultar apenas matriz pendente. NO_GO.
+
+## 2026-12-29 — Lote 1 F284 transporte Mobile laboratório
+[Registro](runs/2026-12-29_LOTE1_F284_MOBILE_TRANSPORT_LAB.md): Central R004 52491511505 SUCCESS; candidato DTO/API restrito a loopback e opt-in no Mobile, sem caller UI ou nativo. 5/5 testes puros PASS; CIs do novo SHA PENDING. Integração persistente e Android F284 pendentes. GLOBAL NO_GO.

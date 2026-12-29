@@ -140,3 +140,6 @@ CI update: [Mobile quality 51464845660/job 159039066350](https://github.com/jeff
 
 ## 25/12/2026 BRT — reflow dos cartões de ocorrência
 CI de 7e814dc: aviso corrigido (M05 PASS), mas excesso 331/320 na tela de campo. Cartões com código longo agora quebram linha; teste passa a cobrir 290px e a listar o elemento excedente. Local: build, Chromium 290-430px e Vitest PASS; CI PENDING. NO_GO.
+
+## 2026-12-29 — Lote 1 F284 transporte Mobile laboratório
+[Registro](runs/2026-12-29_LOTE1_F284_MOBILE_TRANSPORT_LAB.md): Central R004 52491511505 SUCCESS; candidato DTO/API restrito a loopback e opt-in no Mobile, sem caller UI ou nativo. 5/5 testes puros PASS; CIs do novo SHA PENDING. Integração persistente e Android F284 pendentes. GLOBAL NO_GO.
