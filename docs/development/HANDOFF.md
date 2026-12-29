@@ -149,3 +149,6 @@ CI de 7e814dc: aviso corrigido (M05 PASS), mas excesso 331/320 na tela de campo.
 
 ## 2026-12-29 — F284 fila persistente vinculada ao epoch
 [Registro](runs/2026-12-29_LOTE1_F284_MOBILE_PERSISTENT_QUEUE.md): fila e adaptador de storage/lock/API lab; 9/9 testes puros PASS, CI Mobile nova PENDING. UI/Android real e homologações externas pendentes. GLOBAL NO_GO.
+
+## 2026-12-29 — F284 interface opt-in em laboratório
+[Registro](runs/2026-12-29_LOTE1_F284_MOBILE_QUEUE_UI_LAB.md): fila integrada à tela de atendimento somente em loopback, sem envio automático; 9/9 testes puros e 7 verificações estruturais PASS. CI e testes E2E do delta pendentes. Android operacional e homologação externa não liberados. GLOBAL NO_GO.

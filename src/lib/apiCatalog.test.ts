@@ -12,12 +12,16 @@ describe("Mobile public API catalog — explicit status, no phantom endpoints",(
     expect(catalog.procedures.find(p=>p.procedure==="tenant.selection")?.availability)
       .toBe("implemented_in_composed_runtime_router");
   });
-  it("labels F284 as laboratory-only, not a deployed or wired API",()=>{
+  it("labels F284 as laboratory-only, not a deployed API",()=>{
     const procedure=catalog.procedures.find(p=>p.procedure==="incidents.transitionDurable");
     expect(procedure?.availability).toBe("isolated_laboratory_only_not_deployed");
-    expect(procedure?.client).toBe("lab_transport_candidate_not_wired");
+    expect(procedure?.client).toBe("lab_ui_opt_in_loopback_only");
     expect(readFileSync("src/lib/api.ts","utf8")).toContain('"incidents.transitionDurable"');
-    expect(readFileSync("src/App.tsx","utf8")).not.toContain("transitionDurableLab");
+    const app=readFileSync("src/App.tsx","utf8");
+    expect(app).not.toContain("transitionDurableLab");
+    expect(app).toContain("durableLabTransportAllowed");
+    expect(app).toContain("<DurableQueueLabPanel");
+    expect(app).toContain('{!durableLabEnabled&&<div className="button-grid field-action-dock">');
   });
   it("never advertises operational public REST or native auth",()=>{
     expect(catalog.public_rest_gateway_available).toBe(false);

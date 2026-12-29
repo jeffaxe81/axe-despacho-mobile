@@ -67,14 +67,14 @@
       "procedure": "incidents.durableQueueScope",
       "kind": "query",
       "availability": "isolated_laboratory_only_not_deployed",
-      "client": "lab_transport_candidate_not_wired",
+      "client": "lab_ui_opt_in_loopback_only",
       "access": "Original non-credential session epoch and scoped identifiers, after authorized session and team checks"
     },
     {
       "procedure": "incidents.transitionDurable",
       "kind": "mutation",
       "availability": "isolated_laboratory_only_not_deployed",
-      "client": "lab_transport_candidate_not_wired",
+      "client": "lab_ui_opt_in_loopback_only",
       "access": "Explicit local opt-in, authorized session, tenant, team, actor and original command UUID; native blocked"
     },
     {

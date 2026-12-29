@@ -13,7 +13,8 @@ const setup=(hasLocks=true)=>{
   const map=new Map<string,string>();
   const localStorage={getItem:(key:string)=>map.get(key)??null,setItem:(key:string,value:string)=>{map.set(key,value);},removeItem:(key:string)=>{map.delete(key);}};
   vi.stubGlobal("window",{location:{origin:"https://127.0.0.1:5173"},localStorage});
-  vi.stubGlobal("navigator",{locks:hasLocks?{request:(_name:string,_options:unknown,work:()=>unknown)=>Promise.resolve().then(work)}:undefined});
+  vi.stubGlobal("document",{hidden:false});
+  vi.stubGlobal("navigator",{onLine:true,locks:hasLocks?{request:(_name:string,_options:unknown,work:()=>unknown)=>Promise.resolve().then(work)}:undefined});
   const fetchMock=vi.fn();vi.stubGlobal("fetch",fetchMock);return {map,localStorage,fetchMock};
 };
 afterEach(()=>{vi.unstubAllEnvs();vi.unstubAllGlobals();vi.restoreAllMocks();});
@@ -31,6 +32,25 @@ describe("F284 laboratory browser queue adapter",()=>{
     const [url,options]=f.fetchMock.mock.calls[3] as [string,RequestInit];
     expect(new URL(url).pathname).toBe("/api/trpc/incidents.transitionDurable");
     expect(superjson.deserialize(JSON.parse(options.body as string))).toEqual({...command,sessionEpoch:scope.sessionEpoch});
+  });
+  it("refuses a scope response belonging to another actor before touching the queue",async()=>{
+    const f=setup();
+    f.fetchMock.mockResolvedValueOnce(result({...scope,actorUserId:10}));
+    await expect(openDurableMobileQueueLab(5,()=>true,{actorUserId:9,teamId:7})).rejects.toMatchObject({code:"session_changed"});
+    expect(f.map.has(DURABLE_MOBILE_QUEUE_KEY)).toBe(false);
+  });
+  it("does not POST when connectivity is lost during scope revalidation",async()=>{
+    const f=setup();
+    f.fetchMock.mockResolvedValueOnce(result(scope));
+    const q=await openDurableMobileQueueLab(5,()=>true,{actorUserId:9,teamId:7});
+    const command=await q.enqueue(draft);
+    f.fetchMock.mockImplementationOnce(async()=>{
+      Object.defineProperty(navigator,"onLine",{value:false,configurable:true});
+      return result(scope);
+    });
+    await expect(q.send(command.commandId,true)).rejects.toMatchObject({code:"F284_SCOPE_CHANGED"});
+    expect(f.fetchMock).toHaveBeenCalledTimes(2);
+    expect((await q.list())[0]?.command.commandId).toBe(command.commandId);
   });
   it("refuses without exclusive browser locking or pending logout",async()=>{
     const f=setup(false);

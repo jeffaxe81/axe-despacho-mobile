@@ -1,0 +1,10 @@
+# Lote 1 — F284, interface da fila durável (2026-12-29)
+
+- Branch exclusiva: integration/master-30-frentes. Base Mobile: 6dcf8fbb9a5572b55f21519e9d89f0098684727c. Central reconciliada: 52f95205bacafd0043c3cf4fdeff2361d6f28d18.
+- Mobile código 5096002fb72dc8cd1a973eed9ed3896709e2967b: Mobile quality 52500095851 SUCCESS; Android APK debug 52500095819 SUCCESS. Não são evidência do novo código ou de F284 no dispositivo.
+- D8–D11 aprovadas para laboratório: recibo servidor 24h sem expurgo; TTL local 15 min, limite 10; apenas transições; UUID original, confirmação manual e revalidação de sessão/organização/equipe/posse no servidor.
+- Integração PWA exclusivamente opt-in VITE_DISPATCH_F284_LAB_ENABLED=1 + loopback + não nativo. Guarda ação de snapshot fresco, mantém cópia após perda de rede; após reconexão, requer atualização autorizada e confirmação explícita. Reutiliza a barreira de comandos existente, sem fallback para a transição legada nesse modo. O transporte revalida ator e equipe, conectividade e visibilidade antes do POST. Sem envio automático.
+- Limite deliberado: não cria novos comandos a partir de ocorrências desatualizadas/offline; não habilita Android operacional, nem expõe produção. Dados de homologação exclusivamente sintéticos.
+- Testes locais: 9/9 cenários da fila pura via Node 24 (imports Vitest substituídos em cópia temporária pelo node:test); 7 verificações estruturais da integração; git diff --check PASS. npm ci --offline: ENOTCACHED (yauzl); build, Vitest/adaptador, execução real navegador e Android deste delta ainda não confirmados. Testes novos incluem mudança de ator e perda da rede durante revalidação. Aguardar CI do SHA publicado.
+- Central R004 52494606996 e qualidade 52494606956 SUCCESS na base acima. Scanners 52494606968 FAILURE, residual conhecido sem prova de rotação externa; #266/#273/#297 não encerradas por esta execução.
+- Pendências: CI exata, E2E lab com perda de resposta/reinício/replay, homologação física e institucional D1–D7; validação de segurança externa e residuais #273 sem gateway IA. Nenhuma issue encerrada; nenhum merge/deploy. GLOBAL NO_GO.
