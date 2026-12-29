@@ -256,7 +256,7 @@ export const api = {
   /** F284 isolated transport candidate. Pass the ORIGINAL queue binding,
    * never substitute a fresh epoch. Revalidate before each manual send;
    * the Central checks the same marker again on the authenticated write. */
-  transitionDurableLab:async(orgId:number,descriptor:unknown,confirmed:boolean,originalScope?:unknown):Promise<DurableMobileAck>=>{
+  transitionDurableLab:async(orgId:number,descriptor:unknown,confirmed:boolean,originalScope?:unknown,stillCurrent:()=>boolean=()=>true):Promise<DurableMobileAck>=>{
     assertNativeApiAuthenticationReady(Capacitor.isNativePlatform());
     if(!durableLabTransportAllowed(import.meta.env.VITE_DISPATCH_F284_LAB_ENABLED,false,window.location.origin))
       throw new ApiError("Comando durável indisponível fora do laboratório local.","F284_LAB_DISABLED");
@@ -266,8 +266,9 @@ export const api = {
     const original=parseDurableMobileScope(originalScope);
     if(!original||original.organizationId!==orgId||original.teamId!==command.expectedAssignedTeamId)
       throw new ApiError("Vínculo de sessão da pendência inválido.","F284_SCOPE_CHANGED");
+    if(!stillCurrent())throw new ApiError("Sessão ou pendência alterada.","F284_SCOPE_CHANGED");
     const fresh=await api.durableQueueScopeLab(orgId);
-    if(!sameDurableMobileScope(original,fresh))
+    if(!stillCurrent()||!sameDurableMobileScope(original,fresh))
       throw new ApiError("Sessão ou escopo alterado. Não reenviar a pendência.","F284_SCOPE_CHANGED");
     const result=await rpc<unknown>("POST","incidents.transitionDurable",{...command,sessionEpoch:original.sessionEpoch},orgId);
     const ack=parseDurableMobileAck(result,command);

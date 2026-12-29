@@ -146,3 +146,6 @@ CI de 7e814dc: aviso corrigido (M05 PASS), mas excesso 331/320 na tela de campo.
 
 ## 2026-12-29 — F284 vínculo de sessão no transporte Mobile
 [Registro](runs/2026-12-29_LOTE1_F284_MOBILE_AUTHENTICATED_EPOCH.md): candidato lab revalida epoch original e escopo antes de POST; 6/6 testes puros PASS. Nova CI PENDING; fila persistente, UI e Android F284 ainda pendentes. GLOBAL NO_GO.
+
+## 2026-12-29 — F284 fila persistente vinculada ao epoch
+[Registro](runs/2026-12-29_LOTE1_F284_MOBILE_PERSISTENT_QUEUE.md): fila e adaptador de storage/lock/API lab; 9/9 testes puros PASS, CI Mobile nova PENDING. UI/Android real e homologações externas pendentes. GLOBAL NO_GO.

@@ -49,6 +49,12 @@ describe("F284 Mobile — isolated transport candidate",()=>{
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(new URL(fetchMock.mock.calls[0][0] as string).pathname).toBe("/api/trpc/incidents.durableQueueScope");
   });
+  it("checks the persistent queue fence again after the fresh scope response",async()=>{
+    const fetchMock=setup();let current=true;
+    fetchMock.mockImplementationOnce(async()=>{current=false;return rpcResult(scope);});
+    await expect(api.transitionDurableLab(5,command,true,scope,()=>current)).rejects.toMatchObject({code:"F284_SCOPE_CHANGED"});
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
   it("never retries or falls back to legacy after lost response or invalid ACK",async()=>{
     const fetchMock=setup();
     fetchMock.mockResolvedValueOnce(rpcResult(scope)).mockRejectedValueOnce(new Error("lost response"));
