@@ -5,6 +5,8 @@ import {api} from "./api";
 
 const command={commandId:"3f2b8c1e-4d5a-4e6f-8a9b-0c1d2e3f4a5b",incidentId:42,expectedStatus:"aceita",
   expectedStatusRevision:3,expectedAssignedTeamId:7,nextStatus:"em_atendimento",note:"Chegada ao local"};
+const scope={actorUserId:9,organizationId:5,teamId:7,sessionEpoch:"a".repeat(64)};
+const rpcResult=(payload:unknown)=>({ok:true,status:200,json:async()=>({result:{data:superjson.serialize(payload)}})});
 const ack={kind:"replay",ack:{id:42,status:"em_atendimento",statusRevision:4,assignedTeamId:7,replayed:true}};
 const setup=(origin="https://127.0.0.1:5173",optIn="1",native=false)=>{
   vi.stubEnv("VITE_DISPATCH_F284_LAB_ENABLED",optIn);
@@ -28,22 +30,32 @@ describe("F284 Mobile — isolated transport candidate",()=>{
   });
   it("transmits original UUID and expected team, only once, and validates replay envelope",async()=>{
     const fetchMock=setup();
-    fetchMock.mockResolvedValue({ok:true,status:200,json:async()=>({result:{data:superjson.serialize(ack)}})});
-    await expect(api.transitionDurableLab(5,command,true)).resolves.toEqual(ack);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    const [url,options]=fetchMock.mock.calls[0] as [string,RequestInit];
+    fetchMock.mockResolvedValueOnce(rpcResult(scope)).mockResolvedValueOnce(rpcResult(ack));
+    await expect(api.transitionDurableLab(5,command,true,scope)).resolves.toEqual(ack);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(new URL(fetchMock.mock.calls[0][0] as string).pathname).toBe("/api/trpc/incidents.durableQueueScope");
+    const [url,options]=fetchMock.mock.calls[1] as [string,RequestInit];
     expect(new URL(url).pathname).toBe("/api/trpc/incidents.transitionDurable");
     expect((options.headers as Record<string,string>)["x-organization-id"]).toBe("5");
     expect(options.credentials).toBe("include");
-    expect(superjson.deserialize(JSON.parse(options.body as string))).toEqual(command);
+    expect(superjson.deserialize(JSON.parse(options.body as string))).toEqual({...command,sessionEpoch:scope.sessionEpoch});
+  });
+  it("does not transmit when a new login or scope is observed",async()=>{
+    const fetchMock=setup();
+    await expect(api.transitionDurableLab(5,command,true)).rejects.toMatchObject({code:"F284_SCOPE_CHANGED"});
+    expect(fetchMock).not.toHaveBeenCalled();
+    fetchMock.mockResolvedValueOnce(rpcResult({...scope,sessionEpoch:"b".repeat(64)}));
+    await expect(api.transitionDurableLab(5,command,true,scope)).rejects.toMatchObject({code:"F284_SCOPE_CHANGED"});
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(new URL(fetchMock.mock.calls[0][0] as string).pathname).toBe("/api/trpc/incidents.durableQueueScope");
   });
   it("never retries or falls back to legacy after lost response or invalid ACK",async()=>{
     const fetchMock=setup();
-    fetchMock.mockRejectedValueOnce(new Error("lost response"));
-    await expect(api.transitionDurableLab(5,command,true)).rejects.toMatchObject({code:"NETWORK_ERROR"});
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    fetchMock.mockResolvedValueOnce({ok:true,status:200,json:async()=>({result:{data:superjson.serialize({...ack,ack:{...ack.ack,assignedTeamId:8}})}})});
-    await expect(api.transitionDurableLab(5,command,true)).rejects.toMatchObject({code:"INCIDENT_UNCONFIRMED"});
+    fetchMock.mockResolvedValueOnce(rpcResult(scope)).mockRejectedValueOnce(new Error("lost response"));
+    await expect(api.transitionDurableLab(5,command,true,scope)).rejects.toMatchObject({code:"NETWORK_ERROR"});
     expect(fetchMock).toHaveBeenCalledTimes(2);
+    fetchMock.mockResolvedValueOnce(rpcResult(scope)).mockResolvedValueOnce(rpcResult({...ack,ack:{...ack.ack,assignedTeamId:8}}));
+    await expect(api.transitionDurableLab(5,command,true,scope)).rejects.toMatchObject({code:"INCIDENT_UNCONFIRMED"});
+    expect(fetchMock).toHaveBeenCalledTimes(4);
   });
 });

@@ -4,7 +4,7 @@ import type { Access, AssignmentResult, FieldUser, IncidentStatus, TenantSelecti
 import {isValidTenantSelection} from "./tenantSelectionValidation";
 import {validLocation} from "./gpsAttemptLedger";
 import {isGpsSequenceMetadata} from "./gpsSequence";
-import { durableLabTransportAllowed, parseDurableMobileDescriptor, parseDurableMobileAck, type DurableMobileAck } from "./durableTransitionContract";
+import { durableLabTransportAllowed, parseDurableMobileDescriptor, parseDurableMobileAck, parseDurableMobileScope, sameDurableMobileScope, type DurableMobileAck, type DurableMobileScope } from "./durableTransitionContract";
 
 /** #265: lab opt-in; never change the existing first-page contract by default. */
 export function incidentSnapshotEnabled():boolean {
@@ -243,17 +243,33 @@ export const api = {
     },orgId);
     return requireIncidentMutationAck(result,incidentId,nextStatus,revision);
   },
-  /** F284 isolated transport candidate. The real UI is intentionally not connected
-   * until the queue is bound to a verified server session epoch. No fallback,
-   * retries, background sends or native operational authentication bypass. */
-  transitionDurableLab:async(orgId:number,descriptor:unknown,confirmed:boolean):Promise<DurableMobileAck>=>{
+  /** Fresh equality marker, never used instead of cookie authentication. */
+  durableQueueScopeLab:async(orgId:number):Promise<DurableMobileScope>=>{
+    assertNativeApiAuthenticationReady(Capacitor.isNativePlatform());
+    if(!durableLabTransportAllowed(import.meta.env.VITE_DISPATCH_F284_LAB_ENABLED,false,window.location.origin))
+      throw new ApiError("Comando durável indisponível fora do laboratório local.","F284_LAB_DISABLED");
+    const result=parseDurableMobileScope(await rpc<unknown>("GET","incidents.durableQueueScope",undefined,orgId));
+    if(!result||result.organizationId!==orgId)
+      throw new ApiError("Escopo da fila não confirmado.","F284_SCOPE_CHANGED");
+    return result;
+  },
+  /** F284 isolated transport candidate. Pass the ORIGINAL queue binding,
+   * never substitute a fresh epoch. Revalidate before each manual send;
+   * the Central checks the same marker again on the authenticated write. */
+  transitionDurableLab:async(orgId:number,descriptor:unknown,confirmed:boolean,originalScope?:unknown):Promise<DurableMobileAck>=>{
     assertNativeApiAuthenticationReady(Capacitor.isNativePlatform());
     if(!durableLabTransportAllowed(import.meta.env.VITE_DISPATCH_F284_LAB_ENABLED,false,window.location.origin))
       throw new ApiError("Comando durável indisponível fora do laboratório local.","F284_LAB_DISABLED");
     if(confirmed!==true)throw new ApiError("Confirme o envio desta pendência.","F284_CONFIRMATION_REQUIRED");
     const command=parseDurableMobileDescriptor(descriptor);
     if(!command)throw new ApiError("Comando durável inválido.","F284_INVALID_COMMAND");
-    const result=await rpc<unknown>("POST","incidents.transitionDurable",command,orgId);
+    const original=parseDurableMobileScope(originalScope);
+    if(!original||original.organizationId!==orgId||original.teamId!==command.expectedAssignedTeamId)
+      throw new ApiError("Vínculo de sessão da pendência inválido.","F284_SCOPE_CHANGED");
+    const fresh=await api.durableQueueScopeLab(orgId);
+    if(!sameDurableMobileScope(original,fresh))
+      throw new ApiError("Sessão ou escopo alterado. Não reenviar a pendência.","F284_SCOPE_CHANGED");
+    const result=await rpc<unknown>("POST","incidents.transitionDurable",{...command,sessionEpoch:original.sessionEpoch},orgId);
     const ack=parseDurableMobileAck(result,command);
     if(!ack)throw new ApiError("A central não confirmou a pendência.","INCIDENT_UNCONFIRMED");
     return ack;

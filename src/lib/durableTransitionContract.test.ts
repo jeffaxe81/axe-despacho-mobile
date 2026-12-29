@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "vitest";
-import { durableLabTransportAllowed, parseDurableMobileAck, parseDurableMobileDescriptor } from "./durableTransitionContract";
+import { durableLabTransportAllowed, parseDurableMobileAck, parseDurableMobileDescriptor, parseDurableMobileScope, sameDurableMobileScope } from "./durableTransitionContract";
 const descriptor = {commandId:"3f2b8c1e-4d5a-4e6f-8a9b-0c1d2e3f4a5b", incidentId:42,
   expectedStatus:"aceita",expectedStatusRevision:3,expectedAssignedTeamId:7,nextStatus:"em_atendimento",note:"  Chegada ao local  "};
 const command=parseDurableMobileDescriptor(descriptor)!;
@@ -28,6 +28,14 @@ describe("F284 Mobile — isolated durable transition DTO",()=>{
     assert.deepEqual(parseDurableMobileAck(replay,command),replay);
     for(const result of [null,{},applied.ack,{...replay,kind:"conflict"},{...replay,ack:applied.ack}])
       assert.equal(parseDurableMobileAck(result,command),null);
+  });
+  it("requires exact scoped non-credential epoch and rejects a new login",()=>{
+    const scope={actorUserId:9,organizationId:5,teamId:7,sessionEpoch:"a".repeat(64)};
+    assert.deepEqual(parseDurableMobileScope(scope),scope);
+    assert.equal(sameDurableMobileScope(scope,{...scope}),true);
+    assert.equal(sameDurableMobileScope(scope,{...scope,sessionEpoch:"b".repeat(64)}),false);
+    for(const patch of [{sessionEpoch:"invalid"},{actorUserId:0},{teamId:8,token:"synthetic"}])
+      assert.equal(parseDurableMobileScope({...scope,...patch}),null);
   });
   it("is disabled by default, on native, and on non-loopback origins even when opted in",()=>{
     assert.equal(durableLabTransportAllowed(undefined,false,"https://127.0.0.1:5173"),false);

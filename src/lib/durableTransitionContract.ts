@@ -74,3 +74,21 @@ export function durableLabTransportAllowed(optIn:unknown, isNative:boolean, orig
       url.origin===origin;
   } catch { return false; }
 }
+
+/** Server-issued equality marker, not an authentication credential. */
+export type DurableMobileScope = {
+  actorUserId:number;
+  organizationId:number;
+  teamId:number;
+  sessionEpoch:string;
+};
+export function parseDurableMobileScope(value:unknown):DurableMobileScope|null {
+  const keys=["actorUserId","organizationId","teamId","sessionEpoch"];
+  if(!record(value)||!allowed(value,keys)||!own(value,keys)
+    ||!positive(value.actorUserId)||!positive(value.organizationId)||!positive(value.teamId)
+    ||typeof value.sessionEpoch!=="string"||!/^[a-f0-9]{64}$/.test(value.sessionEpoch)) return null;
+  return {actorUserId:value.actorUserId,organizationId:value.organizationId,teamId:value.teamId,sessionEpoch:value.sessionEpoch};
+}
+export function sameDurableMobileScope(a:DurableMobileScope,b:DurableMobileScope):boolean {
+  return a.actorUserId===b.actorUserId&&a.organizationId===b.organizationId&&a.teamId===b.teamId&&a.sessionEpoch===b.sessionEpoch;
+}

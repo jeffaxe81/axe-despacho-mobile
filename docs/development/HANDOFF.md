@@ -143,3 +143,6 @@ CI de 7e814dc: aviso corrigido (M05 PASS), mas excesso 331/320 na tela de campo.
 
 ## 2026-12-29 — Lote 1 F284 transporte Mobile laboratório
 [Registro](runs/2026-12-29_LOTE1_F284_MOBILE_TRANSPORT_LAB.md): Central R004 52491511505 SUCCESS; candidato DTO/API restrito a loopback e opt-in no Mobile, sem caller UI ou nativo. 5/5 testes puros PASS; CIs do novo SHA PENDING. Integração persistente e Android F284 pendentes. GLOBAL NO_GO.
+
+## 2026-12-29 — F284 vínculo de sessão no transporte Mobile
+[Registro](runs/2026-12-29_LOTE1_F284_MOBILE_AUTHENTICATED_EPOCH.md): candidato lab revalida epoch original e escopo antes de POST; 6/6 testes puros PASS. Nova CI PENDING; fila persistente, UI e Android F284 ainda pendentes. GLOBAL NO_GO.
