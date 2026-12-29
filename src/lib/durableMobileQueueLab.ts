@@ -21,7 +21,8 @@ export async function openDurableMobileQueueLab(organizationId:number,isAuthoriz
   };
   return DurableMobileQueue.open({
     storage,current,now:()=>Date.now(),uuid:()=>globalThis.crypto.randomUUID().toLowerCase(),
-    lock:<T>(work:()=>T|Promise<T>)=>navigator.locks.request(DURABLE_MOBILE_QUEUE_KEY,{mode:"exclusive"},()=>Promise.resolve(work())),
+    // Await the Web Locks result to flatten the DOM generic promise type.
+    lock:async <T>(work:()=>T|Promise<T>):Promise<T>=>await navigator.locks.request(DURABLE_MOBILE_QUEUE_KEY,{mode:"exclusive"},()=>work()),
     transport:(command,scope,stillCurrent)=>api.transitionDurableLab(organizationId,command,true,scope,stillCurrent),
   },()=>api.durableQueueScopeLab(organizationId));
 }
