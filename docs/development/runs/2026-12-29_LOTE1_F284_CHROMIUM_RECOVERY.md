@@ -8,3 +8,8 @@
 
 ### Reteste do workflow 52554130646
 Tentativa 1: 3885 testes unitários PASS; inicialização do Chromium GPS FAIL, etapa F284 não executada. Tentativa 2: GPS, acessibilidade, build e etapas anteriores PASS; F284 falhou na espera do estado offline (linha 137). Ajustada a simulação explícita do estado navigator via CDP, a asserção para retornar booleano em vez de elemento DOM e o diagnóstico da condição; sem alteração do aplicativo ou relaxamento do gate. Novo SHA exige confirmação da CI.
+
+### Evidência integrada e fixture complementar
+Central R004 [52554738762](https://github.com/jeffaxe81/dispatch/actions/runs/52554738762) SUCCESS, marcador AXD_F284_MOBILE_MYSQL_UI_PASS e par Central 27e4c256e5f1396900ae874fb9b0be91748f4111 / Mobile 3c2f2baf9f1011b543545bbb70d9471a413256af: perda real de resposta pós-commit, reload, replay manual e recibo/evento únicos em MySQL. Mobile fixture 52554951745 avançou além do offline, mas falhou aguardando mensagem de ACK desconhecido após socket destruído. O ensaio complementar passa a responder de forma determinística com envelope sem ACK válido após commit sintético; conserva bloqueio, reload, UUID e validação de recibo, amplia diagnóstico. Perda efetiva de resposta continua obrigatoriamente coberta no R004 real. Reteste Mobile pendente.
+
+Reteste adicional usa o diálogo nativo de confirmação por CDP (cancelar/aceitar), sem substituir window.confirm.

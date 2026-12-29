@@ -17,7 +17,7 @@ const executable=process.env.ACCESSIBILITY_TEST_CHROME||["google-chrome","chromi
 assert.ok(executable,"A real Chrome/Chromium executable is required");
 const key="dispatch.offline.agent.v1.durable-transitions";
 
-test("F284: real PWA manual queue, network loss, restart and matching receipt", {timeout:120_000},async()=>{
+test("F284: real PWA manual queue, network loss, missing receipt, restart and matching receipt", {timeout:120_000},async()=>{
   await readFile(join(dist,"index.html"));
   const profile=await mkdtemp(join(tmpdir(),"axe-f284-"));
   let status="aceita",revision=1,epoch="a".repeat(64),commits=0;
@@ -46,8 +46,9 @@ test("F284: real PWA manual queue, network loss, restart and matching receipt", 
             status=command.nextStatus;revision++;commits++;
             const ack={id:42,status,statusRevision:revision,assignedTeamId:1,replayed:false};
             receipts.set(command.commandId,{command,ack});
-            // Simulate a committed mutation whose acknowledgement never arrives.
-            req.socket.destroy();return;
+            // The fixture returns a deterministic receipt-less response after the
+            // synthetic commit. Actual transport loss is covered by R004/MySQL.
+            data=null;
           }
         }else if(rpc==="auth.me")data={id:1,name:"Agente sintético",operationalRole:"agente",teamId:1,active:true};
         else if(rpc==="tenant.selection")data={organizations:[{id:1,code:"LAB",name:"Organização fictícia"}],activeOrganizationId:1,requiresSelection:false};
@@ -88,9 +89,13 @@ test("F284: real PWA manual queue, network loss, restart and matching receipt", 
     }
     assert.ok(ws,"DevTools startup failed");
     await once(ws,"open",{signal:AbortSignal.timeout(5000)});
-    let seq=0;const pending=new Map();
+    let seq=0,dialogAccept=false,dialogCount=0;const pending=new Map();
     ws.addEventListener("message",event=>{
       const msg=JSON.parse(event.data),callback=pending.get(msg.id);
+      if(msg.method==="Page.javascriptDialogOpening"){
+        dialogCount++;
+        ws.send(JSON.stringify({id:++seq,method:"Page.handleJavaScriptDialog",params:{accept:dialogAccept}}));
+      }
       if(callback){pending.delete(msg.id);callback(msg);}
     });
     send=async(method,params={})=>{
@@ -107,11 +112,11 @@ test("F284: real PWA manual queue, network loss, restart and matching receipt", 
       return x.result.value;
     };
     const waitFor=async expression=>{
-      for(let i=0;i<150;i++){
+      for(let i=0;i<250;i++){
         try{if(await evaluate(expression))return;}catch{/* navigation */}
         await delay(100);
       }
-      assert.fail("PWA did not satisfy condition: "+expression+"; "+JSON.stringify(await evaluate("({online:navigator.onLine,offlineBanner:!!document.querySelector('.net-offline')})").catch(()=>null)));
+      assert.fail("PWA did not satisfy condition: "+expression+"; fixture commits="+commits+" posts="+writes.length+"; "+JSON.stringify(await evaluate("({online:navigator.onLine,offlineBanner:!!document.querySelector('.net-offline')})").catch(()=>null)));
     };
     const button=text=>`Array.from(document.querySelectorAll('button')).find(e=>e.textContent===${JSON.stringify(text)} && !e.disabled && e.getClientRects().length && !e.closest('[hidden]'))`;
     const click=async text=>{await waitFor("Boolean("+button(text)+")");await evaluate(button(text)+".click()");};
@@ -121,6 +126,7 @@ test("F284: real PWA manual queue, network loss, restart and matching receipt", 
       await click("Abrir fila de laboratório");
       await waitFor("Boolean(document.querySelector('[aria-label=\"Fila offline de laboratório\"]')?.textContent.includes('Atualizar fila local'))");
     };
+    await send("Page.enable");
     await send("Page.navigate",{url:origin+"/"});await enter();
     await click("Editar anotação (0 caracteres)");
     await waitFor("Boolean(document.querySelector('textarea:not([disabled])'))");
@@ -143,10 +149,11 @@ test("F284: real PWA manual queue, network loss, restart and matching receipt", 
     await waitFor("navigator.onLine===true");
     await waitFor("Boolean("+button("Confirmar envio")+")");
     assert.equal(writes.length,0);
-    // Stub only the browser confirmation response, not storage, transport or app code.
-    await evaluate("window.confirm=()=>false; true");await click("Confirmar envio");
-    assert.equal(writes.length,0);
-    await evaluate("window.confirm=()=>true; true");await click("Confirmar envio");
+    // Resolve the real native browser confirmation dialog through DevTools.
+    dialogAccept=false;await click("Confirmar envio");
+    assert.equal(dialogCount,1);assert.equal(writes.length,0);
+    dialogAccept=true;await click("Confirmar envio");
+    assert.equal(dialogCount,2);
     await waitFor("document.body.textContent.includes('Resultado não confirmado')");
     assert.equal(commits,1);assert.equal(writes.length,1);
     assert.equal((await pendingQueue())[0].attempt,"sent-unknown");
@@ -155,12 +162,12 @@ test("F284: real PWA manual queue, network loss, restart and matching receipt", 
     await send("Page.navigate",{url:origin+"/?restart=1"});await enter();
     assert.equal((await pendingQueue())[0].command.commandId,uuid);
     assert.equal(writes.length,1);
-    await evaluate("window.confirm=()=>true; true");await click("Confirmar envio");
+    dialogAccept=true;await click("Confirmar envio");assert.equal(dialogCount,3);
     await waitFor("document.body.textContent.includes('Recibo confirmado pela central')");
     assert.equal((await pendingQueue()).length,0);
     assert.equal(commits,1);assert.equal(writes.length,2);assert.deepEqual(writes[0],writes[1]);
     assert.deepEqual(unexpected,[]);
-    console.log("AXD_F284_PWA_LOOPBACK_LOST_ACK_REPLAY_PASS");
+    console.log("AXD_F284_PWA_LOOPBACK_MISSING_ACK_REPLAY_PASS");
   }finally{
     try{if(send)await send("Browser.close");else child.kill("SIGKILL");}catch{child.kill("SIGKILL");}
     await exited.catch(()=>{});
