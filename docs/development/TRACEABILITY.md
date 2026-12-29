@@ -191,3 +191,6 @@ CI update: [Mobile quality 51464845660/job 159039066350](https://github.com/jeff
 
 ## 2026-12-29 UTC — Lote 1: F284 e par Android
 [Registro](runs/2026-12-29_190127_UTC_LOTE1_ANDROID_CURRENT_PAIR.md): qualidade 52555451298 PASS 3885/3885; Android 52555451307 PASS APK + APIs 34/35/36 com Central c7920f5. Pin atualizado para Central 1ed595f (fixture sintético adaptado à posse GPS; sem runtime alterado). YAML e diff único PASS, CI do novo SHA PENDING. F284 PWA/MySQL PASS no par registrado; não equivale ao ensaio F284 específico em APK nem à homologação física. GLOBAL NO_GO.
+
+## 2026-12-29 UTC — Lote 1: diagnóstico API 34 e isolamento F284 no APK
+[Registro](runs/2026-12-29_191342_UTC_LOTE1_ANDROID_F284_ISOLATION.md): Central qualidade e autenticação MySQL SUCCESS; Mobile qualidade SUCCESS; APK e APIs 35/36 SUCCESS; API 34 falhou no ciclo de vida GPS após MySQL e ordenação ms PASS. Delta de instrumentação/CI apenas: diagnóstico por estágio e teste negativo de isolamento F284 no APK. Bash/YAML/contrato PASS; probe simulado 7/7 PASS; CI e execução Android reais PENDING. #297 scanners FAILURE classificado e rotação externa pendente. F284 permanece PWA lab; GLOBAL NO_GO.

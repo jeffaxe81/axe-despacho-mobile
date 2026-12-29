@@ -30,10 +30,17 @@ public final class AxeGpsLifecycleTest {
             while(in.read()!=-1){ /* wait for completion without logging output */ }
         }
     }
+    // Fixed stage identifiers only, safe to expose on CI failure.
+    private static void stage(Instrumentation test,String stage){
+        android.os.Bundle marker=new android.os.Bundle();
+        marker.putString("gps_stage",stage);
+        test.sendStatus(2,marker);
+    }
     @Test public void visibleStartSleepAndProviderLoss() throws Exception {
         Instrumentation test=InstrumentationRegistry.getInstrumentation();
         Context app=test.getTargetContext();
         assertEquals("yes",InstrumentationRegistry.getArguments().getString("disposableEmulator"));
+        stage(test,"PRECONDITIONS");
         assertFalse(AxeLocationLabService.isRunning());
         assertEquals(0,AxeLocationLabService.permittedProviders(false,false,true,true));
         assertEquals(0,AxeLocationLabService.permittedProviders(false,true,true,false));
@@ -44,10 +51,13 @@ public final class AxeGpsLifecycleTest {
         assertEquals(45000L,AxeLocationLabService.intervalMillis(1,true));
         assertEquals(45000L,AxeLocationLabService.intervalMillis(2,true));
         PowerManager power=app.getSystemService(PowerManager.class);
+        stage(test,"LAUNCH");
         Activity screen=test.startActivitySync(new Intent(app,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         Intent start=new Intent(app,AxeLocationLabService.class).setAction(AxeLocationLabService.ACTION_START);
         try {
+            stage(test,"VISIBLE");
             await("visible activity",screen::hasWindowFocus);
+            stage(test,"START");
             test.runOnMainSync(()->screen.startForegroundService(start));
             await("service started",AxeLocationLabService::isRunning);
             assertEquals(power.isPowerSaveMode(),AxeLocationLabService.isSaving());
@@ -60,28 +70,35 @@ public final class AxeGpsLifecycleTest {
                 SystemClock.sleep(90000);
                 fail("Missing external interruption");
             }
+            stage(test,"SLEEP");
             shell(test,"input keyevent KEYCODE_SLEEP");
             await("screen off",()->!power.isInteractive());
             SystemClock.sleep(1500);
             assertTrue(AxeLocationLabService.isRunning());
+            stage(test,"WAKE");
             shell(test,"input keyevent KEYCODE_WAKEUP");
             shell(test,"wm dismiss-keyguard");
             await("screen awake",power::isInteractive);
+            stage(test,"PROVIDER_LOSS");
             shell(test,"cmd location set-location-enabled false");
             await("service stopped",()->!AxeLocationLabService.isRunning());
             assertEquals("provider",AxeLocationLabService.getStopReason());
             assertEquals(0L,AxeLocationLabService.getLastFixAtMillis());
+            stage(test,"PROVIDER_RESTORE");
             shell(test,"cmd location set-location-enabled true");
             SystemClock.sleep(1000);
             assertFalse("no automatic restart",AxeLocationLabService.isRunning());
             shell(test,"wm dismiss-keyguard");
+            stage(test,"VISIBLE_AGAIN");
             shell(test,"cmd statusbar collapse");
             if(!screen.hasWindowFocus())shell(test,"am start -W -n com.axesistemas.axedespacho/.MainActivity");
             await("visible again",screen::hasWindowFocus,20000);
             test.runOnMainSync(()->screen.startForegroundService(start));
+            stage(test,"MANUAL_RESTART");
             await("manual restart",AxeLocationLabService::isRunning);
             // An unplugged emulator may still report FULL or CHARGING. Force
             // the final battery broadcast on every image before asking PowerManager.
+            stage(test,"BATTERY_UNPLUG");
             shell(test,"dumpsys battery unplug");
             shell(test,"dumpsys battery set level 55");
             shell(test,"cmd battery set -f status 3");
@@ -93,6 +110,7 @@ public final class AxeGpsLifecycleTest {
             });
             // A sticky battery intent can precede PowerManager reconciliation.
             // Retry the mode request only while the real system flag is off.
+            stage(test,"BATTERY_ENTER");
             long deadline=SystemClock.elapsedRealtime()+20000L;
             while(!power.isPowerSaveMode() && SystemClock.elapsedRealtime()<deadline){
                 shell(test,"cmd power set-mode 1");
@@ -101,10 +119,12 @@ public final class AxeGpsLifecycleTest {
             await("Android entered battery saver",power::isPowerSaveMode);
             await("service entered battery saver",AxeLocationLabService::isSaving,20000);
             assertTrue(power.isPowerSaveMode() && AxeLocationLabService.isRunning());
+            stage(test,"BATTERY_EXIT");
             shell(test,"cmd power set-mode 0");
             await("Android left battery saver",()->!power.isPowerSaveMode());
             await("service left battery saver",()->!AxeLocationLabService.isSaving(),20000);
             assertTrue(AxeLocationLabService.isRunning());
+            stage(test,"EXPLICIT_STOP");
             shell(test,"dumpsys battery reset");
             app.stopService(start);
             await("explicit stop",()->!AxeLocationLabService.isRunning());

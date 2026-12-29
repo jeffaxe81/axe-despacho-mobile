@@ -82,6 +82,7 @@ jobs:
           mkdir -p "$target"
           cp native/android/testing/AxeCentralLoopbackTest.java "$target/"
           cp native/android/testing/AxeGpsLifecycleTest.java "$target/"
+          cp native/android/testing/AxeF284NativeIsolationTest.java "$target/"
           grep -q 'androidx.test.runner.AndroidJUnitRunner' android/app/build.gradle
       - name: Verify native safety gates
         run: npm run android:verify
@@ -256,6 +257,7 @@ jobs:
             assert(e.checks.includes("gps_active_permission_loss"));
             assert(e.checks.includes("gps_active_force_stop"));
             assert(e.checks.includes("gps_battery_transition"));
+            assert(e.checks.includes("f284_native_isolation"));
             assert(e.checks.includes("cancelled_exchange_revocation"));
             console.log("ANDROID_CENTRAL_E2E_EVIDENCE_VERIFIED API "+e.api_level);
           '
