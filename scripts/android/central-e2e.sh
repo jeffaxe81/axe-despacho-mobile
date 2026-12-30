@@ -297,6 +297,9 @@ NODE
     adb shell am force-stop "$pkg"
     wait "$runner" || true
     gps_wait_stopped || exit 1
+    if [[ "$scenario" == permission_loss ]]; then
+      gps_wait_broadcast_idle || exit 1
+    fi
     assert_stopped
     gps_launch_activity || exit 1
     if ! gps_relaunched "$original"; then

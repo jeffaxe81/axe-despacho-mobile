@@ -92,4 +92,14 @@ prepare "$ambiguous" "$ambiguous" "$ambiguous" "$ambiguous" "$ambiguous"
 prepare
 [[ "$(gps_exit_reason 456)" == GPS_EXIT_INFO_UNAVAILABLE ]]
 [[ "$(gps_exit_reason "")" == GPS_EXIT_INFO_NO_CANDIDATE ]]
+
+# Permission revocation on Android 14 can queue async UID kills; drain
+# broadcast queues and re-verify no residual app process before relaunch.
+probe=gps_wait_broadcast_idle
+check OK $'Waiting for broadcast queues...\r\nAll broadcast queues are idle!\r' "$clean" "$clean"
+[[ "$(head -n 1 "$tmp/commands")" == "shell am wait-for-broadcast-idle" ]]
+check GPS_BROADCAST_IDLE_FAILED
+check GPS_BROADCAST_IDLE_FAILED $'All broadcast queues are idle!\nError: SYNTHETIC_SECRET'
+check GPS_BROADCAST_IDLE_FAILED $'Timeout waiting for queues'
+check GPS_PROCESS_LIST_FAILED $'All broadcast queues are idle!'
 echo GPS_PROCESS_CHECKS_PASS

@@ -144,3 +144,22 @@ gps_force_stop_and_wait() {
   fi
   gps_wait_stopped
 }
+
+# Android 14 (API 34) can dispatch asynchronous REASON_PERMISSION_CHANGE (12)
+# UID kills after pm revoke returns. Wait for system broadcast queues to drain
+# and re-verify process absence before relaunching the activity. Never weaken
+# relaunch stability or swallow ADB errors.
+gps_wait_broadcast_idle() {
+  local out
+  out="$(adb shell am wait-for-broadcast-idle 2>&1)" || {
+    echo GPS_BROADCAST_IDLE_FAILED
+    return 1
+  }
+  out="${out//$'\r'/}"
+  if grep -Eq 'Error:|Exception:|Permission Denial' <<<"$out" ||
+      ! grep -Fq 'All broadcast queues are idle!' <<<"$out"; then
+    echo GPS_BROADCAST_IDLE_FAILED
+    return 1
+  fi
+  gps_wait_stopped
+}
