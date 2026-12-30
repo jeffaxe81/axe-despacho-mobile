@@ -60,7 +60,8 @@ export default function App() {
     try { return hasPendingLogout(window.localStorage); }
     catch { return true; } // refuse a session when logout state is unreadable
   });
-  const [restoreLoginHeading,setRestoreLoginHeading]=useState(false);
+  const focusAfterRevocation=useRef(false);
+  const sessionRecoveryHeading=useRef<HTMLHeadingElement>(null);
   const [lastVerifiedAt,setLastVerifiedAt]=useState<number|null>(null);
   // Bind the timestamp and rendered incidents to the epoch which actually
   // verified them. A fresh epoch created by a network/scope event is not a
@@ -165,10 +166,13 @@ export default function App() {
   // Revoking a session must erase incident details and all offline summaries,
   // not merely disable command buttons. No automatic write/retry is attempted.
   const revokeLocalAccess=useCallback((reason:string)=>{
-    // Restore keyboard focus to the login heading only when a protected
-    // occurrence was focused; public help focus must remain undisturbed.
-    const restoreLoginFocus=document.activeElement instanceof HTMLElement &&
-      (document.activeElement.matches(".incident-card") || Boolean(document.activeElement.closest("[data-field-navigation]")));
+    // Capture protected focus before revoking it, including restricted
+    // accounts, and preserve the persistent public help and skip link.
+    const focused=document.activeElement;
+    const protectedControls="[data-field-navigation],.operational-home,.field-intro,.organization,.header-actions button";
+    if(document.querySelector(protectedControls) &&
+      (focused===document.body || focused===document.documentElement ||
+        focused?.closest(protectedControls)))focusAfterRevocation.current=true;
     // Fence in-flight auth, incident reads and mutations before React renders.
     gpsIncidentBinding.current=null;
     sessionEpoch.revoke();
@@ -183,7 +187,6 @@ export default function App() {
     setIncidentQuery("");setIncidentView("all");
     clearFieldSession();
     setMessage(reason);
-    if(restoreLoginFocus)setRestoreLoginHeading(true);
   },[sessionEpoch]);
 
   const onLocationAccessRevoked=useCallback(()=>{
@@ -301,7 +304,6 @@ export default function App() {
         catch{/* Fail closed in this tab even when storage is unavailable. */}
       }
       setLogoutPending(true);
-      setRestoreLoginHeading(true);
       revokeLocalAccess("Outra aba solicitou a saída. A sessão de campo foi bloqueada.");
     };
     window.addEventListener("storage",onFence);
@@ -395,12 +397,14 @@ export default function App() {
     };
   },[canField,orgId,online,foreground,native,user?.id,user?.teamId,working,refreshSequence,revokeLocalAccess,sessionEpoch,discardOfflineSummary]);
   useEffect(()=>{
-    if(!restoreLoginHeading || loading || user)return;
-    const heading=document.querySelector<HTMLElement>(".login-panel h2");
-    if(!heading)return;
-    heading.focus();
-    setRestoreLoginHeading(false);
-  },[restoreLoginHeading,loading,user]);
+    if(!focusAfterRevocation.current || loading || working)return;
+    focusAfterRevocation.current=false;
+    // Focus may have moved to a persistent public control before React
+    // committed the revoked view; do not steal it.
+    if(!native && !user && (document.activeElement===document.body || document.activeElement===document.documentElement)){
+      sessionRecoveryHeading.current?.focus();
+    }
+  },[loading,working,native,user,logoutPending]);
   useEffect(()=>{setDraft(previous=>previous?.key===draftKey?previous:null);},[draftKey]);
   useEffect(()=>{
     if(savedUntil===null)return;
@@ -611,12 +615,12 @@ export default function App() {
       {message&&<p className="notice" role="status">{message}</p>}
       {loading&&<p className="notice">Verificando sessão autenticada...</p>}
       {!loading&&logoutPending&&!native&&<section className="panel login-panel" role="alert">
-        <h2 tabIndex={-1}>Saída remota pendente</h2>
+        <h2 ref={sessionRecoveryHeading} tabIndex={-1}>Saída remota pendente</h2>
         <p>O aplicativo bloqueou todas as operações porque o encerramento da sessão na central ainda não foi confirmado. A liberação exige uma nova comunicação HTTPS com o servidor.</p>
         <button className="primary" type="button" disabled={!online||working} onClick={()=>void bootstrap()}>Confirmar saída na central</button>
         <p className="hint">Não é necessário informar senha. Nenhuma operação será enviada enquanto o bloqueio estiver ativo.</p>
       </section>}
-      {!loading&&!user&&!native&&!logoutPending&&<section className="panel login-panel"><h2 tabIndex={-1}>Entrar na central</h2><p>Acesse sua equipe para receber e atender despachos.</p><p className="hint">Use suas credenciais do AXE Despacho. Senhas e tokens não são armazenados pelo aplicativo.</p><form onSubmit={e=>void signIn(e)} className="login-form">
+      {!loading&&!user&&!native&&!logoutPending&&<section className="panel login-panel"><h2 ref={sessionRecoveryHeading} tabIndex={-1}>Entrar na central</h2><p>Acesse sua equipe para receber e atender despachos.</p><p className="hint">Use suas credenciais do AXE Despacho. Senhas e tokens não são armazenados pelo aplicativo.</p><form onSubmit={e=>void signIn(e)} className="login-form">
         <label>Usuário<input value={username} onChange={e=>setUsername(e.target.value)} autoComplete="username" minLength={3} maxLength={64} required /></label>
         <label>Senha<input type="password" value={password} onChange={e=>setPassword(e.target.value)} autoComplete="current-password" minLength={12} required /></label>
         <button className="primary" type="submit" disabled={!online||working}>{working?"Conectando...":"Entrar"}</button>

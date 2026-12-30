@@ -207,6 +207,7 @@ test("Mobile #32: actual PWA contrast, reflow and keyboard skip link", {timeout:
     await waitFor("document.activeElement?.matches('.login-panel h2')");
     const focus=await evaluate("({tag:document.activeElement.tagName,text:document.activeElement.tagName==='H2'?document.activeElement.textContent:'',login:Boolean(document.activeElement.closest('.login-panel'))})");
     assert.deepEqual(focus,{tag:"H2",text:"Entrar na central",login:true},"Session revocation must restore focus to the login heading");
+    assert.equal(await evaluate("getComputedStyle(document.activeElement).outlineStyle === 'solid' && parseFloat(getComputedStyle(document.activeElement).outlineWidth) >= 3"),true,"Recovery heading must expose the restored focus visually");
     // The focused public help remains available even when authorization is revoked.
     denied=false;
     await send("Page.navigate",{url:origin+"/?fixture=help-focus"});
@@ -219,6 +220,20 @@ test("Mobile #32: actual PWA contrast, reflow and keyboard skip link", {timeout:
     await waitFor("Boolean(document.querySelector('.login-form') && !document.querySelector('nav[data-field-navigation]'))");
     assert.equal(await evaluate("document.activeElement.matches('.help-summary')"),true,"Revocation must preserve focus in the public help");
     console.log("AXD_MOBILE_A11Y_SESSION_REVOCATION_FOCUS_PASS");
+    // Cross-tab logout must preserve focus in public controls while still
+    // removing protected organization/operations and displaying the fence.
+    denied=false;
+    fieldPermissions=false;
+    for(const [label,selector] of [["help",".help-summary"],["skip",".skip-link"]]){
+      await send("Page.navigate",{url:origin+"/?fixture=cross-tab-"+label});
+      await waitFor("Boolean(document.querySelector('#organization') && document.querySelector('.help-summary'))");
+      assert.equal(await evaluate("document.querySelector("+JSON.stringify(selector)+").focus(); document.activeElement.matches("+JSON.stringify(selector)+")"),true);
+      await evaluate(`localStorage.setItem("dispatch.mobile.pendingLogout.v1","pending"); window.dispatchEvent(new StorageEvent("storage",{key:"dispatch.mobile.pendingLogout.v1",newValue:"pending",storageArea:localStorage})); true`);
+      await waitFor("document.querySelector('.login-panel h2')?.textContent==='Saída remota pendente' && !document.querySelector('#organization')");
+      assert.equal(await evaluate("document.activeElement.matches("+JSON.stringify(selector)+")"),true,"Cross-tab revocation must preserve public "+label+" focus");
+      await evaluate('localStorage.removeItem("dispatch.mobile.pendingLogout.v1"); true');
+    }
+    console.log("AXD_MOBILE_A11Y_CROSS_TAB_PUBLIC_FOCUS_PASS");
     // An authenticated account without field permission still has a protected
     // organization selector and sign-out action. Revocation in another tab
     // must not strand keyboard focus when no .field-grid was rendered.

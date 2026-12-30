@@ -62,6 +62,7 @@
 .operational-banner.blocked{background:#fff0ec;border-color:#edb7aa;color:#76352a}
 .incident-card{min-height:44px}
 .assignment-list button:focus-visible{position:relative;z-index:1}
+.login-panel h2[tabindex="-1"]:focus{outline:3px solid #057e89;outline-offset:3px}
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after{scroll-behavior:auto!important;transition-duration:0.01ms!important;animation-duration:0.01ms!important}
 }

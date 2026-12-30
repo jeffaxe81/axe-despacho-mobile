@@ -77,6 +77,11 @@ function incidentContract(v:number): boolean {
     assignedTeamId:7,statusRevision:1 + ((v >>> 10) % 20)
   };
   const rows:Array<{incident:Record<string,unknown>}> = [{incident}];
+  // Preserve the main branch's explicit legacy/invalid revision coverage.
+  if (mode===0) delete incident.statusRevision;
+  if (mode===1) incident.statusRevision=0;
+  if (mode===2) incident.statusRevision=1.5;
+  if (mode===3) incident.statusRevision=Number.MAX_SAFE_INTEGER+1;
   if (mode===7) incident.assignedTeamId=8;
   if (mode===8) incident.id=0;
   if (mode===9) incident.code="X".repeat(121);
@@ -88,7 +93,7 @@ function incidentContract(v:number): boolean {
   const payload={rows,total:mode===15 ? 0 : rows.length};
   let accepted=false;
   try { accepted=validateAssignmentResult(payload,7)===payload; } catch { accepted=false; }
-  return accepted === (mode<7);
+  return accepted === (mode<7 && mode!==1 && mode!==2 && mode!==3);
 }
 
 function sessionEpoch(v:number): boolean {
@@ -186,6 +191,8 @@ function gpsAntireplay(v:number): boolean {
     // A wall-clock jump alone must not release the throttle.
     if(ledger.beginAttempt(1,2,newFix,now+20000))return false;
     monotonic=20000;
+    // The elapsed throttle alone must never make the previous capture reusable.
+    if(ledger.beginAttempt(1,2,{...fix,timestamp:now},now+20000))return false;
     if(!ledger.beginAttempt(1,2,newFix,now+20000))return false;
   }
   return true;
