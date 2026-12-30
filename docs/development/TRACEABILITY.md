@@ -206,3 +206,7 @@ CI update: [Mobile quality 51464845660/job 159039066350](https://github.com/jeff
 
 
 - 2026-12-30 — Lote 1: verificação pós-correção de segurança Mobile — ver [evidência](runs/2026-12-30_LOTE1_MOBILE_SECURITY_ZERO.md). Scanner bruto ainda FAILURE; GLOBAL NO_GO.
+
+
+## 2026-12-30 — Lote 1: tratamento residual e PR
+[Registro](runs/2026-12-30_LOTE1_RESIDUAL_TRIAGE_PR.md): pin do par Central d7489c4 em e6de6d4; YAML PASS; nova matriz Android pendente. Scanner bruto FAILURE, sem supressão. PR draft, gates externos e reconciliação main pendentes. GLOBAL NO_GO.
