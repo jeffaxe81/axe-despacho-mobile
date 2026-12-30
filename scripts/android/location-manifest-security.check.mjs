@@ -25,7 +25,7 @@ test("rejects ambiguous duplicate GPS declarations including full name", ()=> {
 test("inserts actual non-exported GPS service when a commented declaration exists",()=> {
   const input=manifest.replace("SERVICE","<!-- "+gps+" -->");
   const output=injectLocationLabManifest(input);
-  const actual=output.replace(/<!--[\s\S]*?-->/g,"");
+  const actual=output.replace(/<[!]--[\s\S]*?--[>]/g,"");
   assert.match(actual,/<service\s+android:name="\.AxeLocationLabService"/);
   assert.equal(injectLocationLabManifest(output),output);
 });

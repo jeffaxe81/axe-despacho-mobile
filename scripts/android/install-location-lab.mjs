@@ -22,8 +22,8 @@ const GPS_SERVICE_NAMES = new Set([
   "AxeLocationLabService",
 ]);
 function locationLabService(manifest) {
-  const xml = manifest.replace(/<!--[\s\S]*?-->/g, "");
-  if (/<!|<!--|-->/.test(xml)) throw new Error("XML divergente; revisar serviço GPS.");
+  const xml = manifest.replace(/<[!]--[\s\S]*?--[>]/g, "");
+  if (xml.includes("<!") || xml.includes("-->")) throw new Error("XML divergente; revisar serviço GPS.");
   const app = /<application(?=[\s>])(?:[^<>"']|"[^"]*"|'[^']*')*>/.exec(xml);
   const end = xml.indexOf("</application>", app?.index ?? 0);
   if (!app || end < 0) throw new Error("Application ausente; revisar serviço GPS.");
@@ -34,16 +34,15 @@ function locationLabService(manifest) {
     }
     const body = match[0].slice("<service".length, -1).replace(/\/\s*$/, "");
     const attributes = new Map();
-    const attribute = /\s+([A-Za-z_][\w:.-]*)\s*=\s*(["'])(.*?)\2/sy;
+    const attribute = /^\s+([A-Za-z_][\w:.-]*)\s*=\s*(["'])([\s\S]*?)\2/;
     let offset = 0;
     while (body.slice(offset).trim()) {
-      attribute.lastIndex = offset;
-      const parsed = attribute.exec(body);
+      const parsed = attribute.exec(body.slice(offset));
       if (!parsed || attributes.has(parsed[1])) {
         throw new Error("Atributos ambíguos; revisar serviço GPS.");
       }
       attributes.set(parsed[1], parsed[3]);
-      offset = attribute.lastIndex;
+      offset += parsed[0].length;
     }
     const name = attributes.get("android:name") ?? "";
     if (!/^[A-Za-z_.][A-Za-z0-9_.$]*$/.test(name) || attributes.has("xmlns:android")) {

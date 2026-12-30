@@ -47,6 +47,19 @@ class SanitizationTests(unittest.TestCase):
         self.assertEqual(report["diagnostic_locations"], [{"rule": "diagnostic", "file": "server/b.ts", "line": 9}])
         self.assertNotIn("synthetic-sensitive-content", json.dumps(report))
 
+    def test_semgrep_reports_partial_parse_spans_without_source(self):
+        data = {"results": [], "paths": {"scanned": ["a.js"]}, "errors": [{
+            "code": 3, "type": ["PartialParsing", [
+                {"path": "a.js", "start": {"line": 14}, "end": {"line": 15}},
+                {"path": "a.js", "start": {"line": 27}, "snippet": "synthetic-sensitive-content"}]],
+            "message": "synthetic-sensitive-content", "path": "a.js"}]}
+        report = scanners.summarize("semgrep", data, 2)
+        self.assertEqual(report["state"], "ERROR")
+        self.assertEqual(report["diagnostic_locations"], [
+            {"rule": "diagnostic", "file": "a.js", "line": 14},
+            {"rule": "diagnostic", "file": "a.js", "line": 27}])
+        self.assertNotIn("synthetic-sensitive-content", json.dumps(report))
+
     def test_checkov_requires_mobile_workflow_framework_and_no_raw_report(self):
         docker = {"check_type": "dockerfile", "summary": {"passed": 1, "failed": 0, "parsing_errors": 0},
                   "results": {"failed_checks": []}}

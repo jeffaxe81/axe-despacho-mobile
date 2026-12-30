@@ -64,8 +64,16 @@ def summarize(scanner, data, returncode):
         for error in data["errors"]:
             code = error.get("code")
             diagnostic_codes[str(code) if type(code) is int else "unavailable"] += 1
-            start = error.get("start") or error.get("location", {}).get("start") or {}
-            diagnostic_locations.append(location("diagnostic", error.get("path") or error.get("location", {}).get("path"), start.get("line")))
+            # PartialParsing reports safe source positions inside its tagged type,
+            # rather than the top-level start/location fields. Never emit messages.
+            kind = error.get("type")
+            spans = kind[1] if isinstance(kind, list) and len(kind) == 2 and kind[0] == "PartialParsing" and isinstance(kind[1], list) else []
+            if spans:
+                for span in spans:
+                    diagnostic_locations.append(location("diagnostic", span.get("path") or error.get("path"), span.get("start", {}).get("line")))
+            else:
+                start = error.get("start") or error.get("location", {}).get("start") or {}
+                diagnostic_locations.append(location("diagnostic", error.get("path") or error.get("location", {}).get("path"), start.get("line")))
         coverage = len(data["paths"]["scanned"])
         if coverage == 0:
             errors += 1
