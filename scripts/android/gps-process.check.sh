@@ -79,9 +79,27 @@ check GPS_PROCESS_LIST_INVALID "" "PID NAME"
 # and all other process records must not leak into workflow logs.
 prepare 'pid=456 reason=4 subreason=0 description=SYNTHETIC_SECRET' 
 [[ "$(gps_exit_reason 456)" == 'GPS_EXIT_INFO pid=456 reason=4 subreason=0' ]]
-prepare 'pid=789 reason=4 subreason=0 description=SYNTHETIC_SECRET'
+other_exit='pid=789 reason=4 subreason=0 description=SYNTHETIC_SECRET'
+prepare "$other_exit" "$other_exit" "$other_exit" "$other_exit" "$other_exit"
+[[ "$(gps_exit_reason 456)" == GPS_EXIT_INFO_NO_MATCH ]]
+# Reason may be in a later line, or the record may appear after the first poll.
+prepare "$other_exit" $'ApplicationExitInfo #0:\n pid=456 realUid=10000\n reason=8 (PERMISSION CHANGE) subreason=0 description=SYNTHETIC_SECRET'
+[[ "$(gps_exit_reason 456)" == 'GPS_EXIT_INFO pid=456 reason=8 subreason=0' ]]
+# Never attribute a different exit record to a target PID.
+ambiguous=$'ApplicationExitInfo #0:\n pid=456\nApplicationExitInfo #1:\n pid=789\n reason=4 subreason=0 description=SYNTHETIC_SECRET'
+prepare "$ambiguous" "$ambiguous" "$ambiguous" "$ambiguous" "$ambiguous"
 [[ "$(gps_exit_reason 456)" == GPS_EXIT_INFO_NO_MATCH ]]
 prepare
 [[ "$(gps_exit_reason 456)" == GPS_EXIT_INFO_UNAVAILABLE ]]
 [[ "$(gps_exit_reason "")" == GPS_EXIT_INFO_NO_CANDIDATE ]]
+
+# Permission revocation on Android 14 can queue async UID kills; drain
+# broadcast queues and re-verify no residual app process before relaunch.
+probe=gps_wait_broadcast_idle
+check OK $'Waiting for broadcast queues...\r\nAll broadcast queues are idle!\r' "$clean" "$clean"
+[[ "$(head -n 1 "$tmp/commands")" == "shell am wait-for-broadcast-idle" ]]
+check GPS_BROADCAST_IDLE_FAILED
+check GPS_BROADCAST_IDLE_FAILED $'All broadcast queues are idle!\nError: SYNTHETIC_SECRET'
+check GPS_BROADCAST_IDLE_FAILED $'Timeout waiting for queues'
+check GPS_PROCESS_LIST_FAILED $'All broadcast queues are idle!'
 echo GPS_PROCESS_CHECKS_PASS

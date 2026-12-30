@@ -20,6 +20,8 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Verify dependency files remain unchanged
         run: git diff --exit-code -- package.json package-lock.json
+      - name: GPS lab manifest service isolation
+        run: node --test scripts/android/location-manifest-security.check.mjs
       - name: TypeScript
         run: npm run check
       - name: Unit tests
@@ -39,3 +41,11 @@ jobs:
 
       - name: Mobile accessibility in real Chromium (#32)
         run: node --test scripts/quality/mobile-accessibility-browser.nodecheck.mjs
+      - name: F284 durable queue real Chromium — isolated loopback fixture
+        env:
+          VITE_DISPATCH_F284_LAB_ENABLED: '1'
+          VITE_DISPATCH_INCIDENT_SNAPSHOT_ENABLED: '0'
+        run: |
+          trap 'rm -rf dist-f284-lab' EXIT
+          npx --no-install vite build --outDir dist-f284-lab
+          node --test scripts/quality/f284-queue-browser.nodecheck.mjs

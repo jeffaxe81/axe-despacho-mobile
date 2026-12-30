@@ -32,8 +32,9 @@ function wrap(text: string, maxCharacters: number, maxLines: number): string[] {
   let line = "";
   for (const word of words) {
     if (!word) continue;
-    const parts = word.match(new RegExp(`.{1,${maxCharacters}}`, "g")) ?? [];
-    for (const part of parts) {
+    // ASCII text has single-code-unit characters; bounded slices avoid dynamic regex.
+    for (let offset = 0; offset < word.length; offset += maxCharacters) {
+      const part = word.slice(offset, offset + maxCharacters);
       const next = line ? line + " " + part : part;
       if (next.length > maxCharacters && line) {
         lines.push(line);

@@ -1,4 +1,6 @@
 import {readFileSync} from "node:fs";
+import {spawnSync} from "node:child_process";
+import {fileURLToPath} from "node:url";
 import {describe,expect,it} from "vitest";
 
 const workflow=readFileSync(new URL("../../.github/workflows/android-debug.yml",import.meta.url),"utf8");
@@ -56,4 +58,49 @@ describe("Android Central E2E candidate identity",()=>{
     expect(shell).toContain('"digest_logout_recovery"');
     expect(shell).toContain('"connectivity_recovery_generation_fence"');
   });
+  it("runs full instrumentation on exactly the integration and Lote 1 candidate refs",()=>{
+    const integration="refs/heads/integration/master-30-frentes";
+    const candidate="refs/heads/release/lote1-mobile-candidate";
+    const condition="if: github.ref == '"+integration+"' || github.ref == '"+candidate+"'";
+    const guardedSteps=["Install standalone Android instrumentation source (trusted CI refs)",
+      "Upload separate integration instrumentation APK","Download isolated instrumentation APK",
+      "Checkout exact Central fixture commit","Prepare Node 24 for Central",
+      "Install Central pinned dependencies and migrate isolated MySQL 8.4",
+      "Require actual Central E2E evidence (no silent skip)"];
+    expect(workflow).toContain('branches: [main, "integration/master-30-frentes", "release/lote1-mobile-candidate"]');
+    for(const step of guardedSteps){
+      expect(workflow).toContain("- name: "+step+"\n        "+condition);
+    }
+    expect(workflow).toContain('if [[ "$GITHUB_REF" == '+integration+' || "$GITHUB_REF" == '+candidate+' ]]; then tasks+=(:app:assembleDebugAndroidTest); fi');
+    expect(workflow).toContain('if [ "$GITHUB_REF" = '+integration+' ] || [ "$GITHUB_REF" = '+candidate+' ]; then bash scripts/android/central-e2e.sh; fi');
+    expect(workflow).not.toContain("pull_request_target:");
+  });
+  it("admits only the two trusted CI refs before any DB, emulator or TLS operation",()=>{
+    const central=fileURLToPath(new URL("../../scripts/android/central-e2e.sh",import.meta.url));
+    const relay=fileURLToPath(new URL("../../scripts/android/tls-loopback-relay.mjs",import.meta.url));
+    const db=shell.match(/DATABASE_URL:-\}" == ([^ ]+) \]\]/)?.[1];
+    expect(db).toBeTruthy();
+    const missing="/nonexistent-axe-lab-cert-for-ref-test.pem";
+    for(const [ref,allowed] of [
+      ["refs/heads/integration/master-30-frentes",true],
+      ["refs/heads/release/lote1-mobile-candidate",true],
+      ["refs/heads/main",false],
+      ["refs/pull/60/merge",false],
+      ["refs/heads/release/lote1-mobile-candidate-other",false],
+      ["refs/heads/other",false],
+    ] as const){
+      const env={...process.env,CI:"true",GITHUB_ACTIONS:"true",GITHUB_REF:ref,
+        AXE_ANDROID_E2E:"1",DATABASE_URL:db!,EXPECTED_CENTRAL_SHA:"invalid"};
+      // The allowed branches get only as far as the invalid candidate SHA.
+      const bash=spawnSync("bash",[central],{env,encoding:"utf8",timeout:3000});
+      expect(bash.status).not.toBe(0);
+      expect(bash.stdout.includes("ANDROID_CENTRAL_PIN_INVALID")).toBe(allowed);
+      // Valid refs reach the nonexistent certificate read, never a TLS listener.
+      const node=spawnSync(process.execPath,[relay,missing,missing],{env,encoding:"utf8",timeout:3000});
+      expect(node.status).not.toBe(0);
+      expect(node.stderr.includes("Disposable Android TLS fixture required")).toBe(!allowed);
+      expect(node.stderr.includes("ENOENT")).toBe(allowed);
+    }
+  });
+
 });

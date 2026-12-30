@@ -17,7 +17,19 @@ function snapshot(read, mode) {
   requireState(["idle","active"].includes(mode), "INVALID_MODE");
   const battery = read("dumpsys","battery");
   requireState(!/updates stopped/i.test(battery), "SIMULATED_BATTERY");
-  const field = key => battery.match(new RegExp("^\\s*" + key + ":\\s*(\\S+)", "mi"))?.[1];
+  // Parse literal field names; never build a regular expression from a key.
+  // Contradictory duplicates cannot establish a valid battery sample.
+  const allowed = new Set(["ac powered","usb powered","wireless powered","dock powered","status","level","scale"]);
+  const fields = new Map();
+  for (const line of battery.split(/\r?\n/)) {
+    const match = /^[ \t]*([^:\r\n]+):[ \t]*(\S+)/.exec(line);
+    if (!match) continue;
+    const key = match[1].trim().toLowerCase();
+    if (!allowed.has(key)) continue;
+    requireState(!fields.has(key), "AMBIGUOUS_BATTERY");
+    fields.set(key, match[2]);
+  }
+  const field = key => fields.get(key.toLowerCase());
   requireState(["AC","USB","Wireless"].every(k => field(k+" powered")==="false")
     && field("Dock powered")!=="true" && field("status")==="3", "NOT_DISCHARGING");
   const level = Number(field("level")), scale = Number(field("scale"));
