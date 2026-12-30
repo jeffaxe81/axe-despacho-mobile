@@ -14,6 +14,16 @@ describe("instalação do GPS nativo de laboratório",()=>{
     expect(result).not.toContain("ACCESS_BACKGROUND_LOCATION");
     expect(injectLocationLabManifest(result)).toBe(result);
   });
+  it("exige declaracao real e nao confunde comentario com permissao",()=>{
+    const commented=manifest.replace("<application",
+      '<!-- <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" /> -->\n<application');
+    const result=injectLocationLabManifest(commented);
+    const real=result.replace(/<[!]--[\s\S]*?--[>]/g,"");
+    for(const name of ["ACCESS_FINE_LOCATION","ACCESS_COARSE_LOCATION","FOREGROUND_SERVICE","FOREGROUND_SERVICE_LOCATION"]){
+      expect(real.split('android:name="android.permission.'+name+'"').length-1).toBe(1);
+    }
+    expect(injectLocationLabManifest(result)).toBe(result);
+  });
   it("não aceita XML divergente ou permissões background não homologadas",()=>{
     expect(()=>injectLocationLabManifest("<manifest/>")).toThrow();
     expect(()=>injectLocationLabManifest(manifest.replace("<application","<uses-permission android:name=\"android.permission.ACCESS_BACKGROUND_LOCATION\"/><application"))).toThrow();

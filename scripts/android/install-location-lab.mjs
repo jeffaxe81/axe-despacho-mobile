@@ -7,11 +7,13 @@ export const SERVICE_DECLARATION = `    <service android:name=".AxeLocationLabSe
         android:stopWithTask="false"
         android:foregroundServiceType="location" />`;
 
+// Fixed XML declarations, not interpolated markup. Only these known permissions
+// may be introduced by the laboratory installer.
 const REQUIRED_PERMISSIONS = [
-  "android.permission.ACCESS_FINE_LOCATION",
-  "android.permission.ACCESS_COARSE_LOCATION",
-  "android.permission.FOREGROUND_SERVICE",
-  "android.permission.FOREGROUND_SERVICE_LOCATION",
+  ["android.permission.ACCESS_FINE_LOCATION", '<uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />'],
+  ["android.permission.ACCESS_COARSE_LOCATION", '<uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />'],
+  ["android.permission.FOREGROUND_SERVICE", '<uses-permission android:name="android.permission.FOREGROUND_SERVICE" />'],
+  ["android.permission.FOREGROUND_SERVICE_LOCATION", '<uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />'],
 ];
 
 // Narrow validation for generated AndroidManifest XML. Do not infer the GPS
@@ -82,9 +84,13 @@ export function injectLocationLabManifest(manifest) {
     }
     return startTag.replace(/<application\b/, '<application android:allowBackup="false"');
   });
-  for (const permission of REQUIRED_PERMISSIONS) {
-    if (!output.includes(`android:name="${permission}"`)) {
-      output = output.replace(/<application\b/, `<uses-permission android:name="${permission}" />\n    <application`);
+  const xmlWithoutComments = output.replace(/<[!]--[\s\S]*?--[>]/g, "");
+  const present = new Set([...xmlWithoutComments.matchAll(
+    /<uses-permission\b[^<>]*\bandroid:name\s*=\s*(["'])([^"']+)\1[^<>]*>/g
+  )].map(match => match[2]));
+  for (const [permission, declaration] of REQUIRED_PERMISSIONS) {
+    if (!present.has(permission)) {
+      output = output.replace(/<application\b/, declaration + "\n    <application");
     }
   }
   if (!locationLabService(output)) {
