@@ -15,7 +15,7 @@ on:
       - 'tsconfig.json'
       - '.github/workflows/android-debug.yml'
   push:
-    branches: [main, "integration/master-30-frentes"]
+    branches: [main, "integration/master-30-frentes", "release/lote1-mobile-candidate"]
     # Development evidence updates do not change the APK or emulator inputs.
     # Keep Mobile quality (including evidence audit) on those pushes.
     paths-ignore:
@@ -75,8 +75,8 @@ jobs:
           npx --no-install cap sync android
       - name: Install Android GPS laboratory service
         run: node scripts/android/install-location-lab.mjs
-      - name: Install standalone Android instrumentation source (integration only)
-        if: github.ref == 'refs/heads/integration/master-30-frentes'
+      - name: Install standalone Android instrumentation source (trusted CI refs)
+        if: github.ref == 'refs/heads/integration/master-30-frentes' || github.ref == 'refs/heads/release/lote1-mobile-candidate'
         run: |
           target=android/app/src/androidTest/java/com/axesistemas/axedespacho
           mkdir -p "$target"
@@ -108,7 +108,7 @@ jobs:
           # Only the application owns our instrumentation source. Root-level
           # assembleDebugAndroidTest also builds Cordova library test APKs,
           # whose independent Kotlin classpaths contain duplicate stdlib classes.
-          if [[ "$GITHUB_REF" == refs/heads/integration/master-30-frentes ]]; then tasks+=(:app:assembleDebugAndroidTest); fi
+          if [[ "$GITHUB_REF" == refs/heads/integration/master-30-frentes || "$GITHUB_REF" == refs/heads/release/lote1-mobile-candidate ]]; then tasks+=(:app:assembleDebugAndroidTest); fi
           if ./gradlew --no-daemon --stacktrace "${tasks[@]}"; then
             echo "Android built through the verified 8.14.3 Gradle wrapper."
           else
@@ -140,7 +140,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - name: Upload separate integration instrumentation APK
-        if: github.ref == 'refs/heads/integration/master-30-frentes'
+        if: github.ref == 'refs/heads/integration/master-30-frentes' || github.ref == 'refs/heads/release/lote1-mobile-candidate'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: axe-despacho-android-instrumentation
@@ -190,13 +190,13 @@ jobs:
           name: axe-despacho-android-debug
           path: artifacts/android-apk
       - name: Download isolated instrumentation APK
-        if: github.ref == 'refs/heads/integration/master-30-frentes'
+        if: github.ref == 'refs/heads/integration/master-30-frentes' || github.ref == 'refs/heads/release/lote1-mobile-candidate'
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: axe-despacho-android-instrumentation
           path: artifacts/android-test
       - name: Checkout exact Central fixture commit
-        if: github.ref == 'refs/heads/integration/master-30-frentes'
+        if: github.ref == 'refs/heads/integration/master-30-frentes' || github.ref == 'refs/heads/release/lote1-mobile-candidate'
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: jeffaxe81/dispatch
@@ -204,12 +204,12 @@ jobs:
           path: .ci-central
           persist-credentials: false
       - name: Prepare Node 24 for Central
-        if: github.ref == 'refs/heads/integration/master-30-frentes'
+        if: github.ref == 'refs/heads/integration/master-30-frentes' || github.ref == 'refs/heads/release/lote1-mobile-candidate'
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '24'
       - name: Install Central pinned dependencies and migrate isolated MySQL 8.4
-        if: github.ref == 'refs/heads/integration/master-30-frentes'
+        if: github.ref == 'refs/heads/integration/master-30-frentes' || github.ref == 'refs/heads/release/lote1-mobile-candidate'
         working-directory: .ci-central
         run: |
           corepack enable
@@ -231,9 +231,9 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot-save
           script: |
             bash scripts/android/emulator-smoke.sh
-            if [ "$GITHUB_REF" = refs/heads/integration/master-30-frentes ]; then bash scripts/android/central-e2e.sh; fi
+            if [ "$GITHUB_REF" = refs/heads/integration/master-30-frentes ] || [ "$GITHUB_REF" = refs/heads/release/lote1-mobile-candidate ]; then bash scripts/android/central-e2e.sh; fi
       - name: Require actual Central E2E evidence (no silent skip)
-        if: github.ref == 'refs/heads/integration/master-30-frentes'
+        if: github.ref == 'refs/heads/integration/master-30-frentes' || github.ref == 'refs/heads/release/lote1-mobile-candidate'
         env:
           EXPECTED_API: ${{ matrix.api-level }}
         run: |

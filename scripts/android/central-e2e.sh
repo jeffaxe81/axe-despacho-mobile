@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
 # Only GitHub-hosted ephemeral integration runners. No external endpoint.
 set -Eeuo pipefail
-[[ "${GITHUB_REF:-}" == refs/heads/integration/master-30-frentes && "${CI:-}" == true ]]
+[[ "${CI:-}" == true && "${GITHUB_ACTIONS:-}" == true ]]
+case "${GITHUB_REF:-}" in
+  refs/heads/integration/master-30-frentes|refs/heads/release/lote1-mobile-candidate) ;;
+  *) exit 1 ;;
+esac
 [[ "${DATABASE_URL:-}" == mysql://mobile_auth_ci:ci-only-mobile-auth@127.0.0.1:3306/dispatch_mobile_auth_ci ]]
 # Fail closed with a fixed diagnostic before any emulator or DB operation.
 # The reviewed SHA is supplied by the same job env used for checkout and

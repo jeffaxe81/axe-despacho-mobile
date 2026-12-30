@@ -6,7 +6,7 @@ import {readFileSync} from "node:fs";
 
 if (process.env.CI !== "true" || process.env.GITHUB_ACTIONS !== "true" ||
     process.env.AXE_ANDROID_E2E !== "1" ||
-    process.env.GITHUB_REF !== "refs/heads/integration/master-30-frentes" ||
+    !["refs/heads/integration/master-30-frentes","refs/heads/release/lote1-mobile-candidate"].includes(process.env.GITHUB_REF) ||
     process.argv.length !== 4) throw Error("Disposable Android TLS fixture required");
 
 const server = createServer({
