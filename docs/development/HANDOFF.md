@@ -170,3 +170,6 @@ CI de 7e814dc: aviso corrigido (M05 PASS), mas excesso 331/320 na tela de campo.
 
 ## 2026-12-30 UTC — Lote 1: Mobile segurança e diagnóstico GPS
 [Registro](runs/2026-12-30_104542_UTC_LOTE1_MOBILE_SCANNER_GPS_DIAG.md): PR Central #328 mergeada com autorização em main ce9ca9d7 (apenas timeout GPS). Mobile scanner 52728581424 Semgrep 178/4 segurança; quatro locais tratados sem supressão, teste bateria 9/9, manifesto, wrap e diagnóstico PASS local. API34 52728581446 falha reincidente permission_loss, diagnóstico melhorado sem relaxar gate, causa não comprovada. CIs do candidato PENDING. GLOBAL NO_GO para entrega integral.
+
+
+- 2026-12-30 — Lote 1: verificação pós-correção de segurança Mobile — ver [evidência](runs/2026-12-30_LOTE1_MOBILE_SECURITY_ZERO.md). Scanner bruto ainda FAILURE; GLOBAL NO_GO.
