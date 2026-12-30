@@ -1,5 +1,6 @@
 import { readFileSync, existsSync } from "node:fs";
 import { resolve } from "node:path";
+import { assertLocationLabService } from "./install-location-lab.mjs";
 
 function check(ok, message) {
   if (!ok) throw new Error(message);
@@ -15,9 +16,7 @@ check(/<application\b/.test(manifest), "AndroidManifest sem application.");
 check(/<application\b[^>]*android:allowBackup\s*=\s*["']false["']/.test(manifest), "Backup Android deve permanecer desabilitado para o cofre nativo.");
 check(!/usesCleartextTraffic\s*=\s*["']true["']/.test(manifest), "Tráfego HTTP liberado indevidamente.");
 check(!/ACCESS_BACKGROUND_LOCATION/.test(manifest), "Permissão GPS background antecipada sem serviço homologado.");
-check(/android:foregroundServiceType\s*=\s*["']location["']/.test(manifest), "GPS laboratório sem foregroundServiceType location.");
-check(/android:name\s*=\s*["']\.AxeLocationLabService["']/.test(manifest), "Serviço nativo GPS laboratório ausente.");
-check(/android:exported\s*=\s*["']false["']/.test(manifest), "Serviço não exportado obrigatório.");
+assertLocationLabService(manifest);
 check(/android\.permission\.FOREGROUND_SERVICE_LOCATION/.test(manifest), "Permissão FGS location ausente.");
 const javaPath = resolve(root,"android/app/src/main/java/com/axesistemas/axedespacho");
 check(existsSync(resolve(javaPath,"AxeLocationLabService.java")), "Serviço Java laboratório ausente.");

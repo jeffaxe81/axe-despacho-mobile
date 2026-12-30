@@ -26,6 +26,12 @@ describe("PDF demonstrativo de despacho com marca visual", () => {
     expect(() => assertDemoSignatureInput({...testInput,capturedAt:Date.now()+600_000})).toThrow();
     expect(() => assertDemoSignatureInput({...testInput,capturedAt:NaN})).toThrow();
   });
+  it("gera uma pagina para descricao longa sem espacos e caracteres de regex", async () => {
+    const report = await createDemoDispatchPdf({...testInput,incident:{...testInput.incident,
+      description:"A".repeat(1500)+"[.*+?()]"}});
+    expect((await PDFDocument.load(report.bytes)).getPageCount()).toBe(1);
+    expect(report.pdfSha256).toMatch(/^[a-f0-9]{64}$/);
+  });
   it("gera PDF com uma pagina e SHA-256 dos bytes finais", async () => {
     const report = await createDemoDispatchPdf(testInput);
     expect(report.filename).toBe("axe-despacho-DEMO-003-demonstracao.pdf");

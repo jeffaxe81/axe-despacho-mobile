@@ -82,6 +82,7 @@ jobs:
           mkdir -p "$target"
           cp native/android/testing/AxeCentralLoopbackTest.java "$target/"
           cp native/android/testing/AxeGpsLifecycleTest.java "$target/"
+          cp native/android/testing/AxeF284NativeIsolationTest.java "$target/"
           grep -q 'androidx.test.runner.AndroidJUnitRunner' android/app/build.gradle
       - name: Verify native safety gates
         run: npm run android:verify
@@ -161,7 +162,7 @@ jobs:
       JWT_SECRET: disposable-ci-session-secret-not-for-production
       DATABASE_URL: mysql://mobile_auth_ci:ci-only-mobile-auth@127.0.0.1:3306/dispatch_mobile_auth_ci
       # Single reviewed SHA for checkout, shell guard and final evidence.
-      EXPECTED_CENTRAL_SHA: c7920f594037e6207a55afa5c160e180cfa820f9
+      EXPECTED_CENTRAL_SHA: 7936c7647e59109e770f1ccefeec3319862d8bbe
     services:
       mysql:
         image: mysql:8.4
@@ -256,6 +257,7 @@ jobs:
             assert(e.checks.includes("gps_active_permission_loss"));
             assert(e.checks.includes("gps_active_force_stop"));
             assert(e.checks.includes("gps_battery_transition"));
+            assert(e.checks.includes("f284_native_isolation"));
             assert(e.checks.includes("cancelled_exchange_revocation"));
             console.log("ANDROID_CENTRAL_E2E_EVIDENCE_VERIFIED API "+e.api_level);
           '

@@ -54,6 +54,12 @@ test("reject an intermediate battery increase",()=>{
   assert.throws(measure,/BATTERY_LEVEL_INCREASED/);
 });
 test("accept a full component name and CRLF",()=>{
-  const full=active.replace("/.","/com.axesistemas.axedespacho.").replace("\n","\r\n");
+  const full=active.replace(/\/\./g,"/com.axesistemas.axedespacho.").replace(/\n/g,"\r\n");
   assert.equal(sample(read(full),"active"),60);
+});
+
+test("reject contradictory battery fields and preserve case-insensitive CRLF parsing",()=>{
+  assert.throws(()=>sample(read(active,"Asleep",battery+"\nUSB powered: true"),"active"),/AMBIGUOUS_BATTERY/);
+  assert.throws(()=>sample(read(active,"Asleep",battery+"\nlevel: 121"),"active"),/AMBIGUOUS_BATTERY/);
+  assert.equal(sample(read(active,"Asleep",battery.toUpperCase().replace(/\n/g,"\r\n").replace(/FALSE/g,"false")),"active"),60);
 });

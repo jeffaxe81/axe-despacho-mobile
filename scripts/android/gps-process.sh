@@ -78,28 +78,40 @@ gps_relaunched() {
 # Android exit-info is diagnostics only. Emit fixed numeric fields for the
 # candidate PID, never the raw dumpsys output, descriptions or traces.
 gps_exit_reason() {
-  local pid="${1:-}" info summary
+  local pid="${1:-}" info summary attempt
   if [[ ! "$pid" =~ ^[1-9][0-9]*$ ]]; then
     echo GPS_EXIT_INFO_NO_CANDIDATE
     return 0
   fi
-  info="$(adb shell dumpsys activity exit-info "$pkg" 2>/dev/null)" || {
-    echo GPS_EXIT_INFO_UNAVAILABLE; return 0;
-  }
-  summary="$(awk -v target="$pid" '
-    {
-      pid=""; reason=""; subreason="";
-      for(i=1;i<=NF;i++){
-        if($i ~ /^pid=[0-9]+$/){pid=$i; sub(/^pid=/,"",pid)}
-        if($i ~ /^reason=[0-9]+$/){reason=$i; sub(/^reason=/,"",reason)}
-        if($i ~ /^subreason=[0-9]+$/){subreason=$i; sub(/^subreason=/,"",subreason)}
+  # Exit records can arrive asynchronously and may span several lines.
+  # Keep the PID and numeric reasons within a single record; no raw logs.
+  for attempt in {1..5}; do
+    info="$(adb shell dumpsys activity exit-info "$pkg" 2>/dev/null)" || {
+      echo GPS_EXIT_INFO_UNAVAILABLE; return 0;
+    }
+    summary="$(awk -v target="$pid" '
+      function flush(){
+        if(!emitted && pid==target && reason!=""){
+          printf "GPS_EXIT_INFO pid=%s reason=%s subreason=%s\n",pid,reason,(subreason==""?"unknown":subreason);
+          emitted=1
+        }
       }
-      if(pid==target && reason!=""){
-        printf "GPS_EXIT_INFO pid=%s reason=%s subreason=%s\n",pid,reason,(subreason==""?"unknown":subreason);
-        exit
+      function reset(){pid="";reason="";subreason=""}
+      /^[[:space:]]*ApplicationExitInfo[[:space:]]*#[0-9]+:/ {flush();reset();next}
+      {
+        nextpid="";
+        for(i=1;i<=NF;i++)if($i ~ /^pid=[0-9]+$/){nextpid=$i; sub(/^pid=/,"",nextpid)}
+        if(nextpid!=""){flush();reset();pid=nextpid}
+        if(pid!="")for(i=1;i<=NF;i++){
+          if($i ~ /^reason=[0-9]+$/){reason=$i; sub(/^reason=/,"",reason)}
+          if($i ~ /^subreason=[0-9]+$/){subreason=$i; sub(/^subreason=/,"",subreason)}
+        }
       }
-    }' <<<"$info")"
-  printf '%s\n' "${summary:-GPS_EXIT_INFO_NO_MATCH}"
+      END {flush()}' <<<"$info")"
+    if [[ -n "$summary" ]]; then printf '%s\n' "$summary"; return 0; fi
+    if ((attempt<5)); then sleep 1; fi
+  done
+  echo GPS_EXIT_INFO_NO_MATCH
 }
 
 # am force-stop and the instrumentation client can return before Android
@@ -128,6 +140,25 @@ gps_wait_stopped() {
 gps_force_stop_and_wait() {
   if ! adb shell am force-stop "$pkg" >/dev/null; then
     echo GPS_FORCE_STOP_FAILED
+    return 1
+  fi
+  gps_wait_stopped
+}
+
+# Android 14 (API 34) can dispatch asynchronous REASON_PERMISSION_CHANGE (12)
+# UID kills after pm revoke returns. Wait for system broadcast queues to drain
+# and re-verify process absence before relaunching the activity. Never weaken
+# relaunch stability or swallow ADB errors.
+gps_wait_broadcast_idle() {
+  local out
+  out="$(adb shell am wait-for-broadcast-idle 2>&1)" || {
+    echo GPS_BROADCAST_IDLE_FAILED
+    return 1
+  }
+  out="${out//$'\r'/}"
+  if grep -Eq 'Error:|Exception:|Permission Denial' <<<"$out" ||
+      ! grep -Fq 'All broadcast queues are idle!' <<<"$out"; then
+    echo GPS_BROADCAST_IDLE_FAILED
     return 1
   fi
   gps_wait_stopped

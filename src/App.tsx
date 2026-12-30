@@ -1,3 +1,5 @@
+import { DurableQueueLabPanel } from "./components/DurableQueueLabPanel";
+import { durableLabTransportAllowed, type DurableMobileDescriptor } from "./lib/durableTransitionContract";
 import { Capacitor } from "@capacitor/core";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { incidentDraftKey } from "./lib/incidentDraft";
@@ -112,6 +114,23 @@ export default function App() {
     if (!user?.teamId || !orgId || !user.active) return null;
     return {userId:user.id,organizationId:orgId,teamId:user.teamId};
   },[user?.id,user?.teamId,user?.active,orgId]);
+
+  const durableLabEnabled=durableLabTransportAllowed(import.meta.env.VITE_DISPATCH_F284_LAB_ENABLED,native,window.location.origin);
+  const labTicket=sessionEpoch.authorizationSnapshot();
+  const durableLabAuthorized=()=>sessionEpoch.isAuthorizedScope(labTicket);
+  const durableLabCanOperate=()=>durableLabEnabled&&durableLabAuthorized()&&commandOwner.current===null&&operationalFieldVerificationTime(
+    controlsEnabled,!document.hidden,networkAvailable(),lastVerifiedAt,Date.now(),verifiedSnapshotEpoch,sessionEpoch
+  )!==null;
+  const durableCandidates:Omit<DurableMobileDescriptor,"commandId">[]=[];
+  const labIncident=selected?.incident;
+  if(durableLabEnabled&&controlsEnabled&&scope&&labIncident&&labIncident.assignedTeamId===scope.teamId&&
+    typeof labIncident.statusRevision==="number"&&note.trim().length>=3&&
+    (labIncident.status==="aceita"||labIncident.status==="em_atendimento"||labIncident.status==="pausada")){
+    const nexts:DurableMobileDescriptor["nextStatus"][]=labIncident.status==="em_atendimento"?
+      (access?.permissions.includes("occurrences.close")?["pausada","concluida"]:["pausada"]):["em_atendimento"];
+    for(const nextStatus of nexts)durableCandidates.push({incidentId:labIncident.id,expectedStatus:labIncident.status,
+      expectedStatusRevision:labIncident.statusRevision,expectedAssignedTeamId:scope.teamId,nextStatus,note});
+  }
 
   const discardOfflineSummary=useCallback(()=>{
     if(scope){
@@ -647,9 +666,15 @@ export default function App() {
               {selected.incident.status==="despachada"&&<div className="button-grid"><button className="primary" disabled={!controlsEnabled||selected.incident.statusRevision===undefined} onClick={()=>void command(()=>api.respond(orgId!,selected.incident.id,true,selected.incident.statusRevision))}>Aceitar despacho</button><button className="secondary" disabled={!controlsEnabled||selected.incident.statusRevision===undefined} onClick={()=>{if(window.confirm("Confirma recusar o despacho real?"))void command(()=>api.respond(orgId!,selected.incident.id,false,selected.incident.statusRevision));}}>Recusar</button></div>}
               {["aceita","em_atendimento","pausada"].includes(selected.incident.status)&&<>
                 <label className="note-label">Registro da ocorrência<textarea value={note} disabled={!draftKey||working} onChange={e=>setDraft(draftKey?{key:draftKey,text:e.target.value}:null)} maxLength={1000} placeholder="Descreva a ação (mínimo 3 caracteres)" rows={3}/></label>
-                <div className="button-grid">{(selected.incident.status==="aceita"?["em_atendimento"]:selected.incident.status==="pausada"?["em_atendimento"]:["pausada",...(access?.permissions.includes("occurrences.close")?["concluida"]:[])]).map(next=><button className={next==="concluida"?"primary":"secondary"} key={next} type="button" disabled={!controlsEnabled||selected.incident.statusRevision===undefined||note.trim().length<3} onClick={()=>{if(next!=="concluida"||window.confirm("Confirma concluir a ocorrência real?"))void command(()=>api.transition(orgId!,selected.incident.id,selected.incident.status,next as IncidentStatus,note,selected.incident.statusRevision));}}>{next==="em_atendimento"?"Iniciar/Retomar":next==="pausada"?"Pausar":"Concluir"}</button>)}</div>
+                {!durableLabEnabled&&<div className="button-grid">{(selected.incident.status==="aceita"?["em_atendimento"]:selected.incident.status==="pausada"?["em_atendimento"]:["pausada",...(access?.permissions.includes("occurrences.close")?["concluida"]:[])]).map(next=><button className={next==="concluida"?"primary":"secondary"} key={next} type="button" disabled={!controlsEnabled||selected.incident.statusRevision===undefined||note.trim().length<3} onClick={()=>{if(next!=="concluida"||window.confirm("Confirma concluir a ocorrência real?"))void command(()=>api.transition(orgId!,selected.incident.id,selected.incident.status,next as IncidentStatus,note,selected.incident.statusRevision));}}>{next==="em_atendimento"?"Iniciar/Retomar":next==="pausada"?"Pausar":"Concluir"}</button>)}</div>}
               </>}
             </>:<p className="empty">Selecione uma ocorrência para consultar detalhes.</p>}
+            {durableLabEnabled&&scope&&canField&&!logoutPending&&<DurableQueueLabPanel
+              key={scope.userId+":"+scope.organizationId+":"+scope.teamId} organizationId={scope.organizationId}
+              actorUserId={scope.userId} teamId={scope.teamId} authorized={durableLabAuthorized}
+              canOperate={durableLabCanOperate} online={online} enabled={controlsEnabled}
+              candidates={durableCandidates} runCommand={command}
+              onAccessDenied={cause=>{if(isAccessRevoked(cause)&&durableLabAuthorized())revokeLocalAccess("A central rejeitou a sessão da fila. Faça login novamente.");}}/>}
           </section>
           <section className="panel">
             <div className="section-head"><h2>Localização da equipe</h2><span className="pill">GPS</span></div>

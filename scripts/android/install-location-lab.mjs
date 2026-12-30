@@ -7,12 +7,63 @@ export const SERVICE_DECLARATION = `    <service android:name=".AxeLocationLabSe
         android:stopWithTask="false"
         android:foregroundServiceType="location" />`;
 
+// Fixed XML declarations, not interpolated markup. Only these known permissions
+// may be introduced by the laboratory installer.
 const REQUIRED_PERMISSIONS = [
-  "android.permission.ACCESS_FINE_LOCATION",
-  "android.permission.ACCESS_COARSE_LOCATION",
-  "android.permission.FOREGROUND_SERVICE",
-  "android.permission.FOREGROUND_SERVICE_LOCATION",
+  ["android.permission.ACCESS_FINE_LOCATION", '<uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />'],
+  ["android.permission.ACCESS_COARSE_LOCATION", '<uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />'],
+  ["android.permission.FOREGROUND_SERVICE", '<uses-permission android:name="android.permission.FOREGROUND_SERVICE" />'],
+  ["android.permission.FOREGROUND_SERVICE_LOCATION", '<uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />'],
 ];
+
+// Narrow validation for generated AndroidManifest XML. Do not infer the GPS
+// service's policy from attributes of an unrelated Activity or FileProvider.
+const GPS_SERVICE_NAMES = new Set([
+  ".AxeLocationLabService",
+  "com.axesistemas.axedespacho.AxeLocationLabService",
+  "AxeLocationLabService",
+]);
+function locationLabService(manifest) {
+  const xml = manifest.replace(/<[!]--[\s\S]*?--[>]/g, "");
+  if (xml.includes("<!") || xml.includes("-->")) throw new Error("XML divergente; revisar serviço GPS.");
+  const app = /<application(?=[\s>])(?:[^<>"']|"[^"]*"|'[^']*')*>/.exec(xml);
+  const end = xml.indexOf("</application>", app?.index ?? 0);
+  if (!app || end < 0) throw new Error("Application ausente; revisar serviço GPS.");
+  const services = [];
+  for (const match of xml.matchAll(/<service(?=[\s/>])(?:[^<>"']|"[^"]*"|'[^']*')*>/g)) {
+    if (match.index < app.index + app[0].length || match.index >= end) {
+      throw new Error("Declaração fora da application; revisar serviço GPS.");
+    }
+    const body = match[0].slice("<service".length, -1).replace(/\/\s*$/, "");
+    const attributes = new Map();
+    const attribute = /^\s+([A-Za-z_][\w:.-]*)\s*=\s*(["'])([\s\S]*?)\2/;
+    let offset = 0;
+    while (body.slice(offset).trim()) {
+      const parsed = attribute.exec(body.slice(offset));
+      if (!parsed || attributes.has(parsed[1])) {
+        throw new Error("Atributos ambíguos; revisar serviço GPS.");
+      }
+      attributes.set(parsed[1], parsed[3]);
+      offset += parsed[0].length;
+    }
+    const name = attributes.get("android:name") ?? "";
+    if (!/^[A-Za-z_.][A-Za-z0-9_.$]*$/.test(name) || attributes.has("xmlns:android")) {
+      throw new Error("Nome ou namespace inesperado; revisar serviço GPS.");
+    }
+    if (GPS_SERVICE_NAMES.has(name)) services.push(attributes);
+  }
+  if (services.length > 1) throw new Error("Declaração duplicada do serviço GPS.");
+  const service = services[0];
+  if (service && (service.get("android:exported") !== "false" ||
+      service.get("android:foregroundServiceType") !== "location" ||
+      service.get("android:stopWithTask") !== "false")) {
+    throw new Error("Política insegura do serviço GPS; revisão manual obrigatória.");
+  }
+  return service;
+}
+export function assertLocationLabService(manifest) {
+  if (!locationLabService(manifest)) throw new Error("Declaração real do serviço GPS ausente.");
+}
 
 export function injectLocationLabManifest(manifest) {
   if (!manifest.includes("<manifest") || !manifest.includes("<application") || !manifest.includes("</application>")) {
@@ -33,14 +84,19 @@ export function injectLocationLabManifest(manifest) {
     }
     return startTag.replace(/<application\b/, '<application android:allowBackup="false"');
   });
-  for (const permission of REQUIRED_PERMISSIONS) {
-    if (!output.includes(`android:name="${permission}"`)) {
-      output = output.replace(/<application\b/, `<uses-permission android:name="${permission}" />\n    <application`);
+  const xmlWithoutComments = output.replace(/<[!]--[\s\S]*?--[>]/g, "");
+  const present = new Set([...xmlWithoutComments.matchAll(
+    /<uses-permission\b[^<>]*\bandroid:name\s*=\s*(["'])([^"']+)\1[^<>]*>/g
+  )].map(match => match[2]));
+  for (const [permission, declaration] of REQUIRED_PERMISSIONS) {
+    if (!present.has(permission)) {
+      output = output.replace(/<application\b/, declaration + "\n    <application");
     }
   }
-  if (!output.includes('android:name=".AxeLocationLabService"')) {
+  if (!locationLabService(output)) {
     output = output.replace("</application>", `${SERVICE_DECLARATION}\n    </application>`);
   }
+  assertLocationLabService(output);
   return output;
 }
 

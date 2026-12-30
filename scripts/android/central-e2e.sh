@@ -215,11 +215,14 @@ NODE
   adb shell cmd location set-location-enabled true
   adb shell pm grant "$pkg" android.permission.ACCESS_COARSE_LOCATION
   adb shell pm grant "$pkg" android.permission.ACCESS_FINE_LOCATION
-  adb shell am instrument -w -r -e class "$pkg.AxeGpsLifecycleTest" -e disposableEmulator yes \
-    "$pkg.test/androidx.test.runner.AndroidJUnitRunner" >"$instrument_log" 2>&1
-  if ! grep -Eq 'OK \(1 test\)' "$instrument_log" || ! grep -Eq 'INSTRUMENTATION_CODE: -1' "$instrument_log"; then
+  : >"$instrument_log"
+  if ! adb shell am instrument -w -r -e class "$pkg.AxeGpsLifecycleTest" -e disposableEmulator yes \
+    "$pkg.test/androidx.test.runner.AndroidJUnitRunner" >"$instrument_log" 2>&1 ||
+    ! grep -Eq 'OK \(1 test\)' "$instrument_log" || ! grep -Eq 'INSTRUMENTATION_CODE: -1' "$instrument_log" ||
+    grep -Eq 'FAILURES!!!|INSTRUMENTATION_FAILED|INSTRUMENTATION_STATUS_CODE: -2' "$instrument_log"; then
     echo "ANDROID_GPS_LIFECYCLE_FAILED"
-    grep -Eo 'AxeGpsLifecycleTest.java:[0-9]+' "$instrument_log" | head -n 5 || true
+    grep -Eo 'gps_stage=(PRECONDITIONS|LAUNCH|VISIBLE|START|SLEEP|WAKE|PROVIDER_LOSS|PROVIDER_RESTORE|VISIBLE_AGAIN|MANUAL_RESTART|BATTERY_UNPLUG|BATTERY_ENTER|BATTERY_EXIT|EXPLICIT_STOP)([^A-Z_]|$)' "$instrument_log" | tail -n 4 || true
+    grep -Eo 'AxeGpsLifecycleTest.java:[0-9]+|ForegroundServiceStartNotAllowedException|SecurityException|INSTRUMENTATION_(STATUS_)?CODE: -?[0-9]+' "$instrument_log" | tail -n 12 || true
     exit 1
   fi
   echo "ANDROID_GPS_BATTERY_TRANSITION_PASS"
@@ -294,6 +297,9 @@ NODE
     adb shell am force-stop "$pkg"
     wait "$runner" || true
     gps_wait_stopped || exit 1
+    if [[ "$scenario" == permission_loss ]]; then
+      gps_wait_broadcast_idle || exit 1
+    fi
     assert_stopped
     gps_launch_activity || exit 1
     if ! gps_relaunched "$original"; then
@@ -305,8 +311,21 @@ NODE
   done
 )
 echo "ANDROID_GPS_LIFECYCLE_PASS"
+# F284 is deliberately PWA-only. Check the real installed APK after the
+# GPS lifecycle cleanup, without enabling the queue or injecting credentials.
+adb shell am force-stop com.axesistemas.axedespacho
+: >"$instrument_log"
+if ! adb shell am instrument -w -r -e class com.axesistemas.axedespacho.AxeF284NativeIsolationTest -e disposableEmulator yes \
+  com.axesistemas.axedespacho.test/androidx.test.runner.AndroidJUnitRunner >"$instrument_log" 2>&1 ||
+  ! grep -Eq 'OK \(1 test\)' "$instrument_log" || ! grep -Eq 'INSTRUMENTATION_CODE: -1' "$instrument_log" ||
+  grep -Eq 'FAILURES!!!|INSTRUMENTATION_FAILED|INSTRUMENTATION_STATUS_CODE: -2' "$instrument_log"; then
+  echo "ANDROID_F284_NATIVE_ISOLATION_FAILED"
+  grep -Eo 'AxeF284NativeIsolationTest.java:[0-9]+|INSTRUMENTATION_(STATUS_)?CODE: -?[0-9]+' "$instrument_log" | tail -n 12 || true
+  exit 1
+fi
+echo "ANDROID_F284_NATIVE_ISOLATION_PASS"
 [[ "$(git rev-parse HEAD)" == "$mobile_head" && "$(git -C .ci-central rev-parse HEAD)" == "$central_head" ]] || { echo "ANDROID_CANDIDATE_CHANGED"; exit 1; }
 mkdir -p artifacts/android-emulator-smoke
-printf '{"result":"PASS","api_level":%s,"central_sha":"%s","mobile_sha":"%s","mysql":"8.4","checks":["adb_shell_uid","native_tls_trusted_ca","native_tls_untrusted_rejected","native_tls_wrong_host_rejected","native_pkce","cancelled_exchange_revocation","keystore_enrollment","nonce_replay","nonce_single_outstanding","rotation","rbac_withdrawal","concurrent_device_revocation","native_family_revocation","rotation_ack_recovery","digest_logout_recovery","connectivity_recovery_generation_fence","gps_lost_ack_cookie_trpc","gps_idempotency","mysql_version_confirmed","gps_millisecond_order","gps_lab_screen_provider_recovery","gps_active_permission_loss","gps_active_force_stop","gps_battery_transition","tenant_denial","logout"],"production_approved":false}\n' \
+printf '{"result":"PASS","api_level":%s,"central_sha":"%s","mobile_sha":"%s","mysql":"8.4","checks":["adb_shell_uid","native_tls_trusted_ca","native_tls_untrusted_rejected","native_tls_wrong_host_rejected","native_pkce","cancelled_exchange_revocation","keystore_enrollment","nonce_replay","nonce_single_outstanding","rotation","rbac_withdrawal","concurrent_device_revocation","native_family_revocation","rotation_ack_recovery","digest_logout_recovery","connectivity_recovery_generation_fence","gps_lost_ack_cookie_trpc","gps_idempotency","mysql_version_confirmed","gps_millisecond_order","gps_lab_screen_provider_recovery","gps_active_permission_loss","gps_active_force_stop","gps_battery_transition","f284_native_isolation","tenant_denial","logout"],"production_approved":false}\n' \
   "$API" "$central_head" "$mobile_head" > artifacts/android-emulator-smoke/central-e2e.json
 echo "ANDROID_CENTRAL_E2E_PASS: API $API; Central $central_head; MySQL 8.4; native auth HTTPS (runner relay) + cookie GPS lab"
