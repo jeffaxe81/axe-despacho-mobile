@@ -20,6 +20,8 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Verify dependency files remain unchanged
         run: git diff --exit-code -- package.json package-lock.json
+      - name: GPS lab manifest service isolation
+        run: node --test scripts/android/location-manifest-security.check.mjs
       - name: TypeScript
         run: npm run check
       - name: Unit tests
