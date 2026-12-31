@@ -17,3 +17,8 @@
 
 ## Gates
 CI oficial e resultado bruto dos três scanners pendentes no novo SHA. Sem alteração de regra, exclusão, proteção, manifests, permissões, contratos de API ou deploy. Não fechar issues prematuramente; no caso de novos findings, triagem e issue específica. A validação física/TalkBack e operacional/institucional continuam pendentes. Status GLOBAL NO_GO.
+
+## Reconciliação concorrente com a main — #66
+Durante a validação, a PR #62 foi mergeada por outro fluxo na main `ffce3683540252f6a053f6703724c8bd890b343e`, árvore `3a46abc3aa6587bfd88b08dd81e7c54ec84c0be3`. Não foi realizado merge em main neste trabalho. O candidato intermediário `89b94c1af91ff000fa51089518c5e5ff68903e41` obteve [F07 oficial 52942626726](https://github.com/jeffaxe81/axe-despacho-mobile/actions/runs/52942626726): **Gitleaks PASS, Checkov PASS e Semgrep PASS, zero findings, zero erros, cobertura 236**. Resultado pertence apenas a esse SHA.
+
+A nova main foi reconstruída localmente e sua árvore confirmada; as colisões foram reconciliadas no candidato, preservando a navegação modular e as correções da #62. App e assinatura foram novamente vinculados ao catálogo pt-BR, mantendo a interface da main. Equivalência AST JSX 3/3 (App, assinatura e ajuda); preservados CSS, harness F284, contratos de navegação; testes de acessibilidade passaram a validar também o catálogo. Os refs exatos F07 de ambos os candidatos permanecem permitidos, sem ajustes de regras. Git merge do candidato recebe o SHA da main como segundo pai. Evidências locais: TypeScript, 54 arquivos/3894 testes, build, contratos de scanners 8/8, harness Java (306 assertions + GPS) e sintaxe Node PASS. Nova execução CI/scanners pendente no SHA reconciliado; não reutilizar PASS intermediário. NO_GO produtivo.

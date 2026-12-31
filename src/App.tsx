@@ -28,8 +28,10 @@ import {fieldOperationalState} from "./lib/fieldOperationalState";
 const GpsPrecisionMonitor = lazy(() => import("./components/GpsPrecisionMonitor").then(m => ({default:m.GpsPrecisionMonitor})));
 const GpsQualityAssistant = lazy(() => import("./components/GpsQualityAssistant").then(m => ({default:m.GpsQualityAssistant})));
 
-function errorText(cause:unknown):string {
-  return cause instanceof Error ? cause.message : "Operação indisponível. Verifique sua conexão.";
+function priorityLabel(priority:string):string {return ({baixa:"Baixa",media:"Média",alta:"Alta",critica:"Crítica"} as Record<string,string>)[priority]??"Não informada";}
+function errorText(_cause:unknown):string {
+  if(!networkAvailable())return "Sem conexão. Restabeleça a rede e atualize os despachos.";
+  return "Não foi possível concluir a operação. Verifique a conexão com a central e tente atualizar.";
 }
 function redacted(rows:AssignmentRow[]):AgentOfflineAssignment[] {
   return rows.map(({incident})=>({id:incident.id,code:incident.code,category:incident.category,status:incident.status}));
@@ -38,6 +40,12 @@ function networkAvailable() {
   return typeof navigator==="undefined" ? true : navigator.onLine;
 }
 export default function App() {
+  const [fieldScreen,setFieldScreen]=useState<"menu"|"incidents"|"attendance"|"gps"|"settings"|"notes"|"history"|"help">("menu");
+  const [introDismissed,setIntroDismissed]=useState(()=>{try{return window.localStorage.getItem("axe.field.intro.v1")==="1";}catch{return false;}});
+  const [pendingAction,setPendingAction]=useState<string|null>(null);
+  function dismissIntro(){setIntroDismissed(true);try{window.localStorage.setItem("axe.field.intro.v1","1");}catch{/* preference only */}}
+  const [historyQuery,setHistoryQuery]=useState("");
+  const [historyStatus,setHistoryStatus]=useState<"all"|"concluida"|"cancelada">("all");
   const [user,setUser]=useState<FieldUser|null>(null);
   const [tenant,setTenant]=useState<TenantSelection|null>(null);
   const [orgId,setOrgId]=useState<number|null>(null);
@@ -48,14 +56,14 @@ export default function App() {
   const [loading,setLoading]=useState(true);
   const [working,setWorking]=useState(false);
   const commandOwner=useRef<symbol|null>(null);
-  const focusAfterRevocation=useRef(false);
-  const sessionRecoveryHeading=useRef<HTMLHeadingElement>(null);
   const [online,setOnline]=useState(networkAvailable);
   const [mustValidate,setMustValidate]=useState(true);
   const [logoutPending,setLogoutPending]=useState(()=>{
     try { return hasPendingLogout(window.localStorage); }
     catch { return true; } // refuse a session when logout state is unreadable
   });
+  const focusAfterRevocation=useRef(false);
+  const sessionRecoveryHeading=useRef<HTMLHeadingElement>(null);
   const [lastVerifiedAt,setLastVerifiedAt]=useState<number|null>(null);
   // Bind the timestamp and rendered incidents to the epoch which actually
   // verified them. A fresh epoch created by a network/scope event is not a
@@ -86,18 +94,33 @@ export default function App() {
   const [username,setUsername]=useState("");
   const [password,setPassword]=useState("");
   const [draft,setDraft]=useState<{key:string;text:string}|null>(null);
-  const assignmentSearchInput=useRef<HTMLInputElement>(null);
   const [incidentQuery,setIncidentQuery]=useState("");
   const [incidentView,setIncidentView]=useState<AssignmentViewFilter>("all");
+  const assignmentSearchRef=useRef<HTMLInputElement|null>(null);
   const native=Capacitor.isNativePlatform();
   const canField=isFieldUser(user,access,orgId) &&
     Array.isArray(tenant?.organizations) &&
     tenant.organizations.some(org=>org.id===orgId);
-  const active=activeAssigned(rows);
+  useEffect(()=>{setFieldScreen("menu");setHistoryQuery("");setHistoryStatus("all");},[user?.id,orgId,canField,logoutPending]);
+  const fieldFocusPending=useRef(false);
+  const fieldHeadingRef=useRef<HTMLHeadingElement>(null);
+  useEffect(()=>{
+    if(fieldFocusPending.current){
+      fieldFocusPending.current=false;
+      if(canField&&!logoutPending)fieldHeadingRef.current?.focus();
+    }
+  },[fieldScreen,canField,logoutPending]);
+  function navigateField(screen:typeof fieldScreen){
+    if(screen===fieldScreen){fieldHeadingRef.current?.focus();return;}
+    fieldFocusPending.current=true;
+    setFieldScreen(screen);
+  }
+  const active=useMemo(()=>activeAssigned(rows),[rows]);
   // Global active counts come from status-filtered reads, NOT only the first page.
   const conflict=activeCount>1;
   // Filters only affect visibility; server-derived activeCount and GPS/action
   // authorization continue to use the complete verified snapshot.
+  const historyMatches=useMemo(()=>{const query=historyQuery.trim().toLocaleLowerCase("pt-BR");const matches=rows.filter(({incident})=>["concluida","cancelada"].includes(incident.status)&&(historyStatus==="all"||incident.status===historyStatus)&&(!query||[incident.code,incident.address].some(value=>String(value??"").toLocaleLowerCase("pt-BR").includes(query))));return matches;},[rows,historyQuery,historyStatus]);
   const visibleRows=useMemo(()=>filterLoadedAssignments(rows,incidentQuery,incidentView),[rows,incidentQuery,incidentView]);
   const selected=visibleRows.find(r=>r.incident.id===selectedId) ??
     visibleRows.find(r=>r.incident.status==="aceita"||r.incident.status==="em_atendimento"||r.incident.status==="pausada") ??
@@ -145,13 +168,13 @@ export default function App() {
   // Revoking a session must erase incident details and all offline summaries,
   // not merely disable command buttons. No automatic write/retry is attempted.
   const revokeLocalAccess=useCallback((reason:string)=>{
-    // A restricted account can have protected organization/sign-out controls
-    // even without a field grid. Restore stranded focus on revocation, without
-    // interrupting the persistent help or skip link.
+    // Capture protected focus before revoking it, including restricted
+    // accounts, and preserve the persistent public help and skip link.
     const focused=document.activeElement;
-    if(document.querySelector(".field-grid,.organization,.header-actions button") &&
+    const protectedControls="[data-field-navigation],.operational-home,.field-intro,.organization,.header-actions button";
+    if(document.querySelector(protectedControls) &&
       (focused===document.body || focused===document.documentElement ||
-        focused?.closest(".field-grid,.organization,.header-actions button")))focusAfterRevocation.current=true;
+        focused?.closest(protectedControls)))focusAfterRevocation.current=true;
     // Fence in-flight auth, incident reads and mutations before React renders.
     gpsIncidentBinding.current=null;
     sessionEpoch.revoke();
@@ -167,16 +190,6 @@ export default function App() {
     clearFieldSession();
     setMessage(reason);
   },[sessionEpoch]);
-
-  useEffect(()=>{
-    if(!focusAfterRevocation.current || loading || working)return;
-    focusAfterRevocation.current=false;
-    // A user may have moved focus to the persistent help or another live target
-    // before React committed the revoked view. Never steal that focus.
-    if(!native && !user && (document.activeElement===document.body || document.activeElement===document.documentElement)){
-      sessionRecoveryHeading.current?.focus();
-    }
-  },[loading,working,native,user,logoutPending]);
 
   const onLocationAccessRevoked=useCallback(()=>{
     revokeLocalAccess("A central revogou a sessão ou o acesso ao GPS. Faça login novamente.");
@@ -385,6 +398,15 @@ export default function App() {
       window.clearInterval(timer);
     };
   },[canField,orgId,online,foreground,native,user?.id,user?.teamId,working,refreshSequence,revokeLocalAccess,sessionEpoch,discardOfflineSummary]);
+  useEffect(()=>{
+    if(!focusAfterRevocation.current || loading || working)return;
+    focusAfterRevocation.current=false;
+    // Focus may have moved to a persistent public control before React
+    // committed the revoked view; do not steal it.
+    if(!native && !user && (document.activeElement===document.body || document.activeElement===document.documentElement)){
+      sessionRecoveryHeading.current?.focus();
+    }
+  },[loading,working,native,user,logoutPending]);
   useEffect(()=>{setDraft(previous=>previous?.key===draftKey?previous:null);},[draftKey]);
   useEffect(()=>{
     if(savedUntil===null)return;
@@ -459,7 +481,7 @@ export default function App() {
       }
     }
   }
-  async function command(fn:()=>Promise<unknown>) {
+  async function command(fn:()=>Promise<unknown>,action:string) {
     // Do not rely solely on previously rendered controls: the authorization
     // epoch, browser connectivity, visibility or wall clock may have changed.
     if(commandOwner.current!==null || operationalFieldVerificationTime(
@@ -468,6 +490,7 @@ export default function App() {
     )===null)return;
     const owner=Symbol("field-command");
     commandOwner.current=owner;
+    setPendingAction(action);
     // Fence an already in-flight poll synchronously, before React effect cleanup.
     // The command must own a new epoch; a late pre-write read cannot restore controls.
     gpsIncidentBinding.current=null;
@@ -505,12 +528,13 @@ export default function App() {
           setRows([]);setTotalOccurrences(0);setActiveCount(0);setSelectedId(null);
           discardOfflineSummary();setDraft(null);
         }
-        setMessage(cause instanceof ClosureFormError ? cause.message : "Resultado da ação não confirmado. Consulte a central antes de tentar novamente.");
+        setMessage(cause instanceof ClosureFormError ? cause.message : "Não foi possível confirmar o resultado da ação. Ela pode ter sido registrada na central. Atualize os despachos antes de tentar novamente; não envie a ação em duplicidade.");
       }
     } finally {
       // Scope changes invalidate results, but do not transfer command ownership.
       if(commandOwner.current===owner){
         commandOwner.current=null;
+        setPendingAction(null);
         setWorking(false);
       }
     }
@@ -575,8 +599,8 @@ export default function App() {
       <div className="header-actions"><span role="status" aria-live="polite" className={online?"net-online":"net-offline"}>{online?"Rede disponível":"Sem rede"}</span>{user&&<button className="link-button" onClick={()=>void signOut()} disabled={working}>{copy.sair}</button>}</div>
     </header>
     <main className="main" id="main-content" tabIndex={-1}>
-      <div className="hero"><div><span className="eyebrow">{copy.operacaoEmCampo}</span><h1>{copy.despachosNoSeuDispositivo}</h1><p>{copy.recebaOcorrenciasAtualizeAEquipe}</p></div><span className="device-label">{native?"Aplicativo nativo":"Aplicativo web"}</span></div>
-      {loaded&&!native&&<section className="overview-strip" aria-label={copy.resumoOperacional}>
+      <div className="hero" hidden={canField}><div><span className="eyebrow">{copy.operacaoEmCampo}</span><h1>{copy.despachosNoSeuDispositivo}</h1><p>{copy.recebaOcorrenciasAtualizeAEquipe}</p></div><span className="device-label">{native?"Aplicativo nativo":"Aplicativo web"}</span></div>
+      {loaded&&!native&&<section className="overview-strip" hidden={canField&&fieldScreen!=="settings"} aria-label={copy.resumoOperacional}>
         <div className="overview-item"><span className="overview-label">{copy.conexao}</span><strong className={online?"overview-value online":"overview-value offline"}>{online?"Online":"Sem rede"}</strong><small>{foreground?"Aplicativo ativo":"Em segundo plano"}</small></div>
         <div className="overview-item"><span className="overview-label">{copy.ocorrencias}</span><strong className="overview-value">{user?totalOccurrences:"—"}</strong><small>{user?"da equipe autorizada":"aguardando login"}</small></div>
         <div className="overview-item"><span className="overview-label">{copy.ativas}</span><strong className={activeCount>0?"overview-value attention":"overview-value"}>{user?activeCount:"—"}</strong><small>{conflict?"conflito requer atenção":"dentro do escopo atual"}</small></div>
@@ -586,7 +610,7 @@ export default function App() {
         role="status" aria-live="polite" aria-atomic="true">
         <strong>{copy.situacaoOperacional}</strong> <span>{operationState.message}</span>
       </p>}
-      <Suspense fallback={<p role="status">{copy.carregando}</p>}><HelpCenter environment={native?"android":"web"} /></Suspense>
+      {(!canField||fieldScreen==="help")&&<Suspense fallback={<p role="status">{copy.carregando}</p>}><HelpCenter environment={native?"android":"web"} /></Suspense>}
       {!online&&<p className="notice warning" role="alert">{copy.semRedeNenhumaAlteracaoDe}</p>}
       {native&&<p className="notice warning" role="status">{copy.previaAndroidDeHomologacaoA}</p>}
       {!foreground&&<p className="notice warning" role="status">{copy.oAplicativoFoiColocadoEm}</p>}
@@ -598,7 +622,7 @@ export default function App() {
         <button className="primary" type="button" disabled={!online||working} onClick={()=>void bootstrap()}>{copy.confirmarSaidaNaCentral}</button>
         <p className="hint">{copy.naoENecessarioInformarSenha}</p>
       </section>}
-      {!loading&&!user&&!native&&!logoutPending&&<section className="panel login-panel"><h2 ref={sessionRecoveryHeading} tabIndex={-1}>{copy.entrarNaCentral}</h2><p>{copy.useAsCredenciaisDoAxe}</p><form onSubmit={e=>void signIn(e)} className="login-form">
+      {!loading&&!user&&!native&&!logoutPending&&<section className="panel login-panel"><h2 ref={sessionRecoveryHeading} tabIndex={-1}>{copy.entrarNaCentral}</h2><p>{copy.acesseSuaEquipeParaReceber}</p><p className="hint">{copy.useSuasCredenciaisDoAxe}</p><form onSubmit={e=>void signIn(e)} className="login-form">
         <label>{copy.usuario}<input value={username} onChange={e=>setUsername(e.target.value)} autoComplete="username" minLength={3} maxLength={64} required /></label>
         <label>{copy.senha}<input type="password" value={password} onChange={e=>setPassword(e.target.value)} autoComplete="current-password" minLength={12} required /></label>
         <button className="primary" type="submit" disabled={!online||working}>{working?"Conectando...":"Entrar"}</button>
@@ -607,7 +631,7 @@ export default function App() {
       {native&&<Suspense fallback={<p role="status">{copy.carregandoDemonstracao}</p>}><AndroidFieldDemo /></Suspense>}
       {native&&<Suspense fallback={<p role="status">{copy.carregando}</p>}><AndroidAuthLab /></Suspense>}
       {native&&<Suspense fallback={<p role="status">{copy.carregando}</p>}><AndroidGpsLab /></Suspense>}
-      {user&&tenant&&tenant.organizations.length>0&&<section className="panel">
+      {user&&tenant&&tenant.organizations.length>0&&<section className="panel" hidden={canField&&fieldScreen!=="settings"}>
         <div className="section-head"><h2>{copy.equipeEOrganizacao}</h2><span className="pill">{user.name}</span></div>
         <div className="organization">
           <label htmlFor="organization">{copy.empresaAtiva}</label>
@@ -620,14 +644,26 @@ export default function App() {
       </section>}
       {user&&tenant&&tenant.organizations.length===0&&<p className="notice warning">{copy.nenhumaOrganizacaoAutorizadaParaA}</p>}
       {fieldProblem&&<p className="notice warning">{copy.esteAplicativoEExclusivoDo}</p>}
-      {canField&&<p className={"notice "+(recentlyVerified&&!mustValidate?"":"warning")} role="status">{timeSinceVerification(lastVerifiedAt,clock)}{copy.atualizacaoAutomaticaACada15}{totalOccurrences>rows.length?`Exibindo ${rows.length} de ${totalOccurrences} registros. Consulte a central para os demais.`:""}</p>}
-      {canField&&<div className="field-grid">
-        <section className="panel">
+      {canField&&<p className={"notice "+(recentlyVerified&&!mustValidate?"":"warning")} role="status">{!online?"Sem conexão. Ações aguardam nova validação; não há envio automático de atendimento.":recentlyVerified&&!mustValidate?"Dados confirmados pela central.":"Aguardando confirmação da central."} · {timeSinceVerification(lastVerifiedAt,clock)}. {totalOccurrences>rows.length?`Exibindo ${rows.length} de ${totalOccurrences} registros. Consulte a central para os demais.`:""}</p>}
+      {canField&&!logoutPending&&<nav aria-label={copy.menuOperacional} className="panel field-bottom-nav" data-field-navigation>
+        <div className="button-grid">{([["incidents","Despachos"],["history","Histórico"],["help","Ajuda"]] as const).map(([screen,label])=><button key={screen} type="button" className={fieldScreen===screen?"primary":"secondary"} aria-current={fieldScreen===screen?"page":undefined} style={{minHeight:48}} onClick={()=>navigateField(screen)}>{label}</button>)}</div>
+      </nav>}
+      {canField&&!logoutPending&&<details className="panel field-profile" data-field-navigation><summary>{copy.perfilEFerramentas}</summary><div className="button-grid">{([["menu","Início"],["gps","Geolocalização"],["settings","Configurações"]] as const).map(([screen,label])=><button key={screen} type="button" className="secondary" onClick={()=>navigateField(screen)}>{label}</button>)}</div></details>}
+      {canField&&!logoutPending&&<section className="field-navigation-status" data-field-navigation>
+        <h2 ref={fieldHeadingRef} tabIndex={-1}>{({menu:"Despachos",incidents:"Despachos",attendance:"Atendimento",gps:"Geolocalização",settings:"Configurações",notes:"Anotações",history:"Histórico",help:"Ajuda"})[fieldScreen]}</h2>
+        <p className="field-gps-status" role="status" aria-live="polite" aria-atomic="true">{!sharing?"GPS: desativado":!canSendGPS?"GPS: bloqueado":location.accuracyMeters==null||location.measuredAt==null||clock-location.measuredAt>30000?"GPS: sem sinal recente":location.accuracyMeters<=10?"GPS: excelente":location.accuracyMeters<=30?"GPS: boa":"GPS: instável"}</p><p className="hint">{!sharing?"Ative o compartilhamento na tela GPS quando autorizado.":!canSendGPS?"Confirme a conexão e a ocorrência na central.":location.accuracyMeters==null||location.measuredAt==null||clock-location.measuredAt>30000?"Aguarde uma posição recente em área aberta.":location.accuracyMeters>30?"Procure uma área aberta para melhorar a precisão.":"Localização recente disponível."}</p>
+        {fieldScreen!=="gps"&&<button className="secondary" type="button" onClick={()=>navigateField("gps")}>{copy.verGpsERecuperacao}</button>}
+        {fieldScreen!=="menu"&&<button className="secondary field-back" type="button" onClick={()=>navigateField(fieldScreen==="notes"?"attendance":fieldScreen==="attendance"?"incidents":"menu")}>{copy.voltar}</button>}
+      </section>}
+      {canField&&!logoutPending&&fieldScreen==="menu"&&!introDismissed&&<section className="panel field-intro"><h2>{copy.comoComecar}</h2><p>{copy.abraUmDespachoAceiteE}</p><button type="button" className="secondary" onClick={dismissIntro}>{copy.dispensarOrientacao}</button></section>}
+      {canField&&!logoutPending&&fieldScreen==="menu"&&<section className="panel operational-home"><h2>{copy.despachoAtual}</h2>{active.length===1? <><h3>{active[0].incident.code} · {active[0].incident.category}</h3><p className="status-chip" data-status={active[0].incident.status}>{statusLabels[active[0].incident.status]}</p><p><strong>{copy.endereco}</strong> {active[0].incident.address}</p><p><strong>{copy.prioridade}</strong> <span className="priority" data-priority={active[0].incident.priority}>{priorityLabel(active[0].incident.priority)}</span></p><p className="detail description">{active[0].incident.description}</p><p><strong>{copy.proximoPasso}</strong> {active[0].incident.status==="aceita"?"Iniciar atendimento":active[0].incident.status==="pausada"?"Retomar atendimento":"Registrar evolução do atendimento"}</p><button className="primary" type="button" onClick={()=>{setIncidentQuery("");setIncidentView("all");setSelectedId(active[0].incident.id);navigateField("attendance");}}>{copy.abrirAtendimento}</button></>:<p>{conflict?"Conflito de ocorrências: consulte a lista antes de operar.":"Você não possui despachos ativos no momento. Consulte os despachos atribuídos."}</p>}<button className="secondary" type="button" onClick={()=>navigateField("incidents")}>{copy.verDespachos}</button></section>}
+      {canField&&!logoutPending&&fieldScreen!=="menu"&&<div className="field-column" data-field-navigation>
+        <section className="panel" hidden={fieldScreen!=="incidents"}>
           <div className="section-head"><div><h2>{copy.ocorrenciasAtribuidas}</h2><p>{totalOccurrences}{copy.ocorrenciaSDaEquipe}</p></div><button className="secondary" type="button" onClick={refresh} disabled={!online||working||!foreground}>{working?"Atualizando...":"Atualizar"}</button></div>
           {(mustValidate||!recentlyVerified)&&<p className="notice warning">{copy.atribuicoesSemConfirmacaoRecenteAcoes}</p>}
           {conflict&&<p className="notice danger">{copy.conflito}{activeCount}{copy.ocorrenciasAtivasEncontradasNaEquipe}</p>}
           <div className="assignment-filters" role="group" aria-label={copy.filtrosLocaisDasOcorrenciasCarregadas}>
-            <label htmlFor="assignment-search">{copy.buscarPorCodigoOuCategoria}<input ref={assignmentSearchInput} id="assignment-search" type="search" maxLength={MAX_ASSIGNMENT_QUERY_CHARS}
+            <label htmlFor="assignment-search">{copy.buscarPorCodigoOuCategoria}<input id="assignment-search" ref={assignmentSearchRef} type="search" maxLength={MAX_ASSIGNMENT_QUERY_CHARS}
                 autoComplete="off" value={incidentQuery} placeholder={copy.exOco101OuResgate}
                 onChange={e=>{setIncidentQuery(e.target.value);setSelectedId(null);}} />
             </label>
@@ -642,29 +678,25 @@ export default function App() {
           </div>
           <p className="hint" role="status">{copy.exibindo}{visibleRows.length}{copy.de}{rows.length}{copy.registrosCarregadosAPesquisaNao}</p>
           {(incidentQuery||incidentView!=="all")&&<button className="secondary filter-reset" type="button"
-            onClick={e=>{
-              // Keyboard/assistive activation removes this control; keep focus
-              // on the remaining input without opening the keyboard on touch.
-              if(e.detail===0)assignmentSearchInput.current?.focus();
-              setIncidentQuery("");setIncidentView("all");setSelectedId(null);
-            }}>{copy.limparFiltros}</button>}
-          <div className="assignment-list">{visibleRows.map(({incident})=><button key={incident.id} type="button" className={"incident-card "+(selected?.incident.id===incident.id?"selected":"")} aria-pressed={selected?.incident.id===incident.id} aria-label={`Abrir ocorrência ${incident.code}, prioridade ${incident.priority}, situação ${incident.status}`} onClick={()=>{setSelectedId(incident.id);setDraft(null);}}>
-            <span className="incident-heading"><strong>{incident.code}</strong><span className="priority">{incident.priority}</span></span>
-            <span className="incident-category">{incident.category}</span><span className="incident-status">{statusLabels[incident.status]}</span>
+            onClick={event=>{if(event.detail===0)assignmentSearchRef.current?.focus();setIncidentQuery("");setIncidentView("all");setSelectedId(null);}}>{copy.limparFiltros}</button>}
+          <div className="assignment-list">{visibleRows.map(({incident})=><button key={incident.id} type="button" className={"incident-card "+(selected?.incident.id===incident.id?"selected":"")} aria-pressed={selected?.incident.id===incident.id} aria-label={`Abrir ocorrência ${incident.code}, categoria ${incident.category}, prioridade ${incident.priority}, situação ${statusLabels[incident.status]}`} onClick={()=>{setSelectedId(incident.id);setDraft(null);navigateField("attendance");}}>
+            <span className="incident-heading"><strong>{incident.code}</strong><span className="priority" data-priority={incident.priority}>{copy.prioridade2}{priorityLabel(incident.priority)}</span></span>
+            <span className="incident-category">{incident.category}</span><span className="incident-address">{incident.address}</span><span className="incident-status status-chip" data-status={incident.status}>{statusLabels[incident.status]}</span>
           </button>)}</div>
           {!visibleRows.length&&!mustValidate&&<p className="empty">{rows.length>0?"Nenhum registro corresponde aos filtros. Limpe a busca para consultar os demais itens carregados.":"Nenhuma ocorrência atribuída a esta equipe."}</p>}
         </section>
         <div className="field-column">
-          <section className="panel">
+          <section className="panel" hidden={fieldScreen!=="attendance"}>
             <div className="section-head"><h2>{copy.atendimento}</h2>{selected&&<span className="pill">{selected.incident.code}</span>}</div>
             {selected?<>
-              <h3>{selected.incident.category}</h3><p className="detail"><strong>{copy.prioridade}</strong> {selected.incident.priority} · {statusLabels[selected.incident.status]}</p>
+              <h3>{selected.incident.category}</h3><p className="detail"><strong>{copy.prioridade}</strong> <span className="priority" data-priority={selected.incident.priority}>{priorityLabel(selected.incident.priority)}</span> · {statusLabels[selected.incident.status]}</p>
               <p className="detail"><strong>{copy.endereco}</strong> {selected.incident.address}</p>
               <p className="detail description">{selected.incident.description}</p>
-              {selected.incident.status==="despachada"&&<div className="button-grid"><button className="primary" disabled={!controlsEnabled||selected.incident.statusRevision===undefined} onClick={()=>void command(()=>api.respond(orgId!,selected.incident.id,true,selected.incident.statusRevision))}>{copy.aceitarDespacho}</button><button className="secondary" disabled={!controlsEnabled||selected.incident.statusRevision===undefined} onClick={()=>{if(window.confirm("Confirma recusar o despacho real?"))void command(()=>api.respond(orgId!,selected.incident.id,false,selected.incident.statusRevision));}}>{copy.recusar}</button></div>}
+              {selected.incident.status==="despachada"&&<div className="button-grid field-action-dock"><button className="primary" disabled={!controlsEnabled||selected.incident.statusRevision===undefined} onClick={()=>void command(()=>api.respond(orgId!,selected.incident.id,true,selected.incident.statusRevision),"accept")} aria-busy={pendingAction==="accept"}>{pendingAction==="accept"?"Aceitando…":"Aceitar despacho"}</button><details className="field-context"><summary>{copy.maisAcoes}</summary><button className="secondary" disabled={!controlsEnabled||selected.incident.statusRevision===undefined} onClick={()=>{if(window.confirm("Confirma recusar o despacho real?"))void command(()=>api.respond(orgId!,selected.incident.id,false,selected.incident.statusRevision),"refuse");}} aria-busy={pendingAction==="refuse"}>{pendingAction==="refuse"?"Recusando…":"Recusar"}</button></details></div>}
               {["aceita","em_atendimento","pausada"].includes(selected.incident.status)&&<>
-                <label className="note-label">{copy.registroDaOcorrencia}<textarea value={note} disabled={!draftKey||working} onChange={e=>setDraft(draftKey?{key:draftKey,text:e.target.value}:null)} maxLength={1000} placeholder={copy.descrevaAAcaoMinimo3} rows={3}/></label>
-                {!durableLabEnabled&&<div className="button-grid">{(selected.incident.status==="aceita"?["em_atendimento"]:selected.incident.status==="pausada"?["em_atendimento"]:["pausada",...(access?.permissions.includes("occurrences.close")?["concluida"]:[])]).map(next=><button className={next==="concluida"?"primary":"secondary"} key={next} type="button" disabled={!controlsEnabled||selected.incident.statusRevision===undefined||note.trim().length<3} onClick={()=>{if(next!=="concluida"||window.confirm("Confirma concluir a ocorrência real?"))void command(()=>api.transition(orgId!,selected.incident.id,selected.incident.status,next as IncidentStatus,note,selected.incident.statusRevision));}}>{next==="em_atendimento"?"Iniciar/Retomar":next==="pausada"?"Pausar":"Concluir"}</button>)}</div>}
+                <p className="hint">{copy.etapa}{selected.incident.status==="aceita"?"Iniciar atendimento":selected.incident.status==="pausada"?"Retomar atendimento":"Registrar evolução ou concluir"}{copy.preenchaAAnotacaoAntesDe}</p>
+                <button type="button" className="secondary" style={{minHeight:48}} onClick={()=>navigateField("notes")}>{copy.editarAnotacao}{note.trim().length}{copy.caracteres}</button>
+                {!durableLabEnabled&&<div className="button-grid field-action-dock">{(selected.incident.status==="aceita"?["em_atendimento"]:selected.incident.status==="pausada"?["em_atendimento"]:["pausada",...(access?.permissions.includes("occurrences.close")?["concluida"]:[])]).map(next=>{const secondary=next==="pausada"&&access?.permissions.includes("occurrences.close");const action=<button className={secondary?"secondary":"primary"} key={next} type="button" disabled={!controlsEnabled||selected.incident.statusRevision===undefined||note.trim().length<3} onClick={()=>{if(next!=="concluida"||window.confirm("Confirma concluir a ocorrência real?"))void command(()=>api.transition(orgId!,selected.incident.id,selected.incident.status,next as IncidentStatus,note,selected.incident.statusRevision),next);}} aria-busy={pendingAction===next}>{pendingAction===next?"Confirmando…":next==="em_atendimento"?(selected.incident.status==="pausada"?"Retomar atendimento":"Iniciar atendimento"):next==="pausada"?"Pausar atendimento":"Concluir atendimento"}</button>;return secondary?<details key={next} className="field-context"><summary>{copy.maisAcoes}</summary>{action}</details>:action;})}</div>}
               </>}
             </>:<p className="empty">{copy.selecioneUmaOcorrenciaParaConsultar}</p>}
             {durableLabEnabled&&scope&&canField&&!logoutPending&&<DurableQueueLabPanel
@@ -674,28 +706,44 @@ export default function App() {
               candidates={durableCandidates} runCommand={command}
               onAccessDenied={cause=>{if(isAccessRevoked(cause)&&durableLabAuthorized())revokeLocalAccess("A central rejeitou a sessão da fila. Faça login novamente.");}}/>}
           </section>
-          <section className="panel">
+          <section className="panel" hidden={fieldScreen!=="notes"}>
+            <h2>{copy.anotacoesDaOcorrencia}</h2>
+            {selected&&["aceita","em_atendimento","pausada"].includes(selected.incident.status)?<>
+              <p className="hint">{selected.incident.code}{copy.rascunhoLocalEnviadoSomenteAo}</p>
+                <label className="note-label">{copy.registroDaOcorrencia}<textarea value={note} disabled={!draftKey||working} onChange={e=>setDraft(draftKey?{key:draftKey,text:e.target.value}:null)} maxLength={1000} placeholder={copy.descrevaOQueFoiRealizado} aria-describedby="note-feedback" aria-invalid={note.length>0&&note.trim().length<3} rows={5}/></label><p id="note-feedback" className="hint" aria-live="polite">{note.length}{copy.text1000Caracteres}{note.trim().length<3?"Informe pelo menos 3 caracteres úteis.":"Anotação pronta para confirmar no atendimento."}</p>
+              <button type="button" className="primary" style={{minHeight:48}} onClick={()=>navigateField("attendance")}>{copy.voltarAoAtendimento}</button>
+            </>:<p className="empty">{copy.selecioneUmaOcorrenciaEmAtendimento}</p>}
+          </section>
+          <section className="panel" hidden={fieldScreen!=="history"}>
+            <h2>{copy.historicoDeOcorrencias}</h2>
+            <p className="hint">{copy.somenteOcorrenciasConcluidasOuCanceladas}</p>
+            <div className="assignment-filters"><label>{copy.buscarNoHistorico}<input type="search" value={historyQuery} maxLength={MAX_ASSIGNMENT_QUERY_CHARS} onChange={e=>setHistoryQuery(e.target.value)} placeholder={copy.codigoOuEndereco}/></label><label>{copy.situacao}<select value={historyStatus} onChange={e=>setHistoryStatus(e.target.value as typeof historyStatus)}><option value="all">{copy.todas}</option><option value="concluida">{copy.concluidas}</option><option value="cancelada">{copy.canceladas}</option></select></label></div>
+            {(()=>{const matches=historyMatches;return <><p className="hint" role="status">{matches.length}{copy.registroSEncontradoS}</p><div className="field-history-list">{matches.map(({incident})=><article className="field-history-card" key={incident.id}><strong>{incident.code} · {incident.category}</strong><span className="incident-category">{incident.address}</span><span className="status-chip" data-status={incident.status}>{statusLabels[incident.status]}</span></article>)}</div>{!matches.length&&<p className="empty">{copy.nenhumRegistroFinalizadoCorrespondeA}</p>}</>;})()}
+          </section>
+          <section className="panel" hidden={fieldScreen!=="gps"}>
             <div className="section-head"><h2>{copy.localizacaoDaEquipe}</h2><span className="pill">{copy.gps}</span></div>
             <p className="hint">{copy.oGpsECompartilhadoSomente}</p>
             <label className="toggle"><input type="checkbox" checked={sharing&&controlsEnabled} disabled={!controlsEnabled||active.length!==1} onChange={e=>{if(!e.target.checked)location.discardPending();setSharing(e.target.checked);}}/>{copy.compartilharLocalizacaoEnquantoOAplicativo}</label>
-            {location.pendingRecovery&&<div role="status" className="location-message">
-              <p>{copy.haUmEnvioGpsSem}</p>
-              <button type="button" disabled={!canSendGPS||!location.watchReady} onClick={location.retryPending}>{copy.confirmarNovaTentativa}</button>{" "}
-              <button type="button" onClick={location.discardPending}>{copy.descartar}</button>
+            {location.pendingRecovery&&<div className="location-message">
+              <p role="status">{copy.haUmEnvioGpsSem}</p>
+              <div className="button-grid" role="group" aria-label={copy.recuperacaoDoEnvioGps}>
+                <button className="primary" type="button" disabled={!canSendGPS||!location.watchReady} onClick={location.retryPending}>{copy.confirmarNovaTentativa}</button>
+                <button className="secondary" type="button" onClick={location.discardPending}>{copy.descartar}</button>
+              </div>
             </div>}
-            <Suspense fallback={<p role="status">{copy.carregando}</p>}><GpsPrecisionMonitor active={canSendGPS} accuracyMeters={location.accuracyMeters}
+            {fieldScreen==="gps"&&<><Suspense fallback={<p role="status">{copy.carregandoIndicadoresGps}</p>}><GpsPrecisionMonitor active={canSendGPS} accuracyMeters={location.accuracyMeters}
               measuredAt={location.measuredAt} now={clock}/></Suspense>
-            <Suspense fallback={<p role="status">{copy.carregando}</p>}><GpsQualityAssistant active={canSendGPS} history={location.qualityHistory} now={clock}/></Suspense>
+            <Suspense fallback={<p role="status">{copy.carregando}</p>}><GpsQualityAssistant active={canSendGPS} history={location.qualityHistory} now={clock}/></Suspense></>}
             <p className={"location-message "+(location.status==="error"?"error":"")} role="status">{sharing?location.message||"Aguardando posição...":"Compartilhamento desativado."}</p>
             <p className="hint">{copy.segundoPlanoComTelaBloqueada}</p>
           </section>
-          <section className="panel">
+          <section className="panel" hidden={fieldScreen!=="settings"}>
             <div className="section-head"><h2>{copy.persistenciaOpcional}</h2><span className="pill">{copy.text15Min}</span></div>
             <p className="hint">{copy.salvaSoCodigoCategoriaE}</p>
             <label className="toggle"><input type="checkbox" checked={persistOnDevice} onChange={e=>togglePersistence(e.target.checked)}/>{copy.manterResumoAposFecharA}</label>
             <div className="button-grid"><button className="secondary" disabled={!controlsEnabled} type="button" onClick={saveSummary}>{copy.salvarResumo}</button><button className="secondary" type="button" onClick={openSummary}>{copy.verResumo}</button></div>
             {copyMessage&&<p className="hint" role="status">{copyMessage}</p>}
-            {savedRows&&<div className="snapshot">{savedRows.map(x=><p key={x.id}>{x.code} · {x.category} · {x.status}</p>)}{savedRows.length===0&&<p>{copy.resumoVazio}</p>}</div>}
+            {savedRows&&<div className="snapshot">{savedRows.map(x=><p key={x.id}>{x.code} · {x.category} · {statusLabels[x.status as IncidentStatus]}</p>)}{savedRows.length===0&&<p>{copy.resumoVazio}</p>}</div>}
           </section>
         </div>
       </div>}

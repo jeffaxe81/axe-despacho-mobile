@@ -112,14 +112,16 @@ export function TouchSignaturePad({ code, onConfirm }: Props) {
         className="touch-signature-canvas"
         width={SIGNATURE_WIDTH}
         height={SIGNATURE_HEIGHT}
+        role="img"
         aria-label={copy.areaParaDesenharAAssinatura}
+        aria-describedby="touch-signature-help"
         onPointerDown={down}
         onPointerMove={move}
         onPointerUp={up}
         onPointerCancel={cancel}
         onLostPointerCapture={cancel}
       />
-      <p className="hint">{copy.aAssinaturaFicaApenasNa}</p>
+      <p className="hint" id="touch-signature-help">{copy.useODedoOuUma}</p>
       <label className="toggle">
         <input
           type="checkbox"

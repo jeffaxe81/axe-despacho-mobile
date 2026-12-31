@@ -21,7 +21,7 @@ describe("Mobile public API catalog — explicit status, no phantom endpoints",(
     expect(app).not.toContain("transitionDurableLab");
     expect(app).toContain("durableLabTransportAllowed");
     expect(app).toContain("<DurableQueueLabPanel");
-    expect(app).toContain('{!durableLabEnabled&&<div className="button-grid">');
+    expect(app).toContain('{!durableLabEnabled&&<div className="button-grid field-action-dock">');
   });
   it("never advertises operational public REST or native auth",()=>{
     expect(catalog.public_rest_gateway_available).toBe(false);

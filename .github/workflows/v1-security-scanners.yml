@@ -2,7 +2,7 @@ name: Mobile V1.0 independent security scanners
 
 on:
   push:
-    branches: ["integration/master-30-frentes", "release/lote1-mobile-candidate", "release/lote1-f07-mobile-audit", "release/mobile-48-57-58-candidate", "main"]
+    branches: ["integration/master-30-frentes", "release/lote1-mobile-candidate", "release/lote1-f07-mobile-audit", "release/lote3-candidate", "release/mobile-48-57-58-candidate", "main"]
 
 permissions:
   contents: read
