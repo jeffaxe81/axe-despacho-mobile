@@ -112,29 +112,103 @@ test("Mobile #32: actual PWA contrast, reflow and keyboard skip link", {timeout:
         const bg=e.matches(".primary")?css.backgroundColor:getComputedStyle(e.closest(".overview-item")).backgroundColor;
         return {text:e.textContent,ratio:ratio(css.color,bg)};
       });
+      const fields=[...document.querySelectorAll(".login-form input:enabled,.organization select:enabled,.note-label textarea:enabled,.assignment-filters input:enabled,.assignment-filters select:enabled")].map(e=>{
+        const css=getComputedStyle(e);
+        const surface=getComputedStyle(e.closest(".panel")).backgroundColor;
+        return {field:e.id||e.type,inner:ratio(css.borderTopColor,css.backgroundColor),outer:ratio(css.borderTopColor,surface)};
+      });
       const overflow=[...document.querySelectorAll(".overview-item small,.section-head .pill,.incident-heading strong")]
         .filter(e=>e.scrollWidth>e.clientWidth+1).map(e=>({text:e.textContent,width:e.clientWidth,scroll:e.scrollWidth}));
-      return {width:innerWidth,root:document.documentElement.scrollWidth,contrasts,overflow};
+      const wide=[...document.querySelectorAll("body *")].filter(e=>e.getBoundingClientRect().right>document.documentElement.clientWidth+1).slice(0,12)
+        .map(e=>({tag:e.tagName,cls:e.className?.toString?.()||"",id:e.id||"",scroll:e.scrollWidth,client:e.clientWidth}));
+      return {width:innerWidth,root:document.documentElement.scrollWidth,contrasts,fields,overflow,wide};
     }.toString()+")()");
     const check=(m,label)=>{
-      if(m.root>m.width+1)defects.push(label+" horizontal overflow "+m.root+"/"+m.width);
+      if(m.root>m.width+1)defects.push(label+" horizontal overflow "+m.root+"/"+m.width+" "+JSON.stringify(m.wide));
       for(const e of m.overflow)defects.push(label+" clipped "+e.text);
       for(const e of m.contrasts)if(e.ratio<4.5)defects.push(label+" contrast "+e.text+" "+e.ratio.toFixed(2));
+      for(const e of m.fields)if(e.inner<3||e.outer<3)defects.push(label+" field boundary "+e.field+" "+e.inner.toFixed(2)+"/"+e.outer.toFixed(2));
     };
     await send("Page.navigate",{url:origin+"/"});
     await waitFor("Boolean(document.querySelector('.login-form .primary:enabled') && document.querySelector('.overview-item small'))");
     await viewport(320);
     const login=await measure();
     assert.ok(login.contrasts.some(x=>x.text==="Entrar"),"Enabled login CTA absent");
+    assert.ok(login.fields.some(x=>x.field==="text")&&login.fields.some(x=>x.field==="password"),"Enabled login fields absent");
     check(login,"login 320px");
     // Real keyboard input, not programmatic click or forced focus.
     for(const type of ["keyDown","keyUp"])await send("Input.dispatchKeyEvent",{type,key:"Tab",code:"Tab",windowsVirtualKeyCode:9});
     await waitFor("document.activeElement?.classList.contains('skip-link')");
     for(const type of ["keyDown","keyUp"])await send("Input.dispatchKeyEvent",{type,key:"Enter",code:"Enter",windowsVirtualKeyCode:13});
     await waitFor("document.activeElement?.id==='main-content'");
+    // The public help reset disables itself after clearing the current trail.
+    // Keyboard/screen-reader activation must not leave focus on the disabled button.
+    await waitFor("Boolean(document.querySelector('.help-summary'))");
+    // Inspect the native disclosure's actual Chromium accessibility tree.
+    const helpName=async()=>{
+      const {root}=await send("DOM.getDocument");
+      const {nodeId}=await send("DOM.querySelector",{nodeId:root.nodeId,selector:".help-summary"});
+      const {node}=await send("DOM.describeNode",{nodeId});
+      const {nodes}=await send("Accessibility.getPartialAXTree",{backendNodeId:node.backendNodeId,fetchRelatives:false});
+      const summary=nodes.find(n=>n.backendDOMNodeId===node.backendNodeId);
+      assert.ok(summary&&!summary.ignored,"Help summary must be exposed to accessibility APIs");
+      return summary.name?.value??"";
+    };
+    assert.equal(await evaluate("!document.querySelector('.help-details').open"),true);
+    assert.match(await helpName(),/Abrir ajuda/);
+    assert.doesNotMatch(await helpName(),/Fechar ajuda/);
+    // Fixture setup only: opening the native disclosure is not the reset behavior under test.
+    await evaluate("document.querySelector('.help-details').open=true; true");
+    await waitFor("document.querySelector('.help-details').open && Boolean(document.querySelector('.help-step input'))");
+    assert.match(await helpName(),/Fechar ajuda/);
+    assert.doesNotMatch(await helpName(),/Abrir ajuda/);
+    console.log("AXD_MOBILE_A11Y_HELP_DISCLOSURE_NAME_PASS");
+    assert.equal(await evaluate("document.querySelector('.help-step input').focus(); document.activeElement===document.querySelector('.help-step input')"),true);
+    await send("Input.dispatchKeyEvent",{type:"keyDown",key:" ",code:"Space",windowsVirtualKeyCode:32,text:" ",unmodifiedText:" "});
+    await send("Input.dispatchKeyEvent",{type:"keyUp",key:" ",code:"Space",windowsVirtualKeyCode:32});
+    await waitFor("document.querySelector('.help-step input').checked && !document.querySelector('.help-reset').disabled");
+    const stepCount=await evaluate("document.querySelectorAll('.help-step input').length");
+    for(let i=0;i<stepCount;i++)for(const type of ["keyDown","keyUp"])await send("Input.dispatchKeyEvent",{type,key:"Tab",code:"Tab",windowsVirtualKeyCode:9});
+    assert.equal(await evaluate("document.activeElement.matches('.help-reset')"),true,"Keyboard must reach the help reset");
+    await send("Input.dispatchKeyEvent",{type:"keyDown",key:" ",code:"Space",windowsVirtualKeyCode:32,text:" ",unmodifiedText:" "});
+    await send("Input.dispatchKeyEvent",{type:"keyUp",key:" ",code:"Space",windowsVirtualKeyCode:32});
+    await waitFor("document.querySelector('.help-reset').disabled && !Array.from(document.querySelectorAll('.help-step input')).some(e=>e.checked)");
+    assert.equal(await evaluate("document.activeElement===document.querySelector('.help-step input')"),true,"Resetting the help trail must restore focus to the first step");
+    console.log("AXD_MOBILE_A11Y_HELP_RESET_FOCUS_PASS");
     authenticated=true;
     await send("Page.navigate",{url:origin+"/?fixture=field"});
-    await waitFor("document.querySelectorAll('.assignment-list .incident-card').length===2 && Array.from(document.querySelectorAll('.overview-item small')).some(e=>e.textContent.includes('conflito'))");
+    await waitFor("Boolean(document.querySelector('nav[data-field-navigation]'))");
+    await waitFor("Boolean(document.querySelector('.field-intro button'))");
+    await evaluate("document.querySelector('.field-intro button').click()");
+    await waitFor("!document.querySelector('.field-intro')");
+    assert.equal(await evaluate("localStorage.getItem('axe.field.intro.v1')"),"1","Onboarding preference must persist");
+    await evaluate("Array.from(document.querySelectorAll('nav[data-field-navigation] button')).find(e=>e.textContent==='Histórico').click()");
+    await waitFor("document.activeElement?.textContent==='Histórico'");
+    assert.equal(await evaluate("Boolean(document.querySelector('.field-history-list'))"),true);
+    await viewport(320);
+    await evaluate("document.documentElement.style.fontSize='200%'; true");
+    await delay(100);
+    assert.equal(await evaluate("document.documentElement.scrollWidth<=innerWidth+1"),true,"History must reflow with enlarged root font");
+    await evaluate("document.documentElement.style.fontSize=''; true");
+    console.log("AXD_MOBILE_M05_HISTORY_ONBOARDING_REFLOW_PASS");
+    // GPS diagnostic modules must not be requested until the GPS view opens.
+    const gpsResources="performance.getEntriesByType('resource').filter(e=>/GpsPrecisionMonitor|GpsQualityAssistant/i.test(e.name)).length";
+    assert.equal(await evaluate(gpsResources),0,"GPS diagnostics must not load on history");
+    await evaluate("Array.from(document.querySelectorAll('button')).find(e=>e.textContent==='Ver GPS e recuperação').click()");
+    await waitFor("document.activeElement?.textContent==='Geolocalização'");
+    await waitFor(gpsResources+">0");
+    assert.equal(await evaluate("document.querySelector('.field-column input[type=checkbox]').disabled"),true,"GPS conflict guard must survive lazy loading");
+    const gpsLoaded=await evaluate(gpsResources);
+    await evaluate("Array.from(document.querySelectorAll('nav[data-field-navigation] button')).find(e=>e.textContent==='Histórico').click()");
+    await waitFor("document.activeElement?.textContent==='Histórico'");
+    await evaluate("Array.from(document.querySelectorAll('button')).find(e=>e.textContent==='Ver GPS e recuperação').click()");
+    await waitFor("document.activeElement?.textContent==='Geolocalização'");
+    assert.equal(await evaluate(gpsResources),gpsLoaded,"Reopening GPS must reuse loaded modules");
+    console.log("AXD_MOBILE_M051_GPS_DEFERRED_LOAD_PASS");
+
+    await evaluate("Array.from(document.querySelectorAll('nav[data-field-navigation] button')).find(e=>e.textContent==='Despachos').click()");
+    await waitFor("document.querySelectorAll('.assignment-list .incident-card').length===2 && Array.from(document.querySelectorAll('.notice.danger')).some(e=>e.textContent.includes('Conflito'))");
+    assert.equal(await evaluate("document.activeElement?.textContent==='Despachos' && document.activeElement?.tagName==='H2'"),true,"Navigation must focus the new screen heading");
     // Clearing a filter removes the reset control. Real keyboard activation
     // must return focus to the still-visible search input, not the page body.
     assert.equal(await evaluate("document.querySelector('#assignment-search').focus(); document.activeElement.id==='assignment-search'"),true);
@@ -148,11 +222,12 @@ test("Mobile #32: actual PWA contrast, reflow and keyboard skip link", {timeout:
     await delay(100);
     assert.deepEqual(await evaluate("({tag:document.activeElement.tagName,id:document.activeElement.id})"),{tag:"INPUT",id:"assignment-search"},"Clearing filters must restore keyboard focus to the search input");
     console.log("AXD_MOBILE_A11Y_FILTER_RESET_FOCUS_PASS");
-    for(const width of [320,360,390,430]){
+    for(const width of [290,320,360,390,430]){
       await viewport(width);
       const m=await measure();
       assert.equal(m.width,width);
       assert.ok(m.contrasts.length>=8,"Operational summary not rendered");
+      assert.ok(["organization","assignment-search","assignment-view"].every(id=>m.fields.some(x=>x.field===id)),"Enabled organization and filter fields absent");
       check(m,"field "+width+"px");
       const safe=await evaluate("document.querySelector('.field-column input[type=checkbox]').disabled && document.querySelectorAll('.incident-card[aria-pressed=true]').length===1");
       assert.equal(safe,true,"Fixture conflict must keep GPS disabled and selection exposed");
@@ -161,8 +236,8 @@ test("Mobile #32: actual PWA contrast, reflow and keyboard skip link", {timeout:
     // A background revalidation denies the current authorization while the agent is focused inside the protected view.
     assert.equal(await evaluate("document.querySelector('.assignment-list .incident-card').focus(); document.activeElement.classList.contains('incident-card')"),true);
     denied=true;
-    await evaluate("document.querySelector('.field-grid .section-head button').click()");
-    await waitFor("Boolean(document.querySelector('.login-form') && !document.querySelector('.field-grid'))");
+    await evaluate("document.querySelector('#assignment-search').closest('section').querySelector('.section-head button').click()");
+    await waitFor("Boolean(document.querySelector('.login-form') && !document.querySelector('nav[data-field-navigation]'))");
     await waitFor("document.activeElement?.matches('.login-panel h2')");
     const focus=await evaluate("({tag:document.activeElement.tagName,text:document.activeElement.tagName==='H2'?document.activeElement.textContent:'',login:Boolean(document.activeElement.closest('.login-panel'))})");
     assert.deepEqual(focus,{tag:"H2",text:"Entrar na central",login:true},"Session revocation must restore focus to the login heading");
@@ -170,11 +245,13 @@ test("Mobile #32: actual PWA contrast, reflow and keyboard skip link", {timeout:
     // The focused public help remains available even when authorization is revoked.
     denied=false;
     await send("Page.navigate",{url:origin+"/?fixture=help-focus"});
+    await waitFor("Boolean(document.querySelector('nav[data-field-navigation]'))");
+    await evaluate("Array.from(document.querySelectorAll('nav[data-field-navigation] button')).find(e=>e.textContent==='Ajuda').click()");
     await waitFor("document.querySelectorAll('.assignment-list .incident-card').length===2 && Boolean(document.querySelector('.help-summary'))");
     assert.equal(await evaluate("document.querySelector('.help-summary').focus(); document.activeElement.matches('.help-summary')"),true);
     denied=true;
-    await evaluate("document.querySelector('.field-grid .section-head button').click()");
-    await waitFor("Boolean(document.querySelector('.login-form') && !document.querySelector('.field-grid'))");
+    await evaluate("document.querySelector('#assignment-search').closest('section').querySelector('.section-head button').click()");
+    await waitFor("Boolean(document.querySelector('.login-form') && !document.querySelector('nav[data-field-navigation]'))");
     assert.equal(await evaluate("document.activeElement.matches('.help-summary')"),true,"Revocation must preserve focus in the public help");
     console.log("AXD_MOBILE_A11Y_SESSION_REVOCATION_FOCUS_PASS");
     // Cross-tab logout must preserve focus in public controls while still
@@ -197,7 +274,7 @@ test("Mobile #32: actual PWA contrast, reflow and keyboard skip link", {timeout:
     denied=false;
     fieldPermissions=false;
     await send("Page.navigate",{url:origin+"/?fixture=restricted-account-focus"});
-    await waitFor("Boolean(document.querySelector('#organization') && !document.querySelector('.field-grid'))");
+    await waitFor("Boolean(document.querySelector('#organization') && !document.querySelector('nav[data-field-navigation]'))");
     assert.equal(await evaluate("document.querySelector('#organization').focus(); document.activeElement.id==='organization'"),true);
     await evaluate(`localStorage.setItem("dispatch.mobile.pendingLogout.v1","pending"); window.dispatchEvent(new StorageEvent("storage",{key:"dispatch.mobile.pendingLogout.v1",newValue:"pending",storageArea:localStorage})); true`);
     await waitFor("document.querySelector('.login-panel h2')?.textContent==='Saída remota pendente' && !document.querySelector('#organization')");
