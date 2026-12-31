@@ -23,10 +23,10 @@ describe("native OAuth callback bridge remains offline and fail-closed",()=>{
   it("ignores only development-documentation pushes, retaining code and manual Android triggers",()=>{
     const push=workflow.match(/^  push:\n([\s\S]*?)(?=^  \w+:)/m)?.[1];
     expect(push).toBeDefined();
-    expect(push).toMatch(/^    branches: \[main, "integration\/master-30-frentes", "release\/lote1-mobile-candidate"\]$/m);
+    expect(push).toMatch(/^    branches: \[main, "integration\/master-30-frentes", "release\/lote1-mobile-candidate", "release\/mobile-48-57-58-candidate"\]$/m);
     const active=push!.split("\n").filter(line=>line.trim()&&!line.trimStart().startsWith("#"));
     expect(active).toEqual([
-      '    branches: [main, "integration/master-30-frentes", "release/lote1-mobile-candidate"]',
+      '    branches: [main, "integration/master-30-frentes", "release/lote1-mobile-candidate", "release/mobile-48-57-58-candidate"]',
       "    paths-ignore:",
       "      - 'docs/development/**'",
     ]);

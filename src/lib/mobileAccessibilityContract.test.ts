@@ -46,4 +46,24 @@ describe("Mobile field accessible controls and status",()=>{
     expect(css).toContain(":focus-visible");
     expect(css).toContain(".incident-card{min-height:44px}");
   });
+
+  it("exposes real mutually exclusive help action labels for the native disclosure (#32)",()=>{
+    const help=readFileSync("src/components/HelpCenter.tsx","utf8");
+    expect(help).toContain('<span className="help-action-open">Abrir ajuda</span>');
+    expect(help).toContain('<span className="help-action-close">Fechar ajuda</span>');
+    expect(css).toContain(".help-action-close{display:none}");
+    expect(css).toContain(".help-details[open] .help-action-open{display:none}");
+    expect(css).toContain(".help-details[open] .help-action-close{display:inline}");
+    expect(css).not.toContain(".help-details[open] .help-summary-action::after");
+  });
+
+  it("returns focus to the first help step before disabling a keyboard-activated reset (#32)",()=>{
+    const help=readFileSync("src/components/HelpCenter.tsx","utf8");
+    expect(help).toContain("ref={index===0?firstStepRef:undefined}");
+    const reset=help.split('className="secondary help-reset"')[1]?.split("Reiniciar esta trilha")[0]??"";
+    expect(reset).toContain("disabled={completed.length===0}");
+    expect(reset).toContain("if(event.detail===0)firstStepRef.current?.focus();");
+    expect(reset.indexOf("firstStepRef.current?.focus()")).toBeLessThan(reset.indexOf("setChecked("));
+  });
+
 });

@@ -27,8 +27,9 @@
 .help-summary strong{display:block;font-size:15px;color:#0d3a57}
 .help-summary small{display:block;font-size:12px;color:#63798a;margin-top:4px;line-height:1.4}
 .help-summary-action{font-size:12px;font-weight:700;color:#087f77;white-space:nowrap}
-.help-details[open] .help-summary-action{font-size:0}
-.help-details[open] .help-summary-action::after{content:"Fechar ajuda";font-size:12px}
+.help-action-close{display:none}
+.help-details[open] .help-action-open{display:none}
+.help-details[open] .help-action-close{display:inline}
 .help-content{border-top:1px solid #d6e5eb;padding:16px 20px 20px}
 .help-trail-nav{display:flex;flex-wrap:wrap;gap:8px;margin:15px 0}
 .help-trail-button{border:1px solid #cadde6;border-radius:999px;padding:9px 13px;background:#f8fbfc;color:#0d405b;font-size:12px;min-height:42px}

@@ -132,6 +132,40 @@ test("Mobile #32: actual PWA contrast, reflow and keyboard skip link", {timeout:
     await waitFor("document.activeElement?.classList.contains('skip-link')");
     for(const type of ["keyDown","keyUp"])await send("Input.dispatchKeyEvent",{type,key:"Enter",code:"Enter",windowsVirtualKeyCode:13});
     await waitFor("document.activeElement?.id==='main-content'");
+    // The public help reset disables itself after clearing the current trail.
+    // Keyboard/screen-reader activation must not leave focus on the disabled button.
+    await waitFor("Boolean(document.querySelector('.help-summary'))");
+    // Inspect the native disclosure's actual Chromium accessibility tree.
+    const helpName=async()=>{
+      const {root}=await send("DOM.getDocument");
+      const {nodeId}=await send("DOM.querySelector",{nodeId:root.nodeId,selector:".help-summary"});
+      const {node}=await send("DOM.describeNode",{nodeId});
+      const {nodes}=await send("Accessibility.getPartialAXTree",{backendNodeId:node.backendNodeId,fetchRelatives:false});
+      const summary=nodes.find(n=>n.backendDOMNodeId===node.backendNodeId);
+      assert.ok(summary&&!summary.ignored,"Help summary must be exposed to accessibility APIs");
+      return summary.name?.value??"";
+    };
+    assert.equal(await evaluate("!document.querySelector('.help-details').open"),true);
+    assert.match(await helpName(),/Abrir ajuda/);
+    assert.doesNotMatch(await helpName(),/Fechar ajuda/);
+    // Fixture setup only: opening the native disclosure is not the reset behavior under test.
+    await evaluate("document.querySelector('.help-details').open=true; true");
+    await waitFor("document.querySelector('.help-details').open && Boolean(document.querySelector('.help-step input'))");
+    assert.match(await helpName(),/Fechar ajuda/);
+    assert.doesNotMatch(await helpName(),/Abrir ajuda/);
+    console.log("AXD_MOBILE_A11Y_HELP_DISCLOSURE_NAME_PASS");
+    assert.equal(await evaluate("document.querySelector('.help-step input').focus(); document.activeElement===document.querySelector('.help-step input')"),true);
+    await send("Input.dispatchKeyEvent",{type:"keyDown",key:" ",code:"Space",windowsVirtualKeyCode:32,text:" ",unmodifiedText:" "});
+    await send("Input.dispatchKeyEvent",{type:"keyUp",key:" ",code:"Space",windowsVirtualKeyCode:32});
+    await waitFor("document.querySelector('.help-step input').checked && !document.querySelector('.help-reset').disabled");
+    const stepCount=await evaluate("document.querySelectorAll('.help-step input').length");
+    for(let i=0;i<stepCount;i++)for(const type of ["keyDown","keyUp"])await send("Input.dispatchKeyEvent",{type,key:"Tab",code:"Tab",windowsVirtualKeyCode:9});
+    assert.equal(await evaluate("document.activeElement.matches('.help-reset')"),true,"Keyboard must reach the help reset");
+    await send("Input.dispatchKeyEvent",{type:"keyDown",key:" ",code:"Space",windowsVirtualKeyCode:32,text:" ",unmodifiedText:" "});
+    await send("Input.dispatchKeyEvent",{type:"keyUp",key:" ",code:"Space",windowsVirtualKeyCode:32});
+    await waitFor("document.querySelector('.help-reset').disabled && !Array.from(document.querySelectorAll('.help-step input')).some(e=>e.checked)");
+    assert.equal(await evaluate("document.activeElement===document.querySelector('.help-step input')"),true,"Resetting the help trail must restore focus to the first step");
+    console.log("AXD_MOBILE_A11Y_HELP_RESET_FOCUS_PASS");
     authenticated=true;
     await send("Page.navigate",{url:origin+"/?fixture=field"});
     await waitFor("document.querySelectorAll('.assignment-list .incident-card').length===2 && Array.from(document.querySelectorAll('.overview-item small')).some(e=>e.textContent.includes('conflito'))");
