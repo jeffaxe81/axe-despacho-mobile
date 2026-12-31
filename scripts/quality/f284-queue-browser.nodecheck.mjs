@@ -122,14 +122,17 @@ test("F284: real PWA manual queue, network loss, missing receipt, restart and ma
     const click=async text=>{await waitFor("Boolean("+button(text)+")");await evaluate(button(text)+".click()");};
     const pendingQueue=()=>evaluate(`JSON.parse(localStorage.getItem(${JSON.stringify(key)}))?.items ?? []`);
     const enter=async()=>{
+      await click("Abrir atendimento");
       await click("Abrir fila de laboratório");
       await waitFor("Boolean(document.querySelector('[aria-label=\"Fila offline de laboratório\"]')?.textContent.includes('Atualizar fila local'))");
     };
     await send("Page.enable");
     await send("Page.navigate",{url:origin+"/"});await enter();
+    await click("Editar anotação (0 caracteres)");
     await waitFor("Boolean(document.querySelector('textarea:not([disabled])'))");
     await evaluate("document.querySelector('textarea').focus()");
     await send("Input.insertText",{text:"Anotação sintética"});
+    await click("Voltar ao atendimento");
     await click("Guardar: Em atendimento");
     await waitFor("Boolean("+button("Confirmar envio")+")");
     const queued=await pendingQueue();assert.equal(queued.length,1);const uuid=queued[0].command.commandId;

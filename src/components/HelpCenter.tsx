@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { availableHelpTrails, type HelpEnvironment } from "../lib/helpTrails";
 
 /** Progressive help: no session, coordinates, incident data or progress persists. */
@@ -6,6 +6,7 @@ export function HelpCenter({ environment }: { environment: HelpEnvironment }) {
   const trails = availableHelpTrails(environment);
   const [selectedId,setSelectedId] = useState("");
   const [checked,setChecked] = useState<Record<string, number[]>>({});
+  const firstStepRef=useRef<HTMLInputElement>(null);
   const current = trails.find(trail=>trail.id===selectedId) ?? trails[0];
   const completed = current ? (checked[current.id] ?? []) : [];
   if (!current) return null;
@@ -22,7 +23,7 @@ export function HelpCenter({ environment }: { environment: HelpEnvironment }) {
     <details className="help-details">
       <summary className="help-summary">
         <span><strong>Manual e trilhas guiadas</strong><small>Passo a passo para operação, laboratórios, APIs e recuperação</small></span>
-        <span className="help-summary-action">Abrir ajuda</span>
+        <span className="help-summary-action"><span className="help-action-open">Abrir ajuda</span><span className="help-action-close">Fechar ajuda</span></span>
       </summary>
       <div className="help-content">
         <p className="hint">Escolha uma trilha. Marque as etapas praticadas; o progresso é somente desta tela e não autoriza operação.</p>
@@ -41,7 +42,7 @@ export function HelpCenter({ environment }: { environment: HelpEnvironment }) {
           <ol className="help-step-list">
             {current.steps.map((step,index)=><li key={index}>
               <label className="help-step">
-                <input type="checkbox" checked={completed.includes(index)}
+                <input type="checkbox" ref={index===0?firstStepRef:undefined} checked={completed.includes(index)}
                   onChange={event=>toggleStep(index,event.target.checked)}/>
                 <span>{step}</span>
               </label>
@@ -49,7 +50,10 @@ export function HelpCenter({ environment }: { environment: HelpEnvironment }) {
           </ol>
           <p className="notice warning" role="note">{current.caution}</p>
           <button type="button" className="secondary help-reset" disabled={completed.length===0}
-            onClick={()=>setChecked(old=>({...old,[current.id]:[]}))}>Reiniciar esta trilha</button>
+            onClick={event=>{
+              if(event.detail===0)firstStepRef.current?.focus();
+              setChecked(old=>({...old,[current.id]:[]}));
+            }}>Reiniciar esta trilha</button>
         </div>
       </div>
     </details>

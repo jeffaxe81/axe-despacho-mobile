@@ -112,14 +112,16 @@ export function TouchSignaturePad({ code, onConfirm }: Props) {
         className="touch-signature-canvas"
         width={SIGNATURE_WIDTH}
         height={SIGNATURE_HEIGHT}
+        role="img"
         aria-label="Área para desenhar a assinatura manuscrita"
+        aria-describedby="touch-signature-help"
         onPointerDown={down}
         onPointerMove={move}
         onPointerUp={up}
         onPointerCancel={cancel}
         onLostPointerCapture={cancel}
       />
-      <p className="hint">A assinatura fica apenas na memória desta prévia, sem validade de certificado digital.</p>
+      <p className="hint" id="touch-signature-help">Use o dedo ou uma caneta touch para desenhar. A assinatura fica apenas na memória desta prévia, sem validade de certificado digital.</p>
       <label className="toggle">
         <input
           type="checkbox"
