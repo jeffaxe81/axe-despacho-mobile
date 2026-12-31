@@ -1,3 +1,4 @@
+import { mobileCopy } from "./lib/mobileLocale";
 import { DurableQueueLabPanel } from "./components/DurableQueueLabPanel";
 import { durableLabTransportAllowed, type DurableMobileDescriptor } from "./lib/durableTransitionContract";
 import { Capacitor } from "@capacitor/core";
@@ -11,6 +12,7 @@ import type { AgentOfflineAssignment, AgentOfflineScope } from "./lib/agentOffli
 import { clearFieldSession } from "./lib/deviceStorage";
 import { useFieldLocation } from "./hooks/useFieldLocation";
 import { useForegroundLifecycle } from "./hooks/useForegroundLifecycle";
+const copy = mobileCopy.app;
 const AndroidGpsLab = lazy(() => import("./components/AndroidGpsLab").then(m => ({default:m.AndroidGpsLab})));
 const AndroidFieldDemo = lazy(() => import("./components/AndroidFieldDemo").then(module => ({ default: module.AndroidFieldDemo })));
 const AndroidAuthLab = lazy(() => import("./components/AndroidAuthLab").then(m => ({default:m.AndroidAuthLab})));
@@ -567,89 +569,85 @@ export default function App() {
   const fieldProblem=loaded && user && !canField && Boolean(tenant && orgId);
 
   return <div className="app-shell">
-    <a className="skip-link" href="#main-content">Ir para o conteúdo principal</a>
+    <a className="skip-link" href="#main-content">{copy.irParaOConteudoPrincipal}</a>
     <header className="topbar">
-      <div className="brand"><span className="brand-mark">AXE</span><span><strong>Despacho Mobile</strong><small>Agente de campo · Android / iOS</small></span></div>
-      <div className="header-actions"><span role="status" aria-live="polite" className={online?"net-online":"net-offline"}>{online?"Rede disponível":"Sem rede"}</span>{user&&<button className="link-button" onClick={()=>void signOut()} disabled={working}>Sair</button>}</div>
+      <div className="brand"><span className="brand-mark">{copy.axe}</span><span><strong>{copy.despachoMobile}</strong><small>{copy.agenteDeCampoAndroidIos}</small></span></div>
+      <div className="header-actions"><span role="status" aria-live="polite" className={online?"net-online":"net-offline"}>{online?"Rede disponível":"Sem rede"}</span>{user&&<button className="link-button" onClick={()=>void signOut()} disabled={working}>{copy.sair}</button>}</div>
     </header>
     <main className="main" id="main-content" tabIndex={-1}>
-      <div className="hero"><div><span className="eyebrow">Operação em campo</span><h1>Despachos no seu dispositivo</h1><p>Receba ocorrências, atualize a equipe e compartilhe sua localização com a central quando autorizado.</p></div><span className="device-label">{native?"Aplicativo nativo":"Aplicativo web"}</span></div>
-      {loaded&&!native&&<section className="overview-strip" aria-label="Resumo operacional">
-        <div className="overview-item"><span className="overview-label">Conexão</span><strong className={online?"overview-value online":"overview-value offline"}>{online?"Online":"Sem rede"}</strong><small>{foreground?"Aplicativo ativo":"Em segundo plano"}</small></div>
-        <div className="overview-item"><span className="overview-label">Ocorrências</span><strong className="overview-value">{user?totalOccurrences:"—"}</strong><small>{user?"da equipe autorizada":"aguardando login"}</small></div>
-        <div className="overview-item"><span className="overview-label">Ativas</span><strong className={activeCount>0?"overview-value attention":"overview-value"}>{user?activeCount:"—"}</strong><small>{conflict?"conflito requer atenção":"dentro do escopo atual"}</small></div>
-        <div className="overview-item"><span className="overview-label">Validação</span><strong className={recentlyVerified&&!mustValidate?"overview-value online":"overview-value pending"}>{user?(recentlyVerified&&!mustValidate?"Confirmada":"Pendente"):"—"}</strong><small>{user?timeSinceVerification(lastVerifiedAt,clock):"sem sessão"}</small></div>
+      <div className="hero"><div><span className="eyebrow">{copy.operacaoEmCampo}</span><h1>{copy.despachosNoSeuDispositivo}</h1><p>{copy.recebaOcorrenciasAtualizeAEquipe}</p></div><span className="device-label">{native?"Aplicativo nativo":"Aplicativo web"}</span></div>
+      {loaded&&!native&&<section className="overview-strip" aria-label={copy.resumoOperacional}>
+        <div className="overview-item"><span className="overview-label">{copy.conexao}</span><strong className={online?"overview-value online":"overview-value offline"}>{online?"Online":"Sem rede"}</strong><small>{foreground?"Aplicativo ativo":"Em segundo plano"}</small></div>
+        <div className="overview-item"><span className="overview-label">{copy.ocorrencias}</span><strong className="overview-value">{user?totalOccurrences:"—"}</strong><small>{user?"da equipe autorizada":"aguardando login"}</small></div>
+        <div className="overview-item"><span className="overview-label">{copy.ativas}</span><strong className={activeCount>0?"overview-value attention":"overview-value"}>{user?activeCount:"—"}</strong><small>{conflict?"conflito requer atenção":"dentro do escopo atual"}</small></div>
+        <div className="overview-item"><span className="overview-label">{copy.validacao}</span><strong className={recentlyVerified&&!mustValidate?"overview-value online":"overview-value pending"}>{user?(recentlyVerified&&!mustValidate?"Confirmada":"Pendente"):"—"}</strong><small>{user?timeSinceVerification(lastVerifiedAt,clock):"sem sessão"}</small></div>
       </section>}
       {loaded&&(user||logoutPending||native)&&<p className={"operational-banner "+operationState.kind}
         role="status" aria-live="polite" aria-atomic="true">
-        <strong>Situação operacional</strong> <span>{operationState.message}</span>
+        <strong>{copy.situacaoOperacional}</strong> <span>{operationState.message}</span>
       </p>}
-      <Suspense fallback={<p role="status">Carregando…</p>}><HelpCenter environment={native?"android":"web"} /></Suspense>
-      {!online&&<p className="notice warning" role="alert">Sem rede. Nenhuma alteração de status ou transmissão de GPS será iniciada. O resumo temporário só pode ser consultado após autenticação válida.</p>}
-      {native&&<p className="notice warning" role="status">Prévia Android de homologação: a interface nativa está disponível, porém o login operacional e o GPS em segundo plano ainda exigem integração segura na central. Nenhuma senha será solicitada nesta versão nativa.</p>}
-      {!foreground&&<p className="notice warning" role="status">O aplicativo foi colocado em segundo plano. O envio de GPS foi desligado e as ocorrências devem ser revalidadas ao retornar.</p>}
+      <Suspense fallback={<p role="status">{copy.carregando}</p>}><HelpCenter environment={native?"android":"web"} /></Suspense>
+      {!online&&<p className="notice warning" role="alert">{copy.semRedeNenhumaAlteracaoDe}</p>}
+      {native&&<p className="notice warning" role="status">{copy.previaAndroidDeHomologacaoA}</p>}
+      {!foreground&&<p className="notice warning" role="status">{copy.oAplicativoFoiColocadoEm}</p>}
       {message&&<p className="notice" role="status">{message}</p>}
-      {loading&&<p className="notice">Verificando sessão autenticada...</p>}
+      {loading&&<p className="notice">{copy.verificandoSessaoAutenticada}</p>}
       {!loading&&logoutPending&&!native&&<section className="panel login-panel" role="alert">
-        <h2 ref={sessionRecoveryHeading} tabIndex={-1}>Saída remota pendente</h2>
-        <p>O aplicativo bloqueou todas as operações porque o encerramento da sessão na central ainda não foi confirmado. A liberação exige uma nova comunicação HTTPS com o servidor.</p>
-        <button className="primary" type="button" disabled={!online||working} onClick={()=>void bootstrap()}>Confirmar saída na central</button>
-        <p className="hint">Não é necessário informar senha. Nenhuma operação será enviada enquanto o bloqueio estiver ativo.</p>
+        <h2 ref={sessionRecoveryHeading} tabIndex={-1}>{copy.saidaRemotaPendente}</h2>
+        <p>{copy.oAplicativoBloqueouTodasAs}</p>
+        <button className="primary" type="button" disabled={!online||working} onClick={()=>void bootstrap()}>{copy.confirmarSaidaNaCentral}</button>
+        <p className="hint">{copy.naoENecessarioInformarSenha}</p>
       </section>}
-      {!loading&&!user&&!native&&!logoutPending&&<section className="panel login-panel"><h2 ref={sessionRecoveryHeading} tabIndex={-1}>Entrar na central</h2><p>Use as credenciais do AXE Despacho. O aplicativo não armazena senha ou token.</p><form onSubmit={e=>void signIn(e)} className="login-form">
-        <label>Usuário<input value={username} onChange={e=>setUsername(e.target.value)} autoComplete="username" minLength={3} maxLength={64} required /></label>
-        <label>Senha<input type="password" value={password} onChange={e=>setPassword(e.target.value)} autoComplete="current-password" minLength={12} required /></label>
+      {!loading&&!user&&!native&&!logoutPending&&<section className="panel login-panel"><h2 ref={sessionRecoveryHeading} tabIndex={-1}>{copy.entrarNaCentral}</h2><p>{copy.useAsCredenciaisDoAxe}</p><form onSubmit={e=>void signIn(e)} className="login-form">
+        <label>{copy.usuario}<input value={username} onChange={e=>setUsername(e.target.value)} autoComplete="username" minLength={3} maxLength={64} required /></label>
+        <label>{copy.senha}<input type="password" value={password} onChange={e=>setPassword(e.target.value)} autoComplete="current-password" minLength={12} required /></label>
         <button className="primary" type="submit" disabled={!online||working}>{working?"Conectando...":"Entrar"}</button>
-      </form><p className="hint">Para acesso web, publique sob a mesma origem HTTPS da API. O acesso nativo exige integração adicional de autenticação.</p></section>}
-      {native&&<section className="panel login-panel"><h2>Android · prévia técnica</h2><p>O APK de desenvolvimento permite validar instalação, layout e inicialização da WebView. Para operar ocorrências, utilize por enquanto a versão web da central em HTTPS.</p><p className="hint">Não use este APK para atendimento real. A próxima integração será a autenticação do dispositivo com credenciais protegidas e escopo de equipe.</p></section>}
-      {native&&<Suspense fallback={<p role="status">Carregando demonstração…</p>}><AndroidFieldDemo /></Suspense>}
-      {native&&<Suspense fallback={<p role="status">Carregando…</p>}><AndroidAuthLab /></Suspense>}
-      {native&&<Suspense fallback={<p role="status">Carregando…</p>}><AndroidGpsLab /></Suspense>}
+      </form><p className="hint">{copy.paraAcessoWebPubliqueSob}</p></section>}
+      {native&&<section className="panel login-panel"><h2>{copy.androidPreviaTecnica}</h2><p>{copy.oApkDeDesenvolvimentoPermite}</p><p className="hint">{copy.naoUseEsteApkPara}</p></section>}
+      {native&&<Suspense fallback={<p role="status">{copy.carregandoDemonstracao}</p>}><AndroidFieldDemo /></Suspense>}
+      {native&&<Suspense fallback={<p role="status">{copy.carregando}</p>}><AndroidAuthLab /></Suspense>}
+      {native&&<Suspense fallback={<p role="status">{copy.carregando}</p>}><AndroidGpsLab /></Suspense>}
       {user&&tenant&&tenant.organizations.length>0&&<section className="panel">
-        <div className="section-head"><h2>Equipe e organização</h2><span className="pill">{user.name}</span></div>
+        <div className="section-head"><h2>{copy.equipeEOrganizacao}</h2><span className="pill">{user.name}</span></div>
         <div className="organization">
-          <label htmlFor="organization">Empresa ativa</label>
+          <label htmlFor="organization">{copy.empresaAtiva}</label>
           <select id="organization" value={orgId??""} onChange={e=>chooseOrg(Number(e.target.value))} disabled={working}>
-            <option value="">Selecione a empresa</option>
+            <option value="">{copy.selecioneAEmpresa}</option>
             {tenant.organizations.map(o=><option value={o.id} key={o.id}>{o.name}</option>)}
           </select>
         </div>
-        <p className="hint">Perfil: {user.operationalRole} · Equipe: {user.teamId??"não vinculada"} · Todos os comandos são autorizados no servidor.</p>
+        <p className="hint">{copy.perfil}{user.operationalRole}{copy.equipe}{user.teamId??"não vinculada"}{copy.todosOsComandosSaoAutorizados}</p>
       </section>}
-      {user&&tenant&&tenant.organizations.length===0&&<p className="notice warning">Nenhuma organização autorizada para a conta. Solicite acesso à central.</p>}
-      {fieldProblem&&<p className="notice warning">Este aplicativo é exclusivo do agente ativo vinculado a uma equipe e com permissões de consulta/transição. Confirme o perfil e o escopo na central.</p>}
-      {canField&&<p className={"notice "+(recentlyVerified&&!mustValidate?"":"warning")} role="status">{timeSinceVerification(lastVerifiedAt,clock)} · Atualização automática a cada 15 segundos com aplicativo ativo. {totalOccurrences>rows.length?`Exibindo ${rows.length} de ${totalOccurrences} registros. Consulte a central para os demais.`:""}</p>}
+      {user&&tenant&&tenant.organizations.length===0&&<p className="notice warning">{copy.nenhumaOrganizacaoAutorizadaParaA}</p>}
+      {fieldProblem&&<p className="notice warning">{copy.esteAplicativoEExclusivoDo}</p>}
+      {canField&&<p className={"notice "+(recentlyVerified&&!mustValidate?"":"warning")} role="status">{timeSinceVerification(lastVerifiedAt,clock)}{copy.atualizacaoAutomaticaACada15}{totalOccurrences>rows.length?`Exibindo ${rows.length} de ${totalOccurrences} registros. Consulte a central para os demais.`:""}</p>}
       {canField&&<div className="field-grid">
         <section className="panel">
-          <div className="section-head"><div><h2>Ocorrências atribuídas</h2><p>{totalOccurrences} ocorrência(s) da equipe</p></div><button className="secondary" type="button" onClick={refresh} disabled={!online||working||!foreground}>{working?"Atualizando...":"Atualizar"}</button></div>
-          {(mustValidate||!recentlyVerified)&&<p className="notice warning">Atribuições sem confirmação recente. Ações e GPS bloqueados até nova consulta à central.</p>}
-          {conflict&&<p className="notice danger">Conflito: {activeCount} ocorrências ativas encontradas na equipe, inclusive fora da primeira página. Ações e localização bloqueadas.</p>}
-          <div className="assignment-filters" role="group" aria-label="Filtros locais das ocorrências carregadas">
-            <label htmlFor="assignment-search">Buscar por código ou categoria
-              <input ref={assignmentSearchInput} id="assignment-search" type="search" maxLength={MAX_ASSIGNMENT_QUERY_CHARS}
-                autoComplete="off" value={incidentQuery} placeholder="Ex.: OCO-101 ou resgate"
+          <div className="section-head"><div><h2>{copy.ocorrenciasAtribuidas}</h2><p>{totalOccurrences}{copy.ocorrenciaSDaEquipe}</p></div><button className="secondary" type="button" onClick={refresh} disabled={!online||working||!foreground}>{working?"Atualizando...":"Atualizar"}</button></div>
+          {(mustValidate||!recentlyVerified)&&<p className="notice warning">{copy.atribuicoesSemConfirmacaoRecenteAcoes}</p>}
+          {conflict&&<p className="notice danger">{copy.conflito}{activeCount}{copy.ocorrenciasAtivasEncontradasNaEquipe}</p>}
+          <div className="assignment-filters" role="group" aria-label={copy.filtrosLocaisDasOcorrenciasCarregadas}>
+            <label htmlFor="assignment-search">{copy.buscarPorCodigoOuCategoria}<input ref={assignmentSearchInput} id="assignment-search" type="search" maxLength={MAX_ASSIGNMENT_QUERY_CHARS}
+                autoComplete="off" value={incidentQuery} placeholder={copy.exOco101OuResgate}
                 onChange={e=>{setIncidentQuery(e.target.value);setSelectedId(null);}} />
             </label>
-            <label htmlFor="assignment-view">Situação
-              <select id="assignment-view" value={incidentView}
+            <label htmlFor="assignment-view">{copy.situacao}<select id="assignment-view" value={incidentView}
                 onChange={e=>{setIncidentView(e.target.value as AssignmentViewFilter);setSelectedId(null);}}>
-                <option value="all">Todas as carregadas</option>
-                <option value="dispatched">Aguardando aceite</option>
-                <option value="active">Em atendimento / ativas</option>
-                <option value="finished">Concluídas / canceladas</option>
+                <option value="all">{copy.todasAsCarregadas}</option>
+                <option value="dispatched">{copy.aguardandoAceite}</option>
+                <option value="active">{copy.emAtendimentoAtivas}</option>
+                <option value="finished">{copy.concluidasCanceladas}</option>
               </select>
             </label>
           </div>
-          <p className="hint" role="status">Exibindo {visibleRows.length} de {rows.length} registros carregados. A pesquisa não consulta outras páginas da central.</p>
+          <p className="hint" role="status">{copy.exibindo}{visibleRows.length}{copy.de}{rows.length}{copy.registrosCarregadosAPesquisaNao}</p>
           {(incidentQuery||incidentView!=="all")&&<button className="secondary filter-reset" type="button"
             onClick={e=>{
               // Keyboard/assistive activation removes this control; keep focus
               // on the remaining input without opening the keyboard on touch.
               if(e.detail===0)assignmentSearchInput.current?.focus();
               setIncidentQuery("");setIncidentView("all");setSelectedId(null);
-            }}>
-            Limpar filtros
-          </button>}
+            }}>{copy.limparFiltros}</button>}
           <div className="assignment-list">{visibleRows.map(({incident})=><button key={incident.id} type="button" className={"incident-card "+(selected?.incident.id===incident.id?"selected":"")} aria-pressed={selected?.incident.id===incident.id} aria-label={`Abrir ocorrência ${incident.code}, prioridade ${incident.priority}, situação ${incident.status}`} onClick={()=>{setSelectedId(incident.id);setDraft(null);}}>
             <span className="incident-heading"><strong>{incident.code}</strong><span className="priority">{incident.priority}</span></span>
             <span className="incident-category">{incident.category}</span><span className="incident-status">{statusLabels[incident.status]}</span>
@@ -658,17 +656,17 @@ export default function App() {
         </section>
         <div className="field-column">
           <section className="panel">
-            <div className="section-head"><h2>Atendimento</h2>{selected&&<span className="pill">{selected.incident.code}</span>}</div>
+            <div className="section-head"><h2>{copy.atendimento}</h2>{selected&&<span className="pill">{selected.incident.code}</span>}</div>
             {selected?<>
-              <h3>{selected.incident.category}</h3><p className="detail"><strong>Prioridade:</strong> {selected.incident.priority} · {statusLabels[selected.incident.status]}</p>
-              <p className="detail"><strong>Endereço:</strong> {selected.incident.address}</p>
+              <h3>{selected.incident.category}</h3><p className="detail"><strong>{copy.prioridade}</strong> {selected.incident.priority} · {statusLabels[selected.incident.status]}</p>
+              <p className="detail"><strong>{copy.endereco}</strong> {selected.incident.address}</p>
               <p className="detail description">{selected.incident.description}</p>
-              {selected.incident.status==="despachada"&&<div className="button-grid"><button className="primary" disabled={!controlsEnabled||selected.incident.statusRevision===undefined} onClick={()=>void command(()=>api.respond(orgId!,selected.incident.id,true,selected.incident.statusRevision))}>Aceitar despacho</button><button className="secondary" disabled={!controlsEnabled||selected.incident.statusRevision===undefined} onClick={()=>{if(window.confirm("Confirma recusar o despacho real?"))void command(()=>api.respond(orgId!,selected.incident.id,false,selected.incident.statusRevision));}}>Recusar</button></div>}
+              {selected.incident.status==="despachada"&&<div className="button-grid"><button className="primary" disabled={!controlsEnabled||selected.incident.statusRevision===undefined} onClick={()=>void command(()=>api.respond(orgId!,selected.incident.id,true,selected.incident.statusRevision))}>{copy.aceitarDespacho}</button><button className="secondary" disabled={!controlsEnabled||selected.incident.statusRevision===undefined} onClick={()=>{if(window.confirm("Confirma recusar o despacho real?"))void command(()=>api.respond(orgId!,selected.incident.id,false,selected.incident.statusRevision));}}>{copy.recusar}</button></div>}
               {["aceita","em_atendimento","pausada"].includes(selected.incident.status)&&<>
-                <label className="note-label">Registro da ocorrência<textarea value={note} disabled={!draftKey||working} onChange={e=>setDraft(draftKey?{key:draftKey,text:e.target.value}:null)} maxLength={1000} placeholder="Descreva a ação (mínimo 3 caracteres)" rows={3}/></label>
+                <label className="note-label">{copy.registroDaOcorrencia}<textarea value={note} disabled={!draftKey||working} onChange={e=>setDraft(draftKey?{key:draftKey,text:e.target.value}:null)} maxLength={1000} placeholder={copy.descrevaAAcaoMinimo3} rows={3}/></label>
                 {!durableLabEnabled&&<div className="button-grid">{(selected.incident.status==="aceita"?["em_atendimento"]:selected.incident.status==="pausada"?["em_atendimento"]:["pausada",...(access?.permissions.includes("occurrences.close")?["concluida"]:[])]).map(next=><button className={next==="concluida"?"primary":"secondary"} key={next} type="button" disabled={!controlsEnabled||selected.incident.statusRevision===undefined||note.trim().length<3} onClick={()=>{if(next!=="concluida"||window.confirm("Confirma concluir a ocorrência real?"))void command(()=>api.transition(orgId!,selected.incident.id,selected.incident.status,next as IncidentStatus,note,selected.incident.statusRevision));}}>{next==="em_atendimento"?"Iniciar/Retomar":next==="pausada"?"Pausar":"Concluir"}</button>)}</div>}
               </>}
-            </>:<p className="empty">Selecione uma ocorrência para consultar detalhes.</p>}
+            </>:<p className="empty">{copy.selecioneUmaOcorrenciaParaConsultar}</p>}
             {durableLabEnabled&&scope&&canField&&!logoutPending&&<DurableQueueLabPanel
               key={scope.userId+":"+scope.organizationId+":"+scope.teamId} organizationId={scope.organizationId}
               actorUserId={scope.userId} teamId={scope.teamId} authorized={durableLabAuthorized}
@@ -677,31 +675,31 @@ export default function App() {
               onAccessDenied={cause=>{if(isAccessRevoked(cause)&&durableLabAuthorized())revokeLocalAccess("A central rejeitou a sessão da fila. Faça login novamente.");}}/>}
           </section>
           <section className="panel">
-            <div className="section-head"><h2>Localização da equipe</h2><span className="pill">GPS</span></div>
-            <p className="hint">O GPS é compartilhado somente quando houver exatamente uma ocorrência ativa, após seu comando. O mapa da central marca posições desatualizadas.</p>
-            <label className="toggle"><input type="checkbox" checked={sharing&&controlsEnabled} disabled={!controlsEnabled||active.length!==1} onChange={e=>{if(!e.target.checked)location.discardPending();setSharing(e.target.checked);}}/>Compartilhar localização enquanto o aplicativo estiver ativo</label>
+            <div className="section-head"><h2>{copy.localizacaoDaEquipe}</h2><span className="pill">{copy.gps}</span></div>
+            <p className="hint">{copy.oGpsECompartilhadoSomente}</p>
+            <label className="toggle"><input type="checkbox" checked={sharing&&controlsEnabled} disabled={!controlsEnabled||active.length!==1} onChange={e=>{if(!e.target.checked)location.discardPending();setSharing(e.target.checked);}}/>{copy.compartilharLocalizacaoEnquantoOAplicativo}</label>
             {location.pendingRecovery&&<div role="status" className="location-message">
-              <p>Há um envio GPS sem confirmação, válido por até 30 segundos. Valide a central e reative o compartilhamento antes de tentar novamente.</p>
-              <button type="button" disabled={!canSendGPS||!location.watchReady} onClick={location.retryPending}>Confirmar nova tentativa</button>{" "}
-              <button type="button" onClick={location.discardPending}>Descartar</button>
+              <p>{copy.haUmEnvioGpsSem}</p>
+              <button type="button" disabled={!canSendGPS||!location.watchReady} onClick={location.retryPending}>{copy.confirmarNovaTentativa}</button>{" "}
+              <button type="button" onClick={location.discardPending}>{copy.descartar}</button>
             </div>}
-            <Suspense fallback={<p role="status">Carregando…</p>}><GpsPrecisionMonitor active={canSendGPS} accuracyMeters={location.accuracyMeters}
+            <Suspense fallback={<p role="status">{copy.carregando}</p>}><GpsPrecisionMonitor active={canSendGPS} accuracyMeters={location.accuracyMeters}
               measuredAt={location.measuredAt} now={clock}/></Suspense>
-            <Suspense fallback={<p role="status">Carregando…</p>}><GpsQualityAssistant active={canSendGPS} history={location.qualityHistory} now={clock}/></Suspense>
+            <Suspense fallback={<p role="status">{copy.carregando}</p>}><GpsQualityAssistant active={canSendGPS} history={location.qualityHistory} now={clock}/></Suspense>
             <p className={"location-message "+(location.status==="error"?"error":"")} role="status">{sharing?location.message||"Aguardando posição...":"Compartilhamento desativado."}</p>
-            <p className="hint">Segundo plano com tela bloqueada requer serviço nativo homologado, permissões e notificação persistente. Não está ativo na versão atual.</p>
+            <p className="hint">{copy.segundoPlanoComTelaBloqueada}</p>
           </section>
           <section className="panel">
-            <div className="section-head"><h2>Persistência opcional</h2><span className="pill">15 min</span></div>
-            <p className="hint">Salva só código, categoria e estado; nunca coordenadas, descrição, endereço, credenciais ou anexos. Não autoriza operação sem rede.</p>
-            <label className="toggle"><input type="checkbox" checked={persistOnDevice} onChange={e=>togglePersistence(e.target.checked)}/>Manter resumo após fechar a aba</label>
-            <div className="button-grid"><button className="secondary" disabled={!controlsEnabled} type="button" onClick={saveSummary}>Salvar resumo</button><button className="secondary" type="button" onClick={openSummary}>Ver resumo</button></div>
+            <div className="section-head"><h2>{copy.persistenciaOpcional}</h2><span className="pill">{copy.text15Min}</span></div>
+            <p className="hint">{copy.salvaSoCodigoCategoriaE}</p>
+            <label className="toggle"><input type="checkbox" checked={persistOnDevice} onChange={e=>togglePersistence(e.target.checked)}/>{copy.manterResumoAposFecharA}</label>
+            <div className="button-grid"><button className="secondary" disabled={!controlsEnabled} type="button" onClick={saveSummary}>{copy.salvarResumo}</button><button className="secondary" type="button" onClick={openSummary}>{copy.verResumo}</button></div>
             {copyMessage&&<p className="hint" role="status">{copyMessage}</p>}
-            {savedRows&&<div className="snapshot">{savedRows.map(x=><p key={x.id}>{x.code} · {x.category} · {x.status}</p>)}{savedRows.length===0&&<p>Resumo vazio.</p>}</div>}
+            {savedRows&&<div className="snapshot">{savedRows.map(x=><p key={x.id}>{x.code} · {x.category} · {x.status}</p>)}{savedRows.length===0&&<p>{copy.resumoVazio}</p>}</div>}
           </section>
         </div>
       </div>}
     </main>
-    <footer className="footer">AXE Despacho Mobile · API autenticada · Sem acesso direto ao banco de dados</footer>
+    <footer className="footer">{copy.axeDespachoMobileApiAutenticada}</footer>
   </div>;
 }
