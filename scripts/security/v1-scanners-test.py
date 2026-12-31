@@ -84,5 +84,25 @@ class SanitizationTests(unittest.TestCase):
         self.assertEqual(scanners.safe_id("::error::value"), "unavailable")
 
 
+class WorkflowContractTests(unittest.TestCase):
+    def test_exact_push_refs_and_no_credential_or_failure_bypass(self):
+        workflow = (Path(__file__).resolve().parents[2] /
+                    ".github/workflows/v1-security-scanners.yml").read_text(encoding="utf-8")
+        # Compare the complete event section: no wildcard, pull_request_target,
+        # or unapproved ref can silently enter the scanner trigger.
+        event = workflow.split("\non:\n", 1)[1].split("\npermissions:\n", 1)[0].strip()
+        self.assertEqual(event, 'push:\n    branches: ["integration/master-30-frentes", '
+                         '"release/lote1-mobile-candidate", "release/lote1-f07-mobile-audit", "main"]')
+        self.assertIn("\npermissions:\n  contents: read\n", workflow)
+        self.assertIn("scanner: [gitleaks, semgrep, checkov]", workflow)
+        self.assertIn("ref: ${{ github.sha }}", workflow)
+        self.assertIn("persist-credentials: false", workflow)
+        self.assertIn("fetch-depth: 0", workflow)
+        self.assertIn("python3 scripts/security/v1-scanners.py", workflow)
+        self.assertNotIn("continue-on-error", workflow)
+        self.assertNotIn("pull_request_target:", workflow)
+        self.assertNotIn("secrets.", workflow)
+
+
 if __name__ == "__main__":
     unittest.main()
