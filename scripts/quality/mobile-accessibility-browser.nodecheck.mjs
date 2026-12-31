@@ -22,6 +22,14 @@ const rows=[1,2].map(id=>({incident:{
   status:id===1?"aceita":"em_atendimento"
 }}));
 
+// Fixed browser fixture, authored as JavaScript instead of a source string.
+function markRemoteLogoutPending(){
+  localStorage.setItem("dispatch.mobile.pendingLogout.v1","pending");
+  window.dispatchEvent(new StorageEvent("storage",{key:"dispatch.mobile.pendingLogout.v1",newValue:"pending",storageArea:localStorage}));
+  return true;
+}
+const pendingLogoutExpression="("+markRemoteLogoutPending.toString()+")()";
+
 test("Mobile #32: actual PWA contrast, reflow and keyboard skip link", {timeout:120_000},async()=>{
   await readFile(join(dist,"index.html"));
   const profile=await mkdtemp(join(tmpdir(),"axe-mobile-a11y-"));
@@ -262,7 +270,7 @@ test("Mobile #32: actual PWA contrast, reflow and keyboard skip link", {timeout:
       await send("Page.navigate",{url:origin+"/?fixture=cross-tab-"+label});
       await waitFor("Boolean(document.querySelector('#organization') && document.querySelector('.help-summary'))");
       assert.equal(await evaluate("document.querySelector("+JSON.stringify(selector)+").focus(); document.activeElement.matches("+JSON.stringify(selector)+")"),true);
-      await evaluate(`localStorage.setItem("dispatch.mobile.pendingLogout.v1","pending"); window.dispatchEvent(new StorageEvent("storage",{key:"dispatch.mobile.pendingLogout.v1",newValue:"pending",storageArea:localStorage})); true`);
+      await evaluate(pendingLogoutExpression);
       await waitFor("document.querySelector('.login-panel h2')?.textContent==='Saída remota pendente' && !document.querySelector('#organization')");
       assert.equal(await evaluate("document.activeElement.matches("+JSON.stringify(selector)+")"),true,"Cross-tab revocation must preserve public "+label+" focus");
       await evaluate('localStorage.removeItem("dispatch.mobile.pendingLogout.v1"); true');
@@ -276,7 +284,7 @@ test("Mobile #32: actual PWA contrast, reflow and keyboard skip link", {timeout:
     await send("Page.navigate",{url:origin+"/?fixture=restricted-account-focus"});
     await waitFor("Boolean(document.querySelector('#organization') && !document.querySelector('nav[data-field-navigation]'))");
     assert.equal(await evaluate("document.querySelector('#organization').focus(); document.activeElement.id==='organization'"),true);
-    await evaluate(`localStorage.setItem("dispatch.mobile.pendingLogout.v1","pending"); window.dispatchEvent(new StorageEvent("storage",{key:"dispatch.mobile.pendingLogout.v1",newValue:"pending",storageArea:localStorage})); true`);
+    await evaluate(pendingLogoutExpression);
     await waitFor("document.querySelector('.login-panel h2')?.textContent==='Saída remota pendente' && !document.querySelector('#organization')");
     await delay(150);
     const restrictedFocus=await evaluate("({tag:document.activeElement.tagName,text:document.activeElement.matches('.login-panel h2')?document.activeElement.textContent:''})");

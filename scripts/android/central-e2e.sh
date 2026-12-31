@@ -3,7 +3,7 @@
 set -Eeuo pipefail
 [[ "${CI:-}" == true && "${GITHUB_ACTIONS:-}" == true ]]
 case "${GITHUB_REF:-}" in
-  refs/heads/integration/master-30-frentes|refs/heads/release/lote1-mobile-candidate) ;;
+  refs/heads/integration/master-30-frentes|refs/heads/release/lote1-mobile-candidate|refs/heads/release/mobile-48-57-58-candidate) ;;
   *) exit 1 ;;
 esac
 [[ "${DATABASE_URL:-}" == mysql://mobile_auth_ci:ci-only-mobile-auth@127.0.0.1:3306/dispatch_mobile_auth_ci ]]

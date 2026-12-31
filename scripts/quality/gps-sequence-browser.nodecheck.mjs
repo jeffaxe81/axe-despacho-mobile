@@ -95,7 +95,7 @@ test("GPS sequence metadata in real Chromium", {timeout:90_000},async t=>{
   try{
     browser=await startBrowser(profile);await browser.navigate(origin);
     await t.test("64 concurrent reservations across window/iframe use a single device and unique sequences",async()=>{
-      const result=await browser.evaluate(`(async()=>{
+      const result=await browser.evaluate("("+(async()=>{
         const iframe=document.createElement("iframe");
         const loaded=new Promise(resolve=>iframe.onload=resolve);
         iframe.src="/frame";document.body.append(iframe);await loaded;
@@ -103,7 +103,7 @@ test("GPS sequence metadata in real Chromium", {timeout:90_000},async t=>{
         const second=await iframe.contentWindow.eval('import("/gpsSequence.js")');
         return await Promise.all(Array.from({length:64},(_,i)=>
           (i%2===0?first:second).reserveGpsSequence()));
-      })()`);
+      }).toString()+")()");
       assert.equal(new Set(result.map(r=>r.deviceId)).size,1);
       assert.deepEqual(result.map(r=>r.sequence).sort((a,b)=>a-b),Array.from({length:64},(_,i)=>i+1));
       deviceId=result[0].deviceId;
@@ -116,7 +116,7 @@ test("GPS sequence metadata in real Chromium", {timeout:90_000},async t=>{
       assert.deepEqual(result,{deviceId,sequence:65});
     });
     await t.test("storage contains only logical device and counter; corruption and exhaustion fail closed",async()=>{
-      const result=await browser.evaluate(`(async()=>{
+      const result=await browser.evaluate("("+(async()=>{
         const m=await import("/gpsSequence.js");
         const open=()=>new Promise((resolve,reject)=>{const r=indexedDB.open("axe-gps-sequence-v1",1);r.onsuccess=()=>resolve(r.result);r.onerror=reject;});
         const read=async()=>{const db=await open();try{return await new Promise((resolve,reject)=>{const r=db.transaction("metadata").objectStore("metadata").get("stream");r.onsuccess=()=>resolve(r.result);r.onerror=reject;});}finally{db.close();}};
@@ -130,7 +130,7 @@ test("GPS sequence metadata in real Chromium", {timeout:90_000},async t=>{
         await write(exhausted);
         let exhaustedRejected=false;try{await m.reserveGpsSequence();}catch{exhaustedRejected=true;}
         return {before,invalidRejected,afterInvalid,exhaustedRejected,afterExhausted:await read()};
-      })()`);
+      }).toString()+")()");
       assert.deepEqual(result.before,{deviceId,sequence:65});
       assert.equal(result.invalidRejected,true);
       assert.deepEqual(result.afterInvalid,{deviceId,sequence:0});
@@ -138,11 +138,11 @@ test("GPS sequence metadata in real Chromium", {timeout:90_000},async t=>{
       assert.deepEqual(result.afterExhausted,{deviceId,sequence:2147483647});
     });
     await t.test("unavailable database never returns a volatile sequence",async()=>{
-      const result=await browser.evaluate(`(async()=>{
+      const result=await browser.evaluate("("+(async()=>{
         const m=await import("/gpsSequence.js");
         Object.defineProperty(globalThis,"indexedDB",{configurable:true,value:undefined});
         try{await m.reserveGpsSequence();return false;}catch{return true;}
-      })()`);
+      }).toString()+")()");
       assert.equal(result,true);
     });
   }finally{

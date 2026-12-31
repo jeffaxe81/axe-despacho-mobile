@@ -92,7 +92,7 @@ class WorkflowContractTests(unittest.TestCase):
         # or unapproved ref can silently enter the scanner trigger.
         event = workflow.split("\non:\n", 1)[1].split("\npermissions:\n", 1)[0].strip()
         self.assertEqual(event, 'push:\n    branches: ["integration/master-30-frentes", '
-                         '"release/lote1-mobile-candidate", "release/lote1-f07-mobile-audit", "release/lote3-candidate", "main"]')
+                         '"release/lote1-mobile-candidate", "release/lote1-f07-mobile-audit", "release/lote3-candidate", "release/mobile-48-57-58-candidate", "main"]')
         self.assertIn("\npermissions:\n  contents: read\n", workflow)
         self.assertIn("scanner: [gitleaks, semgrep, checkov]", workflow)
         self.assertIn("ref: ${{ github.sha }}", workflow)

@@ -1,7 +1,9 @@
+import { mobileCopy } from "../lib/mobileLocale";
 import { Capacitor, registerPlugin } from "@capacitor/core";
 import { Geolocation } from "@capacitor/geolocation";
 import { useEffect, useState } from "react";
 import { gpsLabDisplayLabels, gpsLabDisplayState } from "../lib/gpsLabStatus";
+const copy = mobileCopy.androidGps;
 
 type LabStatus = {
   running:boolean;
@@ -79,40 +81,32 @@ export function AndroidGpsLab() {
     } finally {setBusy(false);}
   };
 
-  return <section className="panel login-panel" aria-label="GPS Android de laboratório">
-    <div className="section-head"><h2>GPS Android · laboratório</h2><span className="pill">Somente teste</span></div>
-    <p className="hint">
-      Permite testar a recepção de localização com a tela bloqueada. O serviço mantém
-      somente o horário da última posição válida em memória; não registra latitude,
-      longitude, histórico, identificação ou credenciais e não transmite à central.
+  return <section className="panel login-panel" aria-label={copy.gpsAndroidDeLaboratorio}>
+    <div className="section-head"><h2>{copy.gpsAndroidLaboratorio}</h2><span className="pill">{copy.somenteTeste}</span></div>
+    <p className="hint">{copy.permiteTestarARecepcaoDe}</p>
+    <p className="detail" role="status">
+      <strong>{copy.servico}</strong> {status.running?"ativo, com notificação do Android":"desligado"}
     </p>
     <p className="detail" role="status">
-      <strong>Serviço:</strong> {status.running?"ativo, com notificação do Android":"desligado"}
-    </p>
-    <p className="detail" role="status">
-      <strong>Qualidade da captura:</strong> {gpsLabDisplayLabels[fixState]}.
+      <strong>{copy.qualidadeDaCaptura}</strong> {gpsLabDisplayLabels[fixState]}.
       {fixState==="stale"?" Uma captura antiga não deve ser apresentada como posição atual.":""}
     </p>
     <p className="detail">
-      <strong>Última captura válida:</strong>{" "}
+      <strong>{copy.ultimaCapturaValida}</strong>{" "}
       {status.running && status.lastFixAt>0 && Number.isFinite(status.lastFixAt) && status.lastFixAt<=Date.now()
         ?new Date(status.lastFixAt).toLocaleTimeString("pt-BR"):"nenhuma posição recente confirmada"}
     </p>
-    <p className="detail"><strong>Envio à central:</strong> desabilitado</p>
+    <p className="detail"><strong>{copy.envioACentral}</strong>{copy.desabilitado}</p>
     <div className="button-grid">
       <button className="primary" type="button" onClick={()=>void start()}
-        disabled={busy||status.running}>Iniciar teste GPS</button>
+        disabled={busy||status.running}>{copy.iniciarTesteGps}</button>
       <button className="secondary" type="button" onClick={()=>void stop()}
-        disabled={busy||!status.running}>Encerrar teste GPS</button>
+        disabled={busy||!status.running}>{copy.encerrarTesteGps}</button>
     </div>
     {status.running&&<p className="hint">{status.powerSaving
       ?"Economia de bateria ativa. Intervalo mínimo solicitado de 45 segundos."
       :"Intervalos mínimos solicitados de 15 segundos para GPS e 20 segundos para rede."}</p>}
     {(reason||message)&&<p className="notice" role="status">{reason||message}</p>}
-    <p className="hint">
-      O rastreamento operacional permanece bloqueado até autenticação nativa,
-      autorização da equipe e integração segura à API. Se o aplicativo for encerrado,
-      o serviço de teste deverá parar. Também é possível encerrá-lo pela notificação.
-    </p>
+    <p className="hint">{copy.oRastreamentoOperacionalPermaneceBloqueado}</p>
   </section>;
 }

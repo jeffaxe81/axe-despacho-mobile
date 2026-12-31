@@ -58,24 +58,25 @@ describe("Android Central E2E candidate identity",()=>{
     expect(shell).toContain('"digest_logout_recovery"');
     expect(shell).toContain('"connectivity_recovery_generation_fence"');
   });
-  it("runs full instrumentation on exactly the integration and Lote 1 candidate refs",()=>{
+  it("runs full instrumentation on exactly the integration and reviewed candidate refs",()=>{
     const integration="refs/heads/integration/master-30-frentes";
     const candidate="refs/heads/release/lote1-mobile-candidate";
-    const condition="if: github.ref == '"+integration+"' || github.ref == '"+candidate+"'";
+    const reconciled="refs/heads/release/mobile-48-57-58-candidate";
+    const condition="if: github.ref == '"+integration+"' || github.ref == '"+candidate+"' || github.ref == '"+reconciled+"'";
     const guardedSteps=["Install standalone Android instrumentation source (trusted CI refs)",
       "Upload separate integration instrumentation APK","Download isolated instrumentation APK",
       "Checkout exact Central fixture commit","Prepare Node 24 for Central",
       "Install Central pinned dependencies and migrate isolated MySQL 8.4",
       "Require actual Central E2E evidence (no silent skip)"];
-    expect(workflow).toContain('branches: [main, "integration/master-30-frentes", "release/lote1-mobile-candidate"]');
+    expect(workflow).toContain('branches: [main, "integration/master-30-frentes", "release/lote1-mobile-candidate", "release/mobile-48-57-58-candidate"]');
     for(const step of guardedSteps){
       expect(workflow).toContain("- name: "+step+"\n        "+condition);
     }
-    expect(workflow).toContain('if [[ "$GITHUB_REF" == '+integration+' || "$GITHUB_REF" == '+candidate+' ]]; then tasks+=(:app:assembleDebugAndroidTest); fi');
-    expect(workflow).toContain('if [ "$GITHUB_REF" = '+integration+' ] || [ "$GITHUB_REF" = '+candidate+' ]; then bash scripts/android/central-e2e.sh; fi');
+    expect(workflow).toContain('if [[ "$GITHUB_REF" == '+integration+' || "$GITHUB_REF" == '+candidate+' || "$GITHUB_REF" == '+reconciled+' ]]; then tasks+=(:app:assembleDebugAndroidTest); fi');
+    expect(workflow).toContain('if [ "$GITHUB_REF" = '+integration+' ] || [ "$GITHUB_REF" = '+candidate+' ] || [ "$GITHUB_REF" = '+reconciled+' ]; then bash scripts/android/central-e2e.sh; fi');
     expect(workflow).not.toContain("pull_request_target:");
   });
-  it("admits only the two trusted CI refs before any DB, emulator or TLS operation",()=>{
+  it("admits only the exact trusted CI refs before any DB, emulator or TLS operation",()=>{
     const central=fileURLToPath(new URL("../../scripts/android/central-e2e.sh",import.meta.url));
     const relay=fileURLToPath(new URL("../../scripts/android/tls-loopback-relay.mjs",import.meta.url));
     const db=shell.match(/DATABASE_URL:-\}" == ([^ ]+) \]\]/)?.[1];
@@ -84,6 +85,8 @@ describe("Android Central E2E candidate identity",()=>{
     for(const [ref,allowed] of [
       ["refs/heads/integration/master-30-frentes",true],
       ["refs/heads/release/lote1-mobile-candidate",true],
+      ["refs/heads/release/mobile-48-57-58-candidate",true],
+      ["refs/heads/release/mobile-48-57-58-candidate-other",false],
       ["refs/heads/main",false],
       ["refs/pull/60/merge",false],
       ["refs/heads/release/lote1-mobile-candidate-other",false],

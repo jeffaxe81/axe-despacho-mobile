@@ -1,5 +1,6 @@
 import {describe,expect,it} from "vitest";
 import {readFileSync} from "node:fs";
+import { mobileCopy } from "./mobileLocale";
 
 /** Structural regression. This does not claim actual screen-reader or WCAG
  * certification; human accessibility testing remains a real-environment gate.
@@ -65,8 +66,10 @@ describe("Mobile field accessible controls and status",()=>{
 
   it("exposes real mutually exclusive help action labels for the native disclosure (#32)",()=>{
     const help=readFileSync("src/components/HelpCenter.tsx","utf8");
-    expect(help).toContain('<span className="help-action-open">Abrir ajuda</span>');
-    expect(help).toContain('<span className="help-action-close">Fechar ajuda</span>');
+    expect(help).toContain('<span className="help-action-open">{copy.openAction}</span>');
+    expect(help).toContain('<span className="help-action-close">{copy.closeAction}</span>');
+    expect(mobileCopy.help.openAction).toBe("Abrir ajuda");
+    expect(mobileCopy.help.closeAction).toBe("Fechar ajuda");
     expect(css).toContain(".help-action-close{display:none}");
     expect(css).toContain(".help-details[open] .help-action-open{display:none}");
     expect(css).toContain(".help-details[open] .help-action-close{display:inline}");
@@ -76,7 +79,7 @@ describe("Mobile field accessible controls and status",()=>{
   it("returns focus to the first help step before disabling a keyboard-activated reset (#32)",()=>{
     const help=readFileSync("src/components/HelpCenter.tsx","utf8");
     expect(help).toContain("ref={index===0?firstStepRef:undefined}");
-    const reset=help.split('className="secondary help-reset"')[1]?.split("Reiniciar esta trilha")[0]??"";
+    const reset=help.split('className="secondary help-reset"')[1]?.split("{copy.resetAction}")[0]??"";
     expect(reset).toContain("disabled={completed.length===0}");
     expect(reset).toContain("if(event.detail===0)firstStepRef.current?.focus();");
     expect(reset.indexOf("firstStepRef.current?.focus()")).toBeLessThan(reset.indexOf("setChecked("));
@@ -92,8 +95,10 @@ describe("Mobile field accessible controls and status",()=>{
 
   it("keeps GPS recovery controls accessible without weakening authorization (#32/#266)",()=>{
     const recovery=app.split("{location.pendingRecovery&&")[1]?.split("<Suspense")[0]??"";
-    expect(recovery).toContain('<p role="status">Há um envio GPS sem confirmação');
-    expect(recovery).toContain('<div className="button-grid" role="group" aria-label="Recuperação do envio GPS">');
+    expect(recovery).toContain('<p role="status">{copy.haUmEnvioGpsSem}</p>');
+    expect(mobileCopy.app.haUmEnvioGpsSem).toContain('Há um envio GPS sem confirmação');
+    expect(recovery).toContain('<div className="button-grid" role="group" aria-label={copy.recuperacaoDoEnvioGps}>');
+    expect(mobileCopy.app.recuperacaoDoEnvioGps).toBe('Recuperação do envio GPS');
     expect(recovery).toContain('<button className="primary" type="button" disabled={!canSendGPS||!location.watchReady} onClick={location.retryPending}>');
     expect(recovery).toContain('<button className="secondary" type="button" onClick={location.discardPending}>');
     expect(recovery).not.toContain('<div role="status"');
@@ -221,17 +226,20 @@ describe("Operational navigation and field feedback #59",()=>{
   const css=readFileSync("src/styles.css","utf8");
   it("retains three primary destinations and a separate profile menu",()=>{
     expect(app).toContain('[["incidents","Despachos"],["history","Histórico"],["help","Ajuda"]]');
-    expect(app).toContain('Perfil e ferramentas');
+    expect(app).toContain('{copy.perfilEFerramentas}');
+    expect(mobileCopy.app.perfilEFerramentas).toBe('Perfil e ferramentas');
     expect(css).toContain('env(safe-area-inset-bottom,0px)');
   });
   it("does not label disabled or blocked GPS as a valid fix",()=>{
     expect(app).toContain('!sharing?"GPS: desativado":!canSendGPS?"GPS: bloqueado"');
     expect(app).toContain('clock-location.measuredAt>30000');
-    expect(app).toContain('Ver GPS e recuperação');
+    expect(app).toContain('{copy.verGpsERecuperacao}');
+    expect(mobileCopy.app.verGpsERecuperacao).toBe('Ver GPS e recuperação');
   });
   it("exposes note length and validation feedback",()=>{
     expect(app).toContain('aria-describedby="note-feedback"');
-    expect(app).toContain('{note.length}/1000 caracteres');
+    expect(app).toContain('{note.length}{copy.text1000Caracteres}');
+    expect(mobileCopy.app.text1000Caracteres).toBe('/1000 caracteres. ');
   });
 });
 

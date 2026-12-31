@@ -1,5 +1,7 @@
+import { mobileCopy } from "../lib/mobileLocale";
 import { useRef, useState } from "react";
 import { availableHelpTrails, type HelpEnvironment } from "../lib/helpTrails";
+const copy = mobileCopy.help;
 
 /** Progressive help: no session, coordinates, incident data or progress persists. */
 export function HelpCenter({ environment }: { environment: HelpEnvironment }) {
@@ -19,15 +21,15 @@ export function HelpCenter({ environment }: { environment: HelpEnvironment }) {
     });
   };
 
-  return <section className="panel help-panel" aria-label="Manual e trilhas guiadas">
+  return <section className="panel help-panel" aria-label={copy.title}>
     <details className="help-details">
       <summary className="help-summary">
-        <span><strong>Manual e trilhas guiadas</strong><small>Passo a passo para operação, laboratórios, APIs e recuperação</small></span>
-        <span className="help-summary-action"><span className="help-action-open">Abrir ajuda</span><span className="help-action-close">Fechar ajuda</span></span>
+        <span><strong>{copy.title}</strong><small>{copy.subtitle}</small></span>
+        <span className="help-summary-action"><span className="help-action-open">{copy.openAction}</span><span className="help-action-close">{copy.closeAction}</span></span>
       </summary>
       <div className="help-content">
-        <p className="hint">Escolha uma trilha. Marque as etapas praticadas; o progresso é somente desta tela e não autoriza operação.</p>
-        <nav className="help-trail-nav" aria-label="Selecione uma trilha de orientação">
+        <p className="hint">{copy.instructions}</p>
+        <nav className="help-trail-nav" aria-label={copy.selectTrail}>
           {trails.map(trail=><button type="button" key={trail.id}
             className={"help-trail-button"+(current.id===trail.id?" selected":"")}
             aria-pressed={current.id===trail.id}
@@ -36,7 +38,7 @@ export function HelpCenter({ environment }: { environment: HelpEnvironment }) {
         <div className="help-trail-body">
           <div className="section-head">
             <div><h3>{current.title}</h3><p>{current.audience}</p></div>
-            <span className="pill" role="status" aria-live="polite">{completed.length}/{current.steps.length} etapas</span>
+            <span className="pill" role="status" aria-live="polite">{completed.length}/{current.steps.length}{copy.stepSuffix}</span>
           </div>
           <p className="detail">{current.summary}</p>
           <ol className="help-step-list">
@@ -53,7 +55,7 @@ export function HelpCenter({ environment }: { environment: HelpEnvironment }) {
             onClick={event=>{
               if(event.detail===0)firstStepRef.current?.focus();
               setChecked(old=>({...old,[current.id]:[]}));
-            }}>Reiniciar esta trilha</button>
+            }}>{copy.resetAction}</button>
         </div>
       </div>
     </details>

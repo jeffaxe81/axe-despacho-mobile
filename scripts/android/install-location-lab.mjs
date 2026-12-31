@@ -101,21 +101,8 @@ export function injectLocationLabManifest(manifest) {
 }
 
 export function generatedMainActivity() {
-  return `package com.axesistemas.axedespacho;
-
-import android.os.Bundle;
-import com.getcapacitor.BridgeActivity;
-
-public class MainActivity extends BridgeActivity {
-    @Override
-    public void onCreate(Bundle savedInstanceState) {
-        registerPlugin(AxeLocationLabPlugin.class);
-        registerPlugin(AxeNativeAuthLabPlugin.class);
-        super.onCreate(savedInstanceState);
-        AxeNativeDeviceKey.runDebugSelfTest(this);
-    }
-}
-`;
+  // A real Java source template, checked into the repository and copied byte-for-byte.
+  return readFileSync(new URL("../../native/android/templates/MainActivity.java", import.meta.url), "utf8");
 }
 
 export function installLocationLab(root = process.cwd()) {

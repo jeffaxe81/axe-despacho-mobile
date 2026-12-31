@@ -1,5 +1,7 @@
+import { mobileCopy } from "../lib/mobileLocale";
 import {analyzeGpsQuality,type GpsQualitySample} from "../lib/gpsQualityIntelligence";
 import {gpsAccuracyLabel} from "../lib/gpsPrecision";
+const copy = mobileCopy.gpsQuality;
 
 type Props={active:boolean;history:readonly GpsQualitySample[];now:number};
 const trends={
@@ -12,17 +14,17 @@ const trends={
  */
 export function GpsQualityAssistant({active,history,now}:Props){
   const summary=analyzeGpsQuality(active?history:[],now);
-  return <section className="gps-quality-assistant" aria-label="Assistente de qualidade GPS">
+  return <section className="gps-quality-assistant" aria-label={copy.assistenteDeQualidadeGps}>
     <div className="gps-quality-heading">
-      <strong>Assistente de qualidade GPS</strong>
-      <span className="gps-quality-mode">Análise local · sem IA externa conectada</span>
+      <strong>{copy.assistenteDeQualidadeGps}</strong>
+      <span className="gps-quality-mode">{copy.analiseLocalSemIaExterna}</span>
     </div>
     <div className="gps-quality-stats">
-      <span>Tendência: <b>{trends[summary.trend]}</b></span>
-      <span>Mediana estimada: <b>{gpsAccuracyLabel(summary.medianAccuracyMeters)}</b></span>
-      <span>Leituras recentes: <b>{summary.sampleCount}</b></span>
+      <span>{copy.tendencia}<b>{trends[summary.trend]}</b></span>
+      <span>{copy.medianaEstimada}<b>{gpsAccuracyLabel(summary.medianAccuracyMeters)}</b></span>
+      <span>{copy.leiturasRecentes}<b>{summary.sampleCount}</b></span>
     </div>
     <p className="gps-quality-advice" role="status" aria-live="polite">{summary.explanation}</p>
-    <p className="gps-quality-footnote">As sugestões são estatísticas, não alteram coordenadas nem autorizam envio. Uma IA do cliente poderá ser conectada futuramente pelo backend, com consentimento.</p>
+    <p className="gps-quality-footnote">{copy.asSugestoesSaoEstatisticasNao}</p>
   </section>;
 }

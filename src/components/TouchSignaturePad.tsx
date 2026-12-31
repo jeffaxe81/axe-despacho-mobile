@@ -1,3 +1,4 @@
+import { mobileCopy } from "../lib/mobileLocale";
 import { useEffect, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import {
@@ -5,6 +6,7 @@ import {
   MAX_SIGNATURE_STROKES, SIGNATURE_HEIGHT, SIGNATURE_WIDTH,
   type SignatureStroke,
 } from "../lib/touchSignature";
+const copy = mobileCopy.signature;
 
 type CapturedSignature = { pngDataUrl: string; capturedAt: number };
 type Props = { code: string; onConfirm: (signature: CapturedSignature) => void };
@@ -95,17 +97,15 @@ export function TouchSignaturePad({ code, onConfirm }: Props) {
   }
 
   return (
-    <section className="touch-signature-document" aria-label="Documento de despacho demonstrativo">
+    <section className="touch-signature-document" aria-label={copy.documentoDeDespachoDemonstrativo}>
       <div className="section-head">
         <div>
-          <h3>Assinar relatório {code}</h3>
-          <p className="hint">Assinatura manuscrita de laboratório — nenhum registro na central.</p>
+          <h3>{copy.assinarRelatorio}{code}</h3>
+          <p className="hint">{copy.assinaturaManuscritaDeLaboratorioNenhum}</p>
         </div>
-        <span className="pill">Somente demonstração</span>
+        <span className="pill">{copy.somenteDemonstracao}</span>
       </div>
-      <label className="touch-signature-label" htmlFor="touch-signature-canvas">
-        Desenhe com o dedo ou caneta touch
-      </label>
+      <label className="touch-signature-label" htmlFor="touch-signature-canvas">{copy.desenheComODedoOu}</label>
       <canvas
         ref={canvasRef}
         id="touch-signature-canvas"
@@ -113,7 +113,7 @@ export function TouchSignaturePad({ code, onConfirm }: Props) {
         width={SIGNATURE_WIDTH}
         height={SIGNATURE_HEIGHT}
         role="img"
-        aria-label="Área para desenhar a assinatura manuscrita"
+        aria-label={copy.areaParaDesenharAAssinatura}
         aria-describedby="touch-signature-help"
         onPointerDown={down}
         onPointerMove={move}
@@ -121,21 +121,17 @@ export function TouchSignaturePad({ code, onConfirm }: Props) {
         onPointerCancel={cancel}
         onLostPointerCapture={cancel}
       />
-      <p className="hint" id="touch-signature-help">Use o dedo ou uma caneta touch para desenhar. A assinatura fica apenas na memória desta prévia, sem validade de certificado digital.</p>
+      <p className="hint" id="touch-signature-help">{copy.useODedoOuUma}</p>
       <label className="toggle">
         <input
           type="checkbox"
           checked={acknowledged}
           onChange={event => setAcknowledged(event.target.checked)}
-        />
-        Confirmo que este é apenas um documento fictício de demonstração.
-      </label>
+        />{copy.confirmoQueEsteEApenas}</label>
       <div className="button-grid">
-        <button type="button" className="secondary" onClick={clear}>Limpar assinatura</button>
+        <button type="button" className="secondary" onClick={clear}>{copy.limparAssinatura}</button>
         <button type="button" className="primary" onClick={confirm}
-          disabled={!acknowledged || !isMeaningfulSignature(strokes)}>
-          Confirmar assinatura de teste
-        </button>
+          disabled={!acknowledged || !isMeaningfulSignature(strokes)}>{copy.confirmarAssinaturaDeTeste}</button>
       </div>
       {notice && <p className="hint" role="status">{notice}</p>}
     </section>

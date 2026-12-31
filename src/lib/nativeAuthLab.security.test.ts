@@ -80,7 +80,8 @@ describe("Android native auth offline lab safety contract",()=>{
     expect(java).toContain("Limpeza da sessão nativa não confirmada.");
   });
   it("installs and registers both GPS and PKCE plugins",()=>{
-    const activity=androidInstaller;
+    const activity=native("templates/MainActivity.java");
+    expect(androidInstaller).toContain("native/android/templates/MainActivity.java");
     expect(activity).toContain("registerPlugin(AxeLocationLabPlugin.class)");
     expect(activity).toContain("registerPlugin(AxeNativeAuthLabPlugin.class)");
     for(const file of ["AxeNativeAuthPolicy.java","AxeNativeSessionVault.java","AxeNativeAuthLabPlugin.java"]){

@@ -1,5 +1,7 @@
+import { mobileCopy } from "../lib/mobileLocale";
 import { Capacitor, registerPlugin } from "@capacitor/core";
 import { useEffect, useState } from "react";
+const copy = mobileCopy.androidAuth;
 
 export type NativeAuthLabStatus = {
   nativeLoginEnabled:boolean;
@@ -71,30 +73,20 @@ export function AndroidAuthLab() {
       setMessage(error instanceof Error?error.message:"Não foi possível limpar o laboratório.");
     }finally{setBusy(false);}
   }
-  return <section className="panel login-panel" aria-label="Autenticação Android laboratório">
+  return <section className="panel login-panel" aria-label={copy.autenticacaoAndroidLaboratorio}>
     <div className="section-head">
-      <h2>Autenticação Android · laboratório</h2>
-      <span className="pill">Sem login</span>
+      <h2>{copy.autenticacaoAndroidLaboratorio2}</h2>
+      <span className="pill">{copy.semLogin}</span>
     </div>
-    <p className="hint">
-      Exercício local da geração de PKCE S256 e da proteção de credenciais pelo
-      Android Keystore. Não abre navegador, não conecta à central e não concede acesso operacional.
-    </p>
-    <p className="detail"><strong>Autenticação nativa:</strong> bloqueada</p>
-    <p className="detail"><strong>Desafio PKCE local:</strong> {status?.hasPendingLabChallenge?"gerado em memória":"não preparado"}</p>
-    <p className="detail"><strong>API de troca de token:</strong> desabilitada</p>
+    <p className="hint">{copy.exercicioLocalDaGeracaoDe}</p>
+    <p className="detail"><strong>{copy.autenticacaoNativa}</strong>{copy.bloqueada}</p>
+    <p className="detail"><strong>{copy.desafioPkceLocal}</strong> {status?.hasPendingLabChallenge?"gerado em memória":"não preparado"}</p>
+    <p className="detail"><strong>{copy.apiDeTrocaDeToken}</strong>{copy.desabilitada}</p>
     <div className="button-grid">
-      <button className="secondary" type="button" onClick={()=>void runPrepare()} disabled={busy}>
-        Gerar desafio PKCE de teste
-      </button>
-      <button className="secondary" type="button" onClick={()=>void erase()} disabled={busy}>
-        Limpar laboratório
-      </button>
+      <button className="secondary" type="button" onClick={()=>void runPrepare()} disabled={busy}>{copy.gerarDesafioPkceDeTeste}</button>
+      <button className="secondary" type="button" onClick={()=>void erase()} disabled={busy}>{copy.limparLaboratorio}</button>
     </div>
     {message&&<p className="notice" role="status">{message}</p>}
-    <p className="hint">
-      A versão Android operacional depende de App Link verificado, endpoints autorizados,
-      vínculo criptográfico de dispositivo, Keystore e homologação da central.
-    </p>
+    <p className="hint">{copy.aVersaoAndroidOperacionalDepende}</p>
   </section>;
 }

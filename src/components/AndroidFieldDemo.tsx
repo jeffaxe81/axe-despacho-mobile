@@ -1,3 +1,4 @@
+import { mobileCopy } from "../lib/mobileLocale";
 import { Capacitor } from "@capacitor/core";
 import { useState } from "react";
 import { TouchSignaturePad } from "./TouchSignaturePad";
@@ -8,6 +9,7 @@ import {
   applyDemoAction,initialDemoState,permittedDemoActions,selectDemo,
   DEMO_LABEL,type DemoAction
 } from "../lib/fieldDemo";
+const copy = mobileCopy.fieldDemo;
 
 const actionLabels:Record<DemoAction,string> = {
   accept:"Aceitar despacho",decline:"Recusar despacho",start:"Iniciar atendimento",
@@ -59,15 +61,13 @@ export function AndroidFieldDemo() {
       setPdfBusy(false);
     }
   }
-  return <section className="panel android-demo" aria-label="Demonstração Android de despacho">
-    <div className="demo-banner" role="status"><strong>{DEMO_LABEL}</strong><span>Sem login, sem dados reais, sem API e sem gravação de ocorrências.</span></div>
-    <div className="section-head"><div><h2>Simulador de atendimento Android</h2><p>Teste os fluxos de despacho em um telefone ou tablet.</p></div><span className="pill">Demo</span></div>
-    <label className="toggle"><input type="checkbox" checked={simulateNoNetwork} onChange={e=>setSimulateNoNetwork(e.target.checked)}/>
-      Simular ausência de conexão
-    </label>
-    {simulateNoNetwork&&<p className="notice warning">Modo simulado sem conexão: comandos bloqueados. Os exemplos continuam disponíveis apenas para leitura.</p>}
+  return <section className="panel android-demo" aria-label={copy.demonstracaoAndroidDeDespacho}>
+    <div className="demo-banner" role="status"><strong>{DEMO_LABEL}</strong><span>{copy.semLoginSemDadosReais}</span></div>
+    <div className="section-head"><div><h2>{copy.simuladorDeAtendimentoAndroid}</h2><p>{copy.testeOsFluxosDeDespacho}</p></div><span className="pill">{copy.demo}</span></div>
+    <label className="toggle"><input type="checkbox" checked={simulateNoNetwork} onChange={e=>setSimulateNoNetwork(e.target.checked)}/>{copy.simularAusenciaDeConexao}</label>
+    {simulateNoNetwork&&<p className="notice warning">{copy.modoSimuladoSemConexaoComandos}</p>}
     <div className="demo-layout">
-      <div className="demo-selector" role="group" aria-label="Ocorrências demonstrativas">
+      <div className="demo-selector" role="group" aria-label={copy.ocorrenciasDemonstrativas}>
         {session.incidents.map(i=><button className={"incident-card "+(selected.id===i.id?"selected":"")} type="button" key={i.id} aria-pressed={selected.id===i.id} disabled={pdfBusy} onClick={()=>{if(pdfBusy)return;setSession(current=>selectDemo(current,i.id));setSignaturePreview(null);setPdfHash(null);setMessage("");}}>
           <span className="incident-heading"><strong>{i.code}</strong><span className="priority">{i.priority}</span></span>
           <span className="incident-category">{i.category}</span>
@@ -76,48 +76,47 @@ export function AndroidFieldDemo() {
       </div>
       <div className="demo-detail">
         <h3>{selected.code} · {selected.category}</h3>
-        <p className="detail"><strong>Situação:</strong> {statusLabels[selected.status]}</p>
-        <p className="detail"><strong>Local:</strong> {selected.address}</p>
+        <p className="detail"><strong>{copy.situacao}</strong> {statusLabels[selected.status]}</p>
+        <p className="detail"><strong>{copy.local}</strong> {selected.address}</p>
         <p className="detail description">{selected.description}</p>
         <div className="button-grid">
           {actions.map(action=><button key={action} type="button" className={action==="finish"||action==="accept"?"primary":"secondary"} onClick={()=>act(action)} disabled={simulateNoNetwork}>
             {actionLabels[action]}
           </button>)}
         </div>
-        {actions.length===0&&<p className="hint">Este exemplo não possui novas transições disponíveis.</p>}
+        {actions.length===0&&<p className="hint">{copy.esteExemploNaoPossuiNovas}</p>}
         {selected.status==="concluida"&&<div className="demo-signature-report">
           <div className="section-head">
-            <h3>Documento de encerramento</h3><span className="pill">Fictício</span>
+            <h3>{copy.documentoDeEncerramento}</h3><span className="pill">{copy.ficticio}</span>
           </div>
-          <p className="detail"><strong>Ocorrência:</strong> {selected.code}</p>
-          <p className="detail"><strong>Descrição:</strong> {selected.description}</p>
+          <p className="detail"><strong>{copy.ocorrencia}</strong> {selected.code}</p>
+          <p className="detail"><strong>{copy.descricao}</strong> {selected.description}</p>
           {signaturePreview?.incidentId===selected.id?
-            <div className="touch-signature-preview" aria-label="Assinatura demonstrativa confirmada">
-              <p className="hint">Assinatura capturada somente neste aparelho, nesta sessão.</p>
-              <img src={signaturePreview.pngDataUrl} alt="Traços manuscritos capturados na demonstração" />
-              <p className="hint">Capturada em {new Date(signaturePreview.capturedAt).toLocaleString("pt-BR")}. PDF disponível apenas após geração manual; sem assinatura digital certificada.</p>
-              <button type="button" className="secondary" disabled={pdfBusy} onClick={()=>{setSignaturePreview(null);setPdfHash(null);}}>Refazer assinatura</button>
+            <div className="touch-signature-preview" aria-label={copy.assinaturaDemonstrativaConfirmada}>
+              <p className="hint">{copy.assinaturaCapturadaSomenteNesteAparelho}</p>
+              <img src={signaturePreview.pngDataUrl} alt={copy.tracosManuscritosCapturadosNaDemonstracao} />
+              <p className="hint">{copy.capturadaEm}{new Date(signaturePreview.capturedAt).toLocaleString("pt-BR")}{copy.pdfDisponivelApenasAposGeracao}</p>
+              <button type="button" className="secondary" disabled={pdfBusy} onClick={()=>{setSignaturePreview(null);setPdfHash(null);}}>{copy.refazerAssinatura}</button>
               <button type="button" className="primary" disabled={pdfBusy} onClick={()=>void exportReport()}>
                 {pdfBusy?"Preparando PDF...":"Gerar e compartilhar PDF de teste"}
               </button>
-              {pdfHash?.incidentId===selected.id&&<p className="hint" role="status">
-                SHA-256 do último PDF gerado: <code className="demo-pdf-hash">{pdfHash.value}</code>
+              {pdfHash?.incidentId===selected.id&&<p className="hint" role="status">{copy.sha256DoUltimoPdf}<code className="demo-pdf-hash">{pdfHash.value}</code>
               </p>}
             </div>:
             <TouchSignaturePad key={selected.id} code={selected.code}
               onConfirm={value=>{setSignaturePreview({incidentId:selected.id,...value});setMessage("Assinatura demonstrativa capturada. Nenhuma informação foi enviada à central.");}}/>
           }
         </div>}
-        {selected.status!=="concluida"&&<p className="hint">A assinatura de teste fica disponível após concluir a ocorrência demonstrativa.</p>}
+        {selected.status!=="concluida"&&<p className="hint">{copy.aAssinaturaDeTesteFica}</p>}
         {message&&<p className="hint" role="status">{message}</p>}
-        <button className="secondary demo-reset" type="button" disabled={pdfBusy} onClick={()=>{setSession(initialDemoState());setSignaturePreview(null);setPdfHash(null);setSimulateNoNetwork(false);setMessage("Simulação reiniciada.");}}>Reiniciar simulação</button>
+        <button className="secondary demo-reset" type="button" disabled={pdfBusy} onClick={()=>{setSession(initialDemoState());setSignaturePreview(null);setPdfHash(null);setSimulateNoNetwork(false);setMessage("Simulação reiniciada.");}}>{copy.reiniciarSimulacao}</button>
       </div>
     </div>
-    <h3 className="demo-history-heading">Histórico demonstrativo (somente RAM)</h3>
-    {session.events.length===0?<p className="hint">Nenhum comando simulado ainda.</p>:
+    <h3 className="demo-history-heading">{copy.historicoDemonstrativoSomenteRam}</h3>
+    {session.events.length===0?<p className="hint">{copy.nenhumComandoSimuladoAinda}</p>:
       <ol className="demo-history">{session.events.map(event=><li key={event.id}>
         <strong>{event.code}</strong> · {actionLabels[event.action]} · {new Date(event.at).toLocaleTimeString("pt-BR")}
       </li>)}</ol>}
-    <p className="hint">Fechar ou atualizar o aplicativo descarta as alterações da simulação. Utilize a PWA autenticada para operações reais.</p>
+    <p className="hint">{copy.fecharOuAtualizarOAplicativo}</p>
   </section>;
 }

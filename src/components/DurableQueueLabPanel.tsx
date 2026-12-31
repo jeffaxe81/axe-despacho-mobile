@@ -1,8 +1,10 @@
+import { mobileCopy } from "../lib/mobileLocale";
 import {useEffect,useRef,useState} from "react";
 import type {DurableMobileQueue} from "../lib/durableMobileQueue";
 import {openDurableMobileQueueLab} from "../lib/durableMobileQueueLab";
 import type {DurableMobileDescriptor} from "../lib/durableTransitionContract";
 import {statusLabels} from "../lib/contracts";
+const copy = mobileCopy.queueLab;
 
 type Draft=Omit<DurableMobileDescriptor,"commandId">;
 type Props={
@@ -71,25 +73,25 @@ export function DurableQueueLabPanel({organizationId,actorUserId,teamId,authoriz
     await perform(async()=>{await queue.discard(id);await refresh(queue);});
   }
   if(!authorized())return null;
-  return <section className="panel" aria-label="Fila offline de laboratório">
-    <h3>Fila offline — laboratório</h3>
-    <p className="hint">Até 10 transições por 15 minutos. Abra a fila com a sessão validada; guarde uma ação antes da perda de rede. Após reconectar e atualizar, confirme cada envio. Nenhum envio automático.</p>
-    {!queue&&<button type="button" className="secondary" disabled={busy||!enabled} onClick={()=>void open()}>Abrir fila de laboratório</button>}
+  return <section className="panel" aria-label={copy.filaOfflineDeLaboratorio}>
+    <h3>{copy.filaOfflineLaboratorio}</h3>
+    <p className="hint">{copy.ate10TransicoesPor15}</p>
+    {!queue&&<button type="button" className="secondary" disabled={busy||!enabled} onClick={()=>void open()}>{copy.abrirFilaDeLaboratorio}</button>}
     {queue&&<>
       <div className="button-grid">
-        {candidates.map(draft=><button key={draft.nextStatus} type="button" className="secondary" disabled={busy||!enabled} onClick={()=>void stage(draft)}>Guardar: {statusLabels[draft.nextStatus]}</button>)}
+        {candidates.map(draft=><button key={draft.nextStatus} type="button" className="secondary" disabled={busy||!enabled} onClick={()=>void stage(draft)}>{copy.guardar}{statusLabels[draft.nextStatus]}</button>)}
       </div>
-      {!online&&<p role="status">Sem rede. As pendências guardadas permanecem neste dispositivo.</p>}
-      {items.length===0?<p className="hint">Nenhuma pendência guardada.</p>:<ul>
+      {!online&&<p role="status">{copy.semRedeAsPendenciasGuardadas}</p>}
+      {items.length===0?<p className="hint">{copy.nenhumaPendenciaGuardada}</p>:<ul>
         {items.map(item=><li key={item.command.commandId}>
-          <p>Ocorrência {item.command.incidentId} · {statusLabels[item.command.nextStatus]} · {item.attempt==="sent-unknown"?"Resultado não confirmado":"Aguardando envio"}</p>
+          <p>{copy.ocorrencia}{item.command.incidentId} · {statusLabels[item.command.nextStatus]} · {item.attempt==="sent-unknown"?"Resultado não confirmado":"Aguardando envio"}</p>
           <div className="button-grid">
-            <button type="button" className="primary" disabled={busy||!enabled} onClick={()=>void transmit(item.command.commandId)}>Confirmar envio</button>
-            <button type="button" className="secondary" disabled={busy} onClick={()=>void discard(item.command.commandId)}>Remover cópia local</button>
+            <button type="button" className="primary" disabled={busy||!enabled} onClick={()=>void transmit(item.command.commandId)}>{copy.confirmarEnvio}</button>
+            <button type="button" className="secondary" disabled={busy} onClick={()=>void discard(item.command.commandId)}>{copy.removerCopiaLocal}</button>
           </div>
         </li>)}
       </ul>}
-      <button type="button" className="secondary" disabled={busy} onClick={()=>void perform(()=>refresh(queue))}>Atualizar fila local</button>
+      <button type="button" className="secondary" disabled={busy} onClick={()=>void perform(()=>refresh(queue))}>{copy.atualizarFilaLocal}</button>
     </>}
     {message&&<p role="status">{message}</p>}
   </section>;

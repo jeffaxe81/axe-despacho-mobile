@@ -1,4 +1,6 @@
+import { mobileCopy } from "../lib/mobileLocale";
 import {assessGpsPrecision,gpsAccuracyLabel,GPS_OPERATIONAL_MAX_METERS,GPS_PREFERRED_MAX_METERS} from "../lib/gpsPrecision";
+const copy = mobileCopy.gpsPrecision;
 
 type Props={
   active:boolean;
@@ -26,7 +28,7 @@ export function GpsPrecisionMonitor({active,accuracyMeters,measuredAt,now}:Props
     role="status" aria-live="polite" aria-atomic="true"
     aria-label={assessment.level==="unavailable"?"Precisão GPS indisponível":`Precisão horizontal estimada: ${accuracy}. Qualidade: ${assessment.label}.`}>
     <div className="gps-precision-top">
-      <span className="gps-precision-heading">Precisão atual <small>(estimada)</small></span>
+      <span className="gps-precision-heading">{copy.precisaoAtual}<small>{copy.estimada}</small></span>
       <strong className="gps-precision-value">{accuracy}</strong>
       <span className="gps-precision-quality">{assessment.label}</span>
     </div>
@@ -37,9 +39,9 @@ export function GpsPrecisionMonitor({active,accuracyMeters,measuredAt,now}:Props
       <span className={assessment.level==="unreliable"?"active":""}/>
     </div>
     <div className="gps-precision-thresholds">
-      <span>Excelente: até 20 m</span>
-      <span>Meta: até {GPS_PREFERRED_MAX_METERS} m</span>
-      <span>Limite: {GPS_OPERATIONAL_MAX_METERS} m</span>
+      <span>{copy.excelenteAte20M}</span>
+      <span>{copy.metaAte}{GPS_PREFERRED_MAX_METERS}{copy.m}</span>
+      <span>{copy.limite}{GPS_OPERATIONAL_MAX_METERS}{copy.m}</span>
     </div>
     <p className="gps-precision-guidance">{guidance}</p>
   </div>;
