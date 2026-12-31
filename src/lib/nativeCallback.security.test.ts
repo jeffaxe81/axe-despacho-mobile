@@ -38,7 +38,8 @@ describe("native OAuth callback bridge remains offline and fail-closed",()=>{
     expect(policy).toMatch(/OPERATIONAL_LOGIN_ENABLED\s*=\s*false\s*;/);
   });
   it("allows no exported Activity deep-link handler or unverified App Link",()=>{
-    const activity=installer.slice(installer.indexOf("export function generatedMainActivity"));
+    const activity=file("native/android/templates/MainActivity.java");
+    expect(installer).toContain("native/android/templates/MainActivity.java");
     expect(activity).not.toMatch(/onNewIntent|ACTION_VIEW|handleAuthorizationCode|startActivity/);
     expect(installer).not.toContain("android:autoVerify");
     expect(verify).toContain("android:autoVerify");
